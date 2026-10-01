@@ -1,21 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-cd "$REPO_ROOT"
-
-# Ensure user has input device access
-if [[ -e /dev/input/event0 ]] && ! [[ -r /dev/input/event0 ]]; then
-    if ! groups | grep -q '\binput\b'; then
-        echo "Warning: Current user is not in the 'input' group."
-        echo "Run: sudo usermod -a -G input $USER (then re-login)"
-    fi
-fi
-
-if command -v nix >/dev/null 2>&1; then
-    exec nix run . "$@"
-else
-    export PYTHONPATH="$REPO_ROOT/src:${PYTHONPATH:-}"
-    exec python3 src/main.py "$@"
-fi
+# Linux (Ubuntu/Debian first-class) - run verb. apt + venv are the native tooling.
+# The verb itself lives in tools/vt_dev.py (so one fix lands on every platform);
+# this script only locates the repo/Python and hands off.
+VT_TAG=RUN
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../common/common.sh
+. "$HERE/../common/common.sh"
+REPO="$(vt_repo_root "$HERE")"
+vt_require_venv "$REPO" || exit 1
+vt_run_dev "$REPO" run "$@"
