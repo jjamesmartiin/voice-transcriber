@@ -21,7 +21,6 @@ body:
         - Linux — Wayland
         - Linux — X11
         - Windows (native)
-        - Windows via WSL2
         - macOS (Apple Silicon)
         - macOS (Intel)
     validations:

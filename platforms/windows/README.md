@@ -350,3 +350,37 @@ ERROR: Could not install packages due to an OSError: [WinError 206] The filename
 1. This is safe and lossless — every glyph has an ASCII stand-in.  
 2. For the full glyph set, use Windows Terminal (UTF-8 by default), or set `PYTHONIOENCODING=utf-8`.  
 3. To force ASCII everywhere *including* UTF-8 consoles, set `VT_ASCII=1`.  
+
+### 7. SmartScreen Warning ("Windows protected your PC") or Antivirus / FortiClient EMS Flags
+**Symptom:**
+- Windows Defender SmartScreen blocks launch with *"Windows protected your PC — Microsoft Defender SmartScreen prevented an unrecognized app from starting."*
+- Corporate endpoint security (FortiClient EMS, CrowdStrike, Defender ATP, SentinelOne) flags the standalone installer or executable as suspicious (e.g. `Unpack.PyInstaller`, `Trojan.Generic`, or a keylogger alert).
+
+**Causes:**
+1. **Unsigned Binary + Mark of the Web:** The prebuilt Windows installer is open-source and not currently signed with an Authenticode certificate. Web browsers attach a Mark of the Web (`Zone.Identifier`) to downloads, triggering SmartScreen until cloud reputation is established or an Authenticode signature is present.
+2. **PyInstaller Bootloader Heuristics:** The prebuilt bundle is packaged with PyInstaller. Malware authors frequently use PyInstaller, so many AV engines use generic heuristics on unsigned PyInstaller stubs.
+3. **Behavioral Keylogger Heuristics:** Voice Transcriber's push-to-talk system registers a low-level global keyboard hook (`SetWindowsHookExW` via `pynput`) to detect push-to-talk chords (`Alt+Shift`) across all desktop applications, and uses `keybd_event` to inject transcribed text into the active window. In an automated EDR sandbox (such as FortiClient EMS), this behavior matches the signature of an input logger / keystroke injector.
+
+**Fixes & Workarounds:**
+
+- **Recommended for Corporate / Work Machines: Run from Source via Python**  
+  Enterprise EDRs like FortiClient EMS heavily scrutinize unsigned standalone `.exe` binaries, but running Python scripts through an official Python interpreter (`python.exe` from python.org or the Microsoft Store, which is digitally signed by Microsoft / the PSF) avoids PyInstaller unpack heuristics:
+  ```cmd
+  git clone https://github.com/jjamesmartiin/voice-transcriber.git
+  cd voice-transcriber
+  scripts\setup.bat
+  scripts\run.bat
+  ```
+  *(Note: If FortiClient EMS has a strict zero-trust or global keyboard hook block policy enforced by your IT administrator, submit a software request to IT referencing the open-source repository for an approved whitelist.)*
+
+- **Bypassing SmartScreen (Personal / Unmanaged Machines):**
+  - Click **More info** on the SmartScreen dialog, then click **Run anyway**.
+  - Or unblock before running via PowerShell:
+    ```powershell
+    Unblock-File -Path .\VoiceTranscriber-windows-x86_64-setup.exe
+    ```
+  - Or right-click the setup file → **Properties** → check the **Unblock** box at the bottom → **Apply**.
+
+- **Antivirus Exclusion (Personal Machines):**
+  If FortiClient or Windows Defender flags the installed program folder, add an exclusion for `%LOCALAPPDATA%\VoiceTranscriber` in your antivirus management console.
+  

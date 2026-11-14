@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Voice Transcriber - shared POSIX helpers (Linux / macOS / WSL guest).
+# Voice Transcriber - shared POSIX helpers (Linux / macOS).
 #
 # Source this; do not execute it. Platform scripts
 # (platforms/<os>/<verb>.sh) use it to find the repo, find a Python, and hand

@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/jjamesmartiin/voice-transcriber?color=blue&style=flat-square)](https://github.com/jjamesmartiin/voice-transcriber/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/jjamesmartiin/voice-transcriber/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/jjamesmartiin/voice-transcriber/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20WSL2%20%7C%20macOS-lightgrey.svg?style=flat-square)](#platform-support)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg?style=flat-square)](#platform-support)
 
 **Voice Transcriber** is a private, ultra-low-latency voice dictation engine with system-wide push-to-talk hotkeys and instant text injection. Hold a global shortcut anywhere on your desktop, speak naturally, and clean formatted text types directly into your focused window — browser, IDE, terminal, or chat.
 
@@ -14,7 +14,7 @@
 - **100% Offline & Private**: Powered by local Cohere Transcribe weights (`cohere-transcribe-03-2026`). Zero API keys, zero cloud subscriptions, zero telemetry.
 - **Microsecond Post-Processing (~16 µs)**: Removes verbal retractions (*"no wait, make that Wednesday"* in full cleanup mode), parses spoken ordinals/dates (*"October 20th"*), converts numbers to digits, and applies personal developer dictionaries with homophone guards (*"push to Gitea"* vs *"cup of tea"*).
 - **Push-to-Talk + Hands-Free Space Latch**: Hold `Alt+Shift` (or middle mouse button) anywhere on the desktop to talk. Tap `Space` while holding to latch hands-free. `Alt+Shift` is just the default — the settings modal (or `vt hotkey add`) binds as many chords as you like.
-- **Direct OS Keystroke Injection**: Types natively into any focused window across Linux (Wayland `uinput`/`ydotool`, X11), Windows (Win32 `SendInput`), and WSL2.
+- **Direct OS Keystroke Injection**: Types natively into any focused window across Linux (Wayland `uinput`/`ydotool`, X11), Windows (Win32 `SendInput`), and macOS.
 - **Ratatui Terminal REPL**: High-performance inline Rust TUI with live status, all-time time-saved tracking, and simultaneous multi-device microphone VU metering.
 
 ---
@@ -29,7 +29,7 @@ shipped as a self-contained PyInstaller `.exe`. The AppImage and venv
 
 | Tier | Platform | Quick Start Command | Artifact / Details |
 | :--- | :--- | :--- | :--- |
-| **1. Primary — Nix** | Linux, macOS, WSL2 | `nix run github:jjamesmartiin/voice-transcriber` | Reproducible build + launch in one command. From a checkout: `nix run .`; dev shell: `nix develop` |
+| **1. Primary — Nix** | Linux, macOS | `nix run github:jjamesmartiin/voice-transcriber` | Reproducible build + launch in one command. From a checkout: `nix run .`; dev shell: `nix develop` |
 | **2. Windows (native)** | Windows 10/11 | Download `VoiceTranscriber-windows-x86_64-setup.exe` and run it | [Download Windows installer](https://github.com/jjamesmartiin/voice-transcriber/releases/latest) — single file, installs per-user (no admin), Start Menu entry, own Python + PyTorch. Prefer no installer? The `.zip` is still attached for a portable extract-anywhere install |
 | **Alternative** | Linux | `chmod +x vt-x86_64.AppImage && ./vt-x86_64.AppImage` | [Download AppImage](https://github.com/jjamesmartiin/voice-transcriber/releases/latest) — standalone, no Nix or Python |
 | **Alternative** | macOS / any OS | `git clone https://github.com/jjamesmartiin/voice-transcriber.git && cd voice-transcriber`<br>`./scripts/setup.sh && ./scripts/run.sh` | venv + dependencies + weights; under Nix use `nix run`/`nix develop` instead |
@@ -76,7 +76,7 @@ Voice Transcriber is evaluated with a reproducible test suite in `eval/` across 
 | **Silence / Quiet Room Gate** | **12** | — | — | — | **0 / 12 (0.0%)** |
 
 > **Latency Breakdown**: Streaming VAD: `< 1 ms` · Post-Processor: `15–40 µs` · Cohere CPU Inference: `~0.15–0.25x RTF` (~0.7–1.2s on 5s audio) · Typical Delivery: `~0.8–1.4 s`.  
-> *Read the engineering deep dive in the [Technical Blog Post](docs/blog_post.md).*
+> *Read the engineering deep dive in the [Technical Blog Post](docs/archive/blog_post.md).*
 
 The same 154-clip harness was used to evaluate **Parakeet TDT 0.6B v3** as an
 alternative ASR backend. It is faster and much lighter, but loses every accuracy
@@ -115,10 +115,9 @@ Voice Transcriber supports 5 instant punctuation & formatting styles (switchable
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Linux (Wayland / X11)** | **Verified** — used daily | `evdev` + `uinput` | `wl-copy`/`xclip` (copy) · `ydotool`/`xdotool` (type) | PulseAudio / PipeWire | [Linux guide](platforms/linux/README.md) | `vt-x86_64.AppImage`, or `nix run .` |
 | **Windows (native)** | Supported, unit-tested | `pynput` + `keyboard` | Win32 `SendInput` (Unicode/emoji) | WASAPI / DirectSound | [Windows guide](platforms/windows/README.md) | EXE folder, or `scripts\run.bat` from source |
-| **Windows (WSL2, any distro)** | Supported, unit-tested | Windows-host bridge (PowerShell ⇄ socket IPC) | Host-side synthetic paste (`clip.exe` + `Ctrl+V`) | WSLg PulseAudio (`RDPSource`) | [WSL guide](platforms/wsl/README.md) | Double-click `scripts\run_wsl.bat` |
 | **macOS (Apple Silicon / Intel)** | Supported, unit-tested | `pynput` (Accessibility) | `pbcopy` (copy) · AppleScript / Quartz (type) | CoreAudio | [macOS guide](platforms/macos/README.md) | `nix run .`, or `./scripts/setup.sh` + `./scripts/run.sh` |
 
-All four share the same engine, ASR backend, post-processor, and config format.
+All three share the same engine, ASR backend, post-processor, and config format.
 Only the HAL backends differ: **hotkeys**, **clipboard/typing**,
 **audio cues**, and **notifications** (`src/platform/<os>/`).
 
@@ -127,13 +126,12 @@ Only the HAL backends differ: **hotkeys**, **clipboard/typing**,
 This is a one-maintainer project, and only **Linux** has been run end-to-end on
 real hardware (a daily driver, with a real microphone and real dictation).
 
-**Windows, WSL2 and macOS are unit-tested, not end-to-end verified.** Concretely:
+**Windows and macOS are unit-tested, not end-to-end verified.** Concretely:
 
 | | What is proven | What is *not* |
 | :--- | :--- | :--- |
 | **Linux** | Everything: capture, hotkeys, injection, the packaged AppImage | — |
 | **Windows (native)** | The suite runs green on a `windows-latest` CI runner; the code path is exercised with fakes | Never launched on a Windows machine by the maintainer. No real global hotkey, `SendInput`, or microphone has been exercised |
-| **Windows (WSL2)** | The suite runs green on an Ubuntu CI runner with `VT_PLATFORM=wsl` | The PowerShell host bridge has never executed — CI has no `powershell.exe` |
 | **macOS** | The suite runs green on a `macos-latest` CI runner | Never launched on a Mac by the maintainer. No real Accessibility permission or CoreAudio device has been exercised |
 
 That means the platform code is written, reviewed and pinned structurally, but a
@@ -148,7 +146,7 @@ above rather than as user error.
 > exposes `socket.AF_UNIX` ([bpo-33408](https://bugs.python.org/issue33408)), and
 > the `tui-rs` crate imports `std::os::unix`, so the Rich TUI is used there
 > instead of the Rust one. The **control API** is unaffected: it falls back to
-> token-authenticated loopback TCP. Linux, WSL2 and macOS are unaffected. See
+> token-authenticated loopback TCP. Linux and macOS are unaffected. See
 > [`docs/control_api.md`](docs/control_api.md).
 
 ---
@@ -199,19 +197,6 @@ for the platform you are targeting.
 | **Path length** | Keep the checkout at a short path (e.g. `C:\voice-transcriber`) or enable `LongPathsEnabled`, otherwise `pip` fails with `[WinError 206]`. `scripts\setup.bat` offers to enable it via one UAC prompt. |
 | **Admin** | Not normally required. Only the optional long-path registry change prompts for elevation. |
 | **Frontend** | The Rich (Python) frontend is the default on native Windows; the ratatui TUI is opt-in via `VT_TUI_BIN`. |
-
-### Windows via WSL2 (NixOS)
-
-| Requirement | Detail |
-| :--- | :--- |
-| **OS** | Windows 10 (2004+) or 11, 64-bit. |
-| **Virtualization** | **Virtual Machine Platform** and **WSL2** enabled — one-time, Administrator. `platforms\wsl\enable_wsl_features.bat` or `scripts\setup_wsl.bat` does it for you. |
-| **Distro** | **NixOS-WSL** registered. `scripts\setup_wsl.bat` (or `platforms\wsl\setup_wsl.ps1`) downloads the `nixos.wsl` image and registers it. |
-| **Nix** | Nix with `nix-command` and `flakes` (the setup script writes `~/.config/nix/nix.conf`). |
-| **Audio** | **WSLg** (bundled with modern WSL) provides the PulseAudio server at `/mnt/wslg/runtime-dir/pulse/native`. No extra audio setup. |
-| **Host microphone** | Same Windows privacy setting as native — allow microphone access for desktop apps. |
-| **Disk** | ~4 GB+ for the Nix store, plus ~4 GB for the model weights. |
-| **Bridge** | Windows `powershell.exe` reachable from inside WSL — the global-hotkey bridge is a PowerShell process on the host. |
 
 ### macOS (Darwin)
 
@@ -294,18 +279,6 @@ scripts\setup.bat     :: One-time setup: downloads prebuilt bundle if Python is 
 scripts\run.bat       :: Launch (or: scripts\run.bat doctor)
 ```
 > Running `scripts\setup.bat --prebuilt` explicitly downloads the standalone Windows bundle into `dist\VoiceTranscriber` without requiring Python on the system. `scripts\run.bat` automatically launches the standalone binary when no Python `.venv` is present. `scripts\setup.bat` also works offline: drop weights in `models\` and it uses them.
-
-#### 🐧 Windows via WSL2 (any distro)
-From File Explorer or Command Prompt in the repo root:
-```cmd
-scripts\setup_wsl.bat                :: one-time: register/configure a guest (NixOS default)
-scripts\run_wsl.bat                  :: 1-click launcher (auto-picks NixOS if registered)
-scripts\run_wsl.bat -Distro Ubuntu   :: use a specific WSL distribution
-scripts\run_wsl.bat setup            :: install the app + model inside the guest
-```
-> The guest runs its own platform dispatcher, so **NixOS-WSL, Ubuntu-WSL, or any
-distro with Nix** all work — it picks Nix or its native apt/venv path exactly
-like bare Linux. Host hotkeys/clipboard go through the Windows PowerShell bridge.
 
 #### 🍎 macOS (Apple Silicon / Intel)
 ```bash
@@ -536,10 +509,10 @@ the loader and `src/platform/` holds the four per-OS backends.
 
 <sub>The pipeline end to end — audio capture and VAD, the ASR backend, the
 post-processor, the frontends, and the HAL that maps each per-OS concern onto
-Linux, Windows, WSL2 and macOS.</sub>
+Linux, Windows and macOS.</sub>
 
 Platform detection lives in `src/platform/__init__.py`; override it with
-`VT_PLATFORM=linux|windows|wsl|macos` (an unknown value is a hard error by design).
+`VT_PLATFORM=linux|windows|macos` (an unknown value is a hard error by design).
 
 > **Planning a port to another language?** Read
 > [`docs/archive/java-fork-plan.md`](docs/archive/java-fork-plan.md). It maps what is reusable
@@ -559,7 +532,6 @@ platform tier:
 | **Unit tests (Linux)** | `ubuntu-latest` | `pytest tests/shared tests/linux` (Nix dev shell) |
 | **Unit tests (macOS)** | `macos-latest` | `pytest tests/shared tests/macos` |
 | **Unit tests (Windows)** | `windows-latest` | `pytest tests/shared tests/windows` (no PyTorch needed) |
-| **Unit tests (WSL)** | `ubuntu-latest` | `pytest tests/shared tests/wsl` (Nix, `VT_PLATFORM=wsl`) |
 
 The Linux job also lints (`ruff check`, `shellcheck`) and builds the Rust
 frontend (`nix build .#vt-tui`, which runs the crate's `cargo test`).
@@ -569,21 +541,21 @@ frontend (`nix build .#vt-tui`, which runs the crate's `cargo test`).
 | Tier | Directory | Needs model? | Runs where |
 | :--- | :--- | :--- | :--- |
 | **Shared** | `tests/shared/` | No | Every OS, every push |
-| **Platform** | `tests/linux/`, `tests/macos/`, `tests/windows/`, `tests/wsl/` | No | That OS only, every push |
+| **Platform** | `tests/linux/`, `tests/macos/`, `tests/windows/` | No | That OS only, every push |
 | **End-to-end** | `tests/e2e/` | Yes | Local only (never CI) |
 
 ### Running the tests locally
 
 One command per tier, from the repo root:
 
-| Tier | Linux / WSL | Windows |
+| Tier | Linux / macOS | Windows |
 | :--- | :--- | :--- |
 | **All (shared + platform)** | `./scripts/test.sh` | `.\scripts\test.ps1` |
 | **Shared only** | `./scripts/test.sh shared` | `.\scripts\test.ps1 shared` |
 | **Platform only** | `./scripts/test.sh platform` | `.\scripts\test.ps1 windows` |
 | **End-to-end (model)** | `./scripts/test.sh e2e` | `.\scripts\test.ps1 e2e` |
 
-`./scripts/test.sh` auto-detects Linux vs WSL and runs the matching platform tier. Both
+`./scripts/test.sh` auto-detects Linux vs macOS and runs the matching platform tier. Both
 scripts forward extra args to pytest, e.g. `.\scripts\test.ps1 shared -k tui -v`. On
 Windows the same thing is `scripts\test.bat` (or
 `powershell -ExecutionPolicy Bypass -File .\platforms\windows\test.ps1`).
@@ -596,11 +568,9 @@ Middle-click push-to-talk is pinned by
 `tests/shared/test_mouse_mode_contract.py`, which runs in all three CI jobs and
 drives each backend through its own event seam (skipping cleanly where a native
 listener is unavailable). Windows-specific toggling lives in
-`tests/windows/test_middle_click_hotkey.py`; the PowerShell host bridge is
-pinned structurally in `tests/wsl/test_mouse_mode.py` (the WSL CI runner has no
-`powershell.exe`). The Linux-only extras — tap-passthrough, left+right → Enter,
-and suppressed X11 middle-click paste — live in
-`tests/linux/test_middle_click_hotkey.py`.
+`tests/windows/test_middle_click_hotkey.py`. The Linux-only extras —
+tap-passthrough, left+right → Enter, and suppressed X11 middle-click paste — live
+in `tests/linux/test_middle_click_hotkey.py`.
 
 The **end-to-end** tier needs the downloaded ASR model and (for the loopback
 suite) a real speaker + mic, so it is intentionally **not** part of CI. See

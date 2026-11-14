@@ -111,7 +111,7 @@ def _configure_torch_runtime(device="cpu"):
 def _cpu_supports_bf16():
     """Detect native CPU bfloat16 support (AVX512-BF16 or AMX-BF16)."""
     # Linux: /proc/cpuinfo is authoritative and has always been the source of
-    # truth here, so keep this path first to leave Linux/WSL detection untouched.
+    # truth here, so keep this path first to leave Linux detection untouched.
     try:
         with open("/proc/cpuinfo") as f:
             flags = f.read()

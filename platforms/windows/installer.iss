@@ -55,6 +55,15 @@ Compression=lzma2/normal
 SolidCompression=yes
 OutputDir=..\..\dist\installer
 OutputBaseFilename=VoiceTranscriber-windows-x86_64-setup
+; Embedded Windows PE metadata: eliminates unversioned anonymous stub penalties
+; in Windows Explorer Properties and improves antivirus/EDR trust scoring.
+VersionInfoVersion={#AppVersion}
+VersionInfoCompany=James Martin
+VersionInfoDescription=Voice Transcriber Setup
+VersionInfoTextVersion={#AppVersion}
+VersionInfoCopyright=Copyright (C) 2024-2026 James Martin
+VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#AppVersion}
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

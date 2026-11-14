@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="Voice Transcriber — offline, ultra-low-latency voice dictation with global push-to-talk.">
   <title>Voice Transcriber</title>
-  <desc>Offline, ultra-low-latency voice dictation with global push-to-talk, across Linux, Windows, WSL and macOS.</desc>
+  <desc>Offline, ultra-low-latency voice dictation with global push-to-talk, across Linux, Windows and macOS.</desc>
 
   <defs>
     <radialGradient id="bg" cx="50%" cy="-12%" r="105%">
@@ -54,5 +54,5 @@
   </g>
 
   <text x="640" y="566" text-anchor="middle"
-        font-family="DejaVu Sans Mono, monospace" font-size="20" fill="#6e7681">Linux · Windows · WSL · macOS      ·      Cohere ASR      ·      no accounts, no telemetry</text>
+        font-family="DejaVu Sans Mono, monospace" font-size="20" fill="#6e7681">Linux · Windows · macOS      ·      Cohere ASR      ·      no accounts, no telemetry</text>
 </svg>

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Layout guard: every test file must live in a tier directory.
 
-Tiers: shared (all platforms), linux, windows, wsl (platform-specific),
+Tiers: shared (all platforms), linux, windows, macos (platform-specific),
 e2e (model/audio, local only). This prevents the file-list drift that let a
 cross-platform-safe test run on only one OS in CI.
 """
 from pathlib import Path
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
-TIERS = {"shared", "linux", "windows", "wsl", "e2e"}
+TIERS = {"shared", "linux", "windows", "macos", "e2e"}
 
 
 def test_no_stray_test_files_at_tests_root():

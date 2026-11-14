@@ -669,7 +669,7 @@ impl SettingItem {
             // "Rewrites the transcript on this machine", "Model: {value}",
             // "Writing style: {value}", "Context: {value}".
             SettingKind::Formatter => {
-                // Spec: docs/plan-on-device-formatter.md. The formatter is the
+                // Spec: docs/archive/plan-on-device-formatter.md. The formatter is the
                 // only component in the codebase that may invent text, so "off"
                 // is the shipped default: deterministic cleanup only.
                 if app.formatter == "on" {
@@ -2598,7 +2598,7 @@ mod tests {
 
     #[test]
     fn test_formatter_previews_match_the_spec() {
-        // Spec: docs/plan-on-device-formatter.md, enforced on the Python side by
+        // Spec: docs/archive/plan-on-device-formatter.md, enforced on the Python side by
         // tests/shared/test_formatter.py and tests/shared/test_config_sync.py.
         let mut app = App::new("1.1.1", Theme::Cyan);
         let idle = SettingsPickerState::new();

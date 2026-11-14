@@ -49,7 +49,7 @@ def detect_desktop_accent() -> str | None:
 
     Asked of the desktop with its own tool rather than guessed from the OS: no
     GNOME, a GNOME older than 47 (no such key), no session bus and
-    Windows/macOS/WSL all end at ``None``, and the caller falls through. KDE
+    Windows/macOS end at ``None``, and the caller falls through. KDE
     stores an RGB triplet instead of a name, so it is not covered -- see
     ``docs/TODO.md``.
 

@@ -16,70 +16,6 @@ if _current_t2 is not None:
     sys.modules.setdefault("t2", _current_t2)
     sys.modules.setdefault("voice_transcriber.t2", _current_t2)
 
-# Auto-configure WSL2 audio passthrough via WSLg PulseAudio socket if running in WSL
-if "PULSE_SERVER" not in os.environ:
-    if os.path.exists("/mnt/wslg/runtime-dir/pulse/native"):
-        os.environ["PULSE_SERVER"] = "unix:/mnt/wslg/runtime-dir/pulse/native"
-    elif os.path.exists("/mnt/wslg/PulseServer"):
-        os.environ["PULSE_SERVER"] = "/mnt/wslg/PulseServer"
-
-def _is_wsl() -> bool:
-    """Whether this *is* WSL, as the HAL decides.
-
-    This used to be a second, subtly different detector (it did not know the
-    HAL's binfmt_misc/WSLInterop marker), so with ``VT_PLATFORM=wsl`` on a host
-    without ``/mnt/wslg`` the HAL said WSL while this said Linux and the WSL ALSA
-    setup was skipped. The HAL is the only place that answers this question.
-    """
-    try:
-        import hal
-
-        return hal.detect_platform() == hal.WSL
-    except Exception:
-        return False
-
-def _setup_wsl_alsa() -> None:
-    """In WSL, point ALSA at PulseAudio safely."""
-    if not _is_wsl():
-        return
-    runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
-    if runtime_dir:
-        base_dir = Path(runtime_dir) / "vt"
-    else:
-        base_dir = Path(tempfile.gettempdir())
-    try:
-        base_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    except OSError:
-        pass
-    conf_path = base_dir / "vt-alsa-pulse.conf"
-
-    try:
-        st = os.lstat(conf_path)
-        if hasattr(os, "getuid") and st.st_uid != os.getuid():
-            logger.error(f"⚠️ Refusing WSL ALSA config at {conf_path}: foreign owner (uid {st.st_uid})")
-            return
-        if not stat.S_ISREG(st.st_mode):
-            logger.error(f"⚠️ Refusing WSL ALSA config at {conf_path}: not a regular file")
-            return
-    except FileNotFoundError:
-        try:
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-            if hasattr(os, "O_NOFOLLOW"):
-                flags |= os.O_NOFOLLOW
-            fd = os.open(conf_path, flags, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write("pcm.!default { type pulse }\nctl.!default { type pulse }\n")
-        except Exception as e:
-            logger.error(f"⚠️ Could not create WSL ALSA config at {conf_path}: {e}")
-            return
-    except OSError as e:
-        logger.error(f"⚠️ Could not stat WSL ALSA config at {conf_path}: {e}")
-        return
-
-    os.environ["ALSA_CONFIG_PATH"] = str(conf_path)
-
-_setup_wsl_alsa()
-
 import queue
 import threading
 import atexit
@@ -245,7 +181,7 @@ STRUCTURE_MODES = ["off", "inline", "blocks"]
 #: "off" keeps every word. See docs/cleanup_modes.md.
 CLEANUP_MODE = "artifacts"
 CLEANUP_MODES = ["off", "artifacts", "full"]
-#: Meeting mode (docs/plan-diarization.md sec 5.2): a second, non-injecting
+#: Meeting mode (docs/archive/plan-diarization.md sec 5.2): a second, non-injecting
 #: capture lifecycle for minutes-to-hours recordings. "off" is the shipped
 #: default, so the dictation path is byte-identical to a build without it.
 MEETING = "off"
@@ -253,7 +189,7 @@ MEETING_MODES = ["off", "on"]
 #: Temp-file spill threshold for a long meeting capture, in minutes. Default 10.
 MEETING_SPILL_MINUTES = 10
 MEETING_SPILL_CHOICES = [5, 10, 20, 30, 60]
-#: Speaker diarization for meeting mode (docs/plan-diarization.md sec 6). "off"
+#: Speaker diarization for meeting mode (docs/archive/plan-diarization.md sec 6). "off"
 #: is the shipped default, so a meeting capture without the pass is
 #: byte-identical to a build without the feature and the dictation path is never
 #: touched. Unknown values fail safe to "off" because the pass loads a model: a
@@ -291,7 +227,7 @@ MEETING_SETTINGS_TITLES = {
     "meeting_output_dir": "Transcript Folder",
     "meeting_output_format": "Transcript Form",
 }
-#: Optional on-device formatter (docs/plan-on-device-formatter.md). "off" is the
+#: Optional on-device formatter (docs/archive/plan-on-device-formatter.md). "off" is the
 #: shipped default and means the dictation path is byte-identical to a build
 #: without the feature.
 FORMATTER = "off"
@@ -956,21 +892,7 @@ def check_microphone_health():
     """
     issues = []
 
-    # 1. PulseAudio source verification (WSL / Linux)
-    if _is_wsl():
-        try:
-            import subprocess
-            res = subprocess.run(["pactl", "list", "sources", "short"], capture_output=True, text=True, timeout=2)
-            if res.returncode == 0:
-                lines = [line for line in res.stdout.strip().split("\n") if line]
-                sources = [line.split()[1] for line in lines if len(line.split()) >= 2]
-                real_mics = [s for s in sources if not s.endswith(".monitor")]
-                if not real_mics:
-                    issues.append("WSLg audio bridge has no active microphone source (only speaker monitor was found).")
-        except Exception:
-            pass
-
-    # 2. SoundDevice device query
+    # 1. SoundDevice device query
     try:
         devs = sd.query_devices()
         input_devs = [d for d in devs if d.get('max_input_channels', 0) > 0]
@@ -2114,7 +2036,7 @@ def structure_setting_state(structure_mode: str, effective_mode: str):
 
 
 # ---------------------------------------------------------------------------
-# Optional on-device formatter (docs/plan-on-device-formatter.md)
+# Optional on-device formatter (docs/archive/plan-on-device-formatter.md)
 # ---------------------------------------------------------------------------
 
 def normalize_formatter_enabled(value) -> str:
@@ -2356,7 +2278,7 @@ def toggle_cleanup_mode() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Meeting mode (docs/plan-diarization.md sec 5.2)
+# Meeting mode (docs/archive/plan-diarization.md sec 5.2)
 # ---------------------------------------------------------------------------
 # Meeting mode is a second capture lifecycle. Everything here is only the
 # *setting*: whether the feature may run at all, and how much audio the spill
@@ -4356,13 +4278,6 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
     if stop_event is None:
         stop_event = stop_recording
 
-    is_wsl = _is_wsl()
-
-    if is_wsl:
-        # In WSL, we always rely on the single default ALSA-Pulse audio bridge
-        INPUT_DEVICE_INDEX = None
-        set_default_input_device(None)
-
     q = queue.Queue()
 
     def callback(indata, frames, time, status):
@@ -4465,58 +4380,57 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
     # Fast path: If INPUT_DEVICE_INDEX is already known, immediately record without
     # scanning all audio endpoints across all host APIs on every push-to-talk press.
     frames = None
-    if not is_wsl and INPUT_DEVICE_INDEX is not None:
+    if INPUT_DEVICE_INDEX is not None:
         frames = perform_recording(INPUT_DEVICE_INDEX, RATE)
         if frames is not None:
             ACTUAL_RATE = 16000
             return frames
 
     # Fallback / Auto-Recovery Path: triggered only if INPUT_DEVICE_INDEX was None or recording failed
-    if not is_wsl:
-        # Manual Override Logic for Native Windows/Linux
-        if OVERRIDE_MODE == 'primary' and PRIMARY_DEVICE_NAME:
-            primary_idx = find_device_index(PRIMARY_DEVICE_NAME)
-            if primary_idx is not None:
-                if INPUT_DEVICE_INDEX != primary_idx:
-                    print(f"[Override] Using primary device: {PRIMARY_DEVICE_NAME}")
-                    INPUT_DEVICE_INDEX = primary_idx
-                    set_default_input_device(INPUT_DEVICE_INDEX)
-            else:
-                print(f"[Override] Primary device not found: {PRIMARY_DEVICE_NAME}")
-        elif OVERRIDE_MODE == 'secondary' and SECONDARY_DEVICE_NAME:
+    # Manual Override Logic for Native Windows/Linux
+    if OVERRIDE_MODE == 'primary' and PRIMARY_DEVICE_NAME:
+        primary_idx = find_device_index(PRIMARY_DEVICE_NAME)
+        if primary_idx is not None:
+            if INPUT_DEVICE_INDEX != primary_idx:
+                print(f"[Override] Using primary device: {PRIMARY_DEVICE_NAME}")
+                INPUT_DEVICE_INDEX = primary_idx
+                set_default_input_device(INPUT_DEVICE_INDEX)
+        else:
+            print(f"[Override] Primary device not found: {PRIMARY_DEVICE_NAME}")
+    elif OVERRIDE_MODE == 'secondary' and SECONDARY_DEVICE_NAME:
+        secondary_idx = find_device_index(SECONDARY_DEVICE_NAME)
+        if secondary_idx is not None:
+            if INPUT_DEVICE_INDEX != secondary_idx:
+                print(f"[Override] Using secondary device: {SECONDARY_DEVICE_NAME}")
+                INPUT_DEVICE_INDEX = secondary_idx
+                set_default_input_device(INPUT_DEVICE_INDEX)
+        else:
+            print(f"[Override] Secondary device not found: {SECONDARY_DEVICE_NAME}")
+    elif PRIMARY_DEVICE_NAME:
+        # Auto-recovery: Always try to see if the primary device has returned before starting
+        primary_idx = find_device_index(PRIMARY_DEVICE_NAME)
+        if primary_idx is not None:
+            if INPUT_DEVICE_INDEX != primary_idx:
+                print(f"Switching to primary device: {PRIMARY_DEVICE_NAME}")
+                INPUT_DEVICE_INDEX = primary_idx
+                set_default_input_device(INPUT_DEVICE_INDEX)
+        elif SECONDARY_DEVICE_NAME:
+            # If primary is gone, ensure we at least use the secondary if it's available
             secondary_idx = find_device_index(SECONDARY_DEVICE_NAME)
-            if secondary_idx is not None:
-                if INPUT_DEVICE_INDEX != secondary_idx:
-                    print(f"[Override] Using secondary device: {SECONDARY_DEVICE_NAME}")
-                    INPUT_DEVICE_INDEX = secondary_idx
-                    set_default_input_device(INPUT_DEVICE_INDEX)
-            else:
-                print(f"[Override] Secondary device not found: {SECONDARY_DEVICE_NAME}")
-        elif PRIMARY_DEVICE_NAME:
-            # Auto-recovery: Always try to see if the primary device has returned before starting
-            primary_idx = find_device_index(PRIMARY_DEVICE_NAME)
-            if primary_idx is not None:
-                if INPUT_DEVICE_INDEX != primary_idx:
-                    print(f"Switching to primary device: {PRIMARY_DEVICE_NAME}")
-                    INPUT_DEVICE_INDEX = primary_idx
-                    set_default_input_device(INPUT_DEVICE_INDEX)
-            elif SECONDARY_DEVICE_NAME:
-                # If primary is gone, ensure we at least use the secondary if it's available
-                secondary_idx = find_device_index(SECONDARY_DEVICE_NAME)
-                if secondary_idx is not None and INPUT_DEVICE_INDEX != secondary_idx:
-                    print(f"Using secondary device: {SECONDARY_DEVICE_NAME}")
-                    INPUT_DEVICE_INDEX = secondary_idx
-                    set_default_input_device(INPUT_DEVICE_INDEX)
+            if secondary_idx is not None and INPUT_DEVICE_INDEX != secondary_idx:
+                print(f"Using secondary device: {SECONDARY_DEVICE_NAME}")
+                INPUT_DEVICE_INDEX = secondary_idx
+                set_default_input_device(INPUT_DEVICE_INDEX)
 
-        # Verify INPUT_DEVICE_INDEX is still valid
-        if INPUT_DEVICE_INDEX is not None:
-            try:
-                with silence_stderr():
-                    d = sd.query_devices(INPUT_DEVICE_INDEX)
-                    if d.get('max_input_channels', 0) <= 0:
-                        INPUT_DEVICE_INDEX = None
-            except Exception:
-                INPUT_DEVICE_INDEX = None
+    # Verify INPUT_DEVICE_INDEX is still valid
+    if INPUT_DEVICE_INDEX is not None:
+        try:
+            with silence_stderr():
+                d = sd.query_devices(INPUT_DEVICE_INDEX)
+                if d.get('max_input_channels', 0) <= 0:
+                    INPUT_DEVICE_INDEX = None
+        except Exception:
+            INPUT_DEVICE_INDEX = None
 
     # Try primary/current device
     frames = perform_recording(INPUT_DEVICE_INDEX, RATE)

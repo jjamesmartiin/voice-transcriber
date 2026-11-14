@@ -60,6 +60,32 @@ Everything below is in the tree but not yet in a tagged release.
 - **The AppImage's workarounds stay inside the AppImage**, and a missing PortAudio
   is reported where audio is used rather than at import.
 
+### Removed
+
+- **Windows-via-WSL2 support.** The `wsl` HAL platform, `platforms/wsl/`, the
+  PowerShell hotkey bridge, `scripts/{setup,run}_wsl.bat`, the simulated WSL CI
+  job and `tests/wsl/` are gone. Native Windows is the supported path; the
+  `hal.WSL` constant, `WSL*` backend classes and `keybinds.encode_vk_binds` no
+  longer exist. `hotkeys.is_running_in_wsl()` is kept as an always-`False`
+  import shim. `VT_PLATFORM=wsl` is now a hard error, as every unknown value is.
+- **Stale evaluation dumps.** Six superseded comparison sweeps
+  (`eval/A2_overlapfix_int8.json`, `baseline.json`, `current.json`,
+  `D_oldchunk_newpost.json`, `E_overlaponly.json`, `fp32.json`) were deleted.
+  `eval/results.json` and `eval/diarization_results.json` stay: tests pin them.
+- **Duplicate Windows launchers.** `platforms/windows/{run,setup}.bat` were
+  byte-identical forwarders to the canonical `scripts/` verb entries.
+
+### Changed
+
+- **`docs/` now holds only living documentation.** Completed plans, audits,
+  session notes and superseded trackers moved to `docs/archive/` (which says so
+  at the top); every link was rewritten to match.
+- **The Windows installer and executable carry PE version metadata**
+  (`VersionInfo*` in `installer.iss`, a generated `VSVersionInfo` file passed to
+  PyInstaller), so they are no longer anonymous stubs to reputation scoring.
+  `platforms/windows/sign.ps1` self-signs a local build and can trust the cert in
+  `Cert:\CurrentUser\Root` without administrator rights.
+
 ### Security
 
 - The control socket's `/tmp` fallback directory must belong to the user and be
@@ -356,7 +382,7 @@ Everything below is in the tree but not yet in a tagged release.
 
 > A full audit of the 2026-10-10/11 security work — what was verified, what was
 > pre-existing that it missed, and what is deliberately left open — is in
-> [`docs/audit-2026-10-11.md`](docs/audit-2026-10-11.md).
+> [`docs/archive/audit-2026-10-11.md`](docs/archive/audit-2026-10-11.md).
 
 - **The optional LLM polish pass can no longer POST your transcript to another
   host by default.** `VT_VLLM_URL` was used as-is, so a copied config or a typo
@@ -640,7 +666,7 @@ Everything below is in the tree but not yet in a tagged release.
   a failed `vu` parse previously stayed invisible until release.
 - Documentation: added `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
   this changelog, issue/PR templates, and a companion blog post
-  (`docs/blog_post.md`).
+  (`docs/archive/blog_post.md`).
 
 ## [1.2.1] — 2026-10-05
 

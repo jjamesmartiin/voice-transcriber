@@ -490,12 +490,6 @@ class RatatuiTui:
         Platform notes (see docs/TODO.md, "Multi-device mic levels"):
 
         * **Linux** — verified end-to-end in a real terminal.
-        * **WSL** — *unconfirmed*, but shares this exact code path. Audio arrives
-          through WSLg's PulseAudio server, which usually exposes a single real
-          capture source (``RDPSource``), so every visible row will most likely
-          report the *same* level. That is the expected outcome there, not a bug
-          in the per-device plumbing — the meters are still correct, just not
-          informative. If a WSL user reports identical bars, check this first.
         * **Native Windows** — never reaches here: ``tui_available()`` requires
           ``socket.AF_UNIX``, which stock CPython does not expose on Windows, so
           the Rich TUI is used and this class is never constructed.

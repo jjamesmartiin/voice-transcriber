@@ -212,7 +212,7 @@ _MONTH_DAY_FOLLOW_REGEX = re.compile(r"\d{1,2}(?:st|nd|rd|th)?$", re.IGNORECASE)
 
 # Common technical acronyms & proper nouns to preserve casing mid-sentence
 TECHNICAL_ACRONYMS_AND_PROPER_NOUNS = {
-    "I", "vLLM", "NixOS", "PyTorch", "Python", "GitHub", "Git", "WSL", "WSLg",
+    "I", "vLLM", "NixOS", "PyTorch", "Python", "GitHub", "Git", "WSLg",
     "CPU", "GPU", "RAM", "VRAM", "HDMI", "ALSA", "PipeWire", "PortAudio",
     "REST", "API", "LLM", "SLM", "ASR", "JSON", "YAML", "ONNX", "VM", "Cohere",
     "Whisper", "Qwen", "Linux", "Windows", "CUDA", "ID", "UI", "TUI", "CLI",
@@ -2996,7 +2996,7 @@ def _removes_noise() -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Optional on-device formatter (docs/plan-on-device-formatter.md)
+# Optional on-device formatter (docs/archive/plan-on-device-formatter.md)
 # ---------------------------------------------------------------------------
 # Off by default, and `off` means byte-identical: this stage is a pure
 # pass-through unless the user both enabled the formatter and left cleanup on.
@@ -3475,7 +3475,7 @@ def clean_speech_transcription(
                 if len(cleaned.split(None, 3)) >= 3:
                     cleaned += "."
 
-    # 14b. Optional on-device formatter (docs/plan-on-device-formatter.md).
+    # 14b. Optional on-device formatter (docs/archive/plan-on-device-formatter.md).
     #      Placed last among the deterministic stages so the model sees finished
     #      text and never has to guess at what a regex already handles; the
     #      structure stage below still owns layout and the punctuation preset

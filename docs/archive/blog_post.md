@@ -3,7 +3,7 @@
 <!-- For cross-posting (Medium, Dev.to, Substack): replace 'assets/' with
      https://raw.githubusercontent.com/jjamesmartiin/voice-transcriber/main/docs/assets/ -->
 
-![Voice Transcriber's terminal UI: transcriptions stream into scrollback above a live inline prompt showing the microphone level, delivery mode and formatting preset.](assets/vt-demo.gif)
+![Voice Transcriber's terminal UI: transcriptions stream into scrollback above a live inline prompt showing the microphone level, delivery mode and formatting preset.](../assets/vt-demo.gif)
 
 *The terminal UI — transcriptions scroll above a live status line.*
 
@@ -32,7 +32,7 @@ Here are some of the interesting challenges, architectural decisions, and lesson
 
 The engine needs to run on Linux (both Wayland and X11), native Windows, Windows via WSL2, and macOS. Because these environments handle global input and audio capture differently, I wanted a design that kept the core logic shared while isolating platform quirks.
 
-![Voice Transcriber's architecture: one shared core and engine, with four OS-specific seams — global hotkeys, clipboard and typing, audio capture, and notifications.](assets/vt-architecture.svg)
+![Voice Transcriber's architecture: one shared core and engine, with four OS-specific seams — global hotkeys, clipboard and typing, audio capture, and notifications.](../assets/vt-architecture.svg)
 
 *One core, four hosts: only the hotkey, injection, audio, and notification backends differ.*
 
@@ -171,7 +171,7 @@ To keep behavior predictable, the key-binding vocabulary and platform mappings a
 
 The frontend is a Rust binary built on [ratatui](https://ratatui.rs). It connects to the Python engine over a local socket (UNIX domain socket on Linux/macOS, authenticated loopback TCP on Windows) with newline-delimited JSON.
 
-![The ratatui frontend: an inline prompt at the bottom, with transcription and event blocks streaming into terminal scrollback above it.](assets/vt-tui-demo.svg)
+![The ratatui frontend: an inline prompt at the bottom, with transcription and event blocks streaming into terminal scrollback above it.](../assets/vt-tui-demo.svg)
 
 *The frontend renders state received from the engine and sends user commands back.*
 

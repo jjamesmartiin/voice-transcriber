@@ -5,7 +5,7 @@ Everything here is model-free and device-free: the new
 ``voice_transcriber.meeting`` module is exercised through its injected capture
 and audio-consumer seams, so the state machine, the spill buffer and the
 progress arithmetic are all proven without a microphone and without the
-~50 MB of diarization weights (``docs/plan-diarization.md`` sec 9).
+~50 MB of diarization weights (``docs/archive/plan-diarization.md`` sec 9).
 
 Hermeticity: ``tests/shared/conftest.py`` blocks real non-loopback connects, and
 the synthetic capture below never opens a PortAudio stream.

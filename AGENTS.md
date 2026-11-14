@@ -7,7 +7,9 @@ Guidance for coding agents and LLM tools working in this repository.
 A voice-dictation engine: global push-to-talk hotkeys, streaming VAD, a Cohere
 ASR backend, an English post-processor, and real-time text injection. One shared
 core (`src/`) behind a Hardware/OS Abstraction Layer, three hosts: **Linux**,
-**native Windows**, and **Windows via WSL2/NixOS**.
+**native Windows**, and **macOS**. (Windows-via-WSL2 support was removed — the
+`wsl` platform, its PowerShell bridge and `tests/wsl/` are gone; do not re-add
+them without a real host to verify on.)
 
 `README.md` is the user-facing guide. `docs/architecture.md` covers internals.
 `docs/control_api.md` is the programmatic interface — read it before scripting
@@ -50,14 +52,14 @@ Use this for tests too. `tests/shared/test_control.py` shows the pattern.
 
 ## Running tests
 
-Tiers: `tests/shared/` (all platforms, model-free), `tests/{linux,windows,wsl}/`
+Tiers: `tests/shared/` (all platforms, model-free), `tests/{linux,windows,macos}/`
 (one platform each), `tests/e2e/` (needs model weights + audio, local only).
 
 ```bash
-./scripts/test.sh                      # shared + this platform (auto-detects WSL)
+./scripts/test.sh                      # shared + this platform (auto-detects Linux/macOS)
 ./scripts/test.sh shared
 ./scripts/test.sh e2e
-nix develop --command env VT_PLATFORM=linux python -m pytest tests/shared tests/linux tests/wsl tests/windows -q
+nix develop --command env VT_PLATFORM=linux python -m pytest tests/shared tests/linux tests/windows tests/macos -q
 nix develop --command python -m pytest tests/shared/test_control.py -q   # fastest loop
 ```
 
@@ -114,12 +116,11 @@ nix build .#vt-tui --no-link --print-out-paths
   were removed on purpose — do not re-add per-frontend aliases.
 - **Global hotkeys are only** the configured push-to-talk **binds** (default
   `Alt+Shift`), `Space` while holding (hands-free latch), and the middle mouse
-  button. The latch semantics live in `BaseHotkeyManager.latch_release`; the WSL
-  host bridge mirrors them via `LATCH_DOWN`/`LATCH_HOLD` and must withhold
-  `HOTKEY_UP` while latched. Binds are user data, not code: the vocabulary and
-  the per-platform code tables live in one place (`voice_transcriber/keybinds.py`)
-  so the three backends cannot drift, and a backend that cannot honour a change
-  returns `False` from `set_binds` rather than silently keeping the old chord.
+  button. The latch semantics live in `BaseHotkeyManager.latch_release`. Binds
+  are user data, not code: the vocabulary and the per-platform code tables live
+  in one place (`voice_transcriber/keybinds.py`) so the backends cannot drift,
+  and a backend that cannot honour a change returns `False` from `set_binds`
+  rather than silently keeping the old chord.
 - **The HAL is the only place that branches on OS.** `src/platform/__init__.py`
   detects; `src/hal.py` is the façade. Never branch on `sys.platform` elsewhere.
   An unknown `VT_PLATFORM` is a hard error by design.
@@ -152,6 +153,6 @@ nix build .#vt-tui --no-link --print-out-paths
 - Docs are part of the change: `README.md`, the relevant
   `platforms/<os>/README.md`, `tui-rs/README.md` and `docs/` all describe
   behaviour that tests may pin. Stale docs are treated as bugs here.
-- The WSL PowerShell bridge cannot run in CI (no `powershell.exe`); pin changes
-  to it structurally, as `tests/wsl/*.py` do, and note untested host behaviour in
+- A backend that CI cannot execute (e.g. the Windows `SendInput`/`pynput` path)
+  is pinned structurally instead, and untested host behaviour is noted in
   `docs/TODO.md`.

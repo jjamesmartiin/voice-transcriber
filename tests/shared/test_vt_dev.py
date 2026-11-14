@@ -62,7 +62,7 @@ def test_split_run_args_venv_override_is_a_path():
 
 def test_platform_tier_is_one_of_the_known_tiers():
     tier, name = vt_dev.platform_tier()
-    assert tier in ("tests/windows", "tests/linux", "tests/macos", "tests/wsl")
+    assert tier in ("tests/windows", "tests/linux", "tests/macos")
     assert name
 
 

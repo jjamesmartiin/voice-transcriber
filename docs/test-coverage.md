@@ -10,7 +10,7 @@ at 0% is a module nothing would notice breaking** — not to chase a percentage.
 ```bash
 nix develop --command env COVERAGE_FILE=/tmp/vt-cov.data \
   coverage run --branch --source=src \
-  -m pytest tests/shared tests/linux tests/windows tests/wsl tests/macos -q
+  -m pytest tests/shared tests/linux tests/windows tests/macos -q
 nix develop --command env COVERAGE_FILE=/tmp/vt-cov.data coverage report --sort=cover
 ```
 

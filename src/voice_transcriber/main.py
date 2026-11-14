@@ -1345,11 +1345,6 @@ class SimpleVoiceTranscriber:
                         self.audio_cues.set_sound_theme(theme)
                 if hasattr(self.hotkey_system, 'set_middle_click_enabled'):
                     self.hotkey_system.set_middle_click_enabled(getattr(t2, 'MIDDLE_CLICK_ENABLED', False))
-                # WSL forwards earcons through the same bridge process.
-                if hasattr(self.audio_cues, 'set_bridge'):
-                    self.audio_cues.set_bridge(self.hotkey_system)
-                if hasattr(self.clipboard_sink, 'set_bridge'):
-                    self.clipboard_sink.set_bridge(self.hotkey_system)
                 return True
             else:
                 logger.error("Failed to initialize global hotkey system")
@@ -1392,7 +1387,7 @@ class SimpleVoiceTranscriber:
         # Update notification
         self.visual_notification.show_recording()
 
-        # Play the platform start earcon (WSL forwards to the Windows host).
+        # Play the platform start earcon.
         try:
             if not t2.IS_MUTED:
                 self.audio_cues.play_cue("start")
@@ -2385,8 +2380,7 @@ class SimpleVoiceTranscriber:
 def check_permissions():
     """Check if user has proper permissions for input device access"""
     # Only native Linux needs the input group: Windows and macOS inject input a
-    # different way, and WSL goes through the host bridge. Ask the HAL, which is
-    # the only place that decides a platform.
+    # different way. Ask the HAL, which is the only place that decides a platform.
     if hal.detect_platform() != hal.LINUX:
         return True
 

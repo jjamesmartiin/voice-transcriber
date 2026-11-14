@@ -29,7 +29,7 @@ release-to-clipboard SLA for the default configuration.
 
 | # | Workstream | Plan | Status |
 | --- | --- | --- | --- |
-| **A** | **Structured formatting + error correction** — lists, paragraphs, pause boundaries, retraction resolution, cleanup modes | [`plan-structured-formatting.md`](plan-structured-formatting.md), specs in [`formatting.md`](formatting.md) and [`cleanup_modes.md`](cleanup_modes.md) | **Implementing / largely done** (M1–M5 on `main`) |
+| **A** | **Structured formatting + error correction** — lists, paragraphs, pause boundaries, retraction resolution, cleanup modes | [`plan-structured-formatting.md`](plan-structured-formatting.md), specs in [`formatting.md`](../formatting.md) and [`cleanup_modes.md`](../cleanup_modes.md) | **Implementing / largely done** (M1–M5 on `main`) |
 | **B** | **Model registry generalisation** — make `model_download.py` support N model artifacts instead of one hardwired Cohere bundle | [`plan-diarization.md`](plan-diarization.md) §6.1 | **Not started — do this first** |
 | **C** | **On-device formatter** — a bundled small language model for casing/punctuation/structure parity | [`plan-on-device-formatter.md`](plan-on-device-formatter.md) | **Decided:** ship `superwhisper/s1-mini` (462 MiB Q4 GGUF) behind a **swappable backend registry**. Attribution debt accepted temporarily; an in-house fine-tune is the follow-up. |
 | **D** | **Diarization (meeting mode)** — record long, produce a speaker-labelled transcript | [`plan-diarization.md`](plan-diarization.md) | Product decision **made** (meeting mode). Default backend sherpa-onnx; a Cohere-diarize fine-tune is a candidate alternative backend, to be settled once assessed. |

@@ -2,7 +2,7 @@
 
 Implements the backend contract defined in :mod:`voice_transcriber.diarize`
 (``available`` / ``warm`` / ``diarize``) on top of the two-stage sherpa-onnx
-pipeline chosen in ``docs/plan-diarization.md`` sec 4.1:
+pipeline chosen in ``docs/archive/plan-diarization.md`` sec 4.1:
 
 * a pyannote segmentation graph, ``sherpa-onnx-pyannote-segmentation-3-0``;
 * a 3D-Speaker ``eres2net`` speaker-embedding graph.

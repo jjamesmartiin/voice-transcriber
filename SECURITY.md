@@ -25,7 +25,6 @@ no account, and no telemetry. The threat model that matters is therefore local:
 | In scope | Notes |
 | :--- | :--- |
 | **The control socket** | A UNIX socket in `$XDG_RUNTIME_DIR`, owner-only (`0600`), that accepts newline-delimited JSON. Anything that lets another local user issue verbs, read transcripts, or take over the engine is a vulnerability. |
-| **The WSL host bridge** | `src/voice_transcriber/platform/wsl/wsl_win_hotkeys.ps1` runs on the Windows host and receives data from the guest. Command or argument injection across that boundary is in scope. |
 | **Synthetic input on Linux** | The app reads `/dev/input/event*` and writes to `/dev/uinput`. A path that lets unprivileged code escalate through either is in scope. |
 | **Log and state files** | Transcripts and settings are written to the per-user data dir. World-readable logs or state are in scope. |
 | **The model download path** | Weights arrive over the network from a GitHub release. A missing or bypassable integrity check is in scope. |

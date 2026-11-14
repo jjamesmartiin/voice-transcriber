@@ -1,7 +1,7 @@
 # Diarization benchmark: the real sherpa-onnx backend (D3)
 
 Measured numbers for the backend in `src/voice_transcriber/diarizers/sherpa_onnx.py`,
-against the two graphs pinned in `docs/plan-diarization.md` §4.1. The plan's §7
+against the two graphs pinned in `docs/archive/plan-diarization.md` §4.1. The plan's §7
 throughput target is **diarization RTF ≤ 0.3** (processing seconds ÷ audio seconds).
 
 Everything below was actually measured on this machine on 2026-10-09 with the

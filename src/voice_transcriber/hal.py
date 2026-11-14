@@ -58,7 +58,6 @@ _hal = _load_hal()
 
 # Re-export the public HAL surface -----------------------------------------
 LINUX = _hal.LINUX
-WSL = _hal.WSL
 WINDOWS = _hal.WINDOWS
 MACOS = _hal.MACOS
 VALID_PLATFORMS = _hal.VALID_PLATFORMS
@@ -84,7 +83,6 @@ def load_backend(platform: str, name: str):
 
 __all__ = [
     "LINUX",
-    "WSL",
     "WINDOWS",
     "MACOS",
     "VALID_PLATFORMS",

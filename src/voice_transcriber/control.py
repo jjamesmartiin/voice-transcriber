@@ -1112,7 +1112,7 @@ def send_command(
     transport = UNIX if socket_path else default_transport()
     if not socket_path and transport == UNIX:
         # A published TCP endpoint wins over a unix socket that is not there: the
-        # engine may be on the other side of a WSL/Windows boundary, where this
+        # engine may be on the other side of a VM/host boundary, where this
         # client has AF_UNIX but the engine does not.
         if not os.path.exists(default_socket_path()) and read_endpoint_file():
             transport = TCP

@@ -1,7 +1,7 @@
 # On-device formatter — S1-mini end-to-end benchmark (C2 / M2)
 
 **Measured:** 2026-10-09 · **branch:** `work/c2-e2e` · **owner:** milestone C2/M2
-**Plan:** [`docs/plan-on-device-formatter.md`](plan-on-device-formatter.md) §4 (acceptance),
+**Plan:** [`docs/archive/plan-on-device-formatter.md`](archive/plan-on-device-formatter.md) §4 (acceptance),
 §5.3 (prompt contract), §8 (guardrails), §9 (latency budget).
 **Conclusion up front:** the model works and answers every fixture correctly, and a warm
 `llama-server` costs **0.13–0.44 s** per utterance. But **two bugs in files this milestone
@@ -182,7 +182,7 @@ the xfail markers may just be too strict. The third is **not** covered by that r
 the model sentence-cases each list item where Wispr keeps the spoken case.
 
 Whether sentence-casing list items is a defect or an improvement is a product call, not a
-measurement, and it is tracked as an open parity decision in `docs/TODO-parity.md`. Note
+measurement, and it is tracked as an open parity decision in `docs/archive/TODO-parity.md`. Note
 the two fixtures disagree about which we'd want: capitalising bullet items is conventional
 style, but the plan's criterion is literal equality with Wispr.
 
@@ -311,4 +311,4 @@ finaliser, and leaves no stray process (verified: `ps -ef | grep -F llama-server
   ASR time is not included in any number above. The `%` of SLA figures are the
   formatter's share of the 1.5 s gate only.
 * **Did not measure GPU offload.** CPU only (Radeon 890M present but not exercised).
-* **Did not measure Windows/WSL.** Linux only, as C2/M2 scoped.
+* **Did not measure Windows or macOS.** Linux only, as C2/M2 scoped.

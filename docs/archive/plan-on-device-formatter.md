@@ -5,7 +5,7 @@
 **Depends on:** the model registry in [`docs/plan-diarization.md`](plan-diarization.md) §6.1
 (shared workstream — do that first)
 **Related:** [`docs/plan-structured-formatting.md`](plan-structured-formatting.md),
-[`docs/formatting.md`](formatting.md), [`docs/cleanup_modes.md`](cleanup_modes.md)
+[`docs/formatting.md`](../formatting.md), [`docs/cleanup_modes.md`](../cleanup_modes.md)
 
 ---
 

@@ -7,7 +7,7 @@ It must take that binary only from an explicit, pinned source
 **never** from ``PATH``: on Windows an empty or ``.`` PATH component means the
 CWD, so the build machine's environment -- or the build directory itself --
 would otherwise decide which binary ships inside the release (CWE-427,
-uncontrolled search path). See ``docs/audit-2026-10-11.md`` 3.5.
+uncontrolled search path). See ``docs/archive/audit-2026-10-11.md`` 3.5.
 
 The pinned artifact is a *file set*, not a file: ``llama-server.exe`` is a ~9 KB
 stub whose only local import is ``llama-server-impl.dll``. A build that copies

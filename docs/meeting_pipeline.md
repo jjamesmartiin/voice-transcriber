@@ -2,7 +2,7 @@
 
 **Status:** shipped — turn slicing, per-turn ASR, per-turn post-processing and a
 plain-text transcript artifact. Design rationale is in
-[`plan-diarization.md`](plan-diarization.md) §3, §5.3, §7 and §8; the capture
+[`archive/plan-diarization.md`](archive/plan-diarization.md) §3, §5.3, §7 and §8; the capture
 side is in [`meeting_mode.md`](meeting_mode.md).
 
 This is the join between the two halves of meeting mode. `meeting.py` captures a
@@ -69,7 +69,7 @@ in-flight turn's ASR** — never the whole meeting. Turns are capped at 35 s
 clip. In practice a diarized turn is much shorter, and the cap is a backstop,
 not the normal path. This residual is inherent to sharing one model; the
 long-term fix (a second ASR capacity, or a timestamp-capable ASR such as
-Parakeet per `plan-parity-roadmap.md` §3.1) is out of scope here.
+Parakeet per `archive/plan-parity-roadmap.md` §3.1) is out of scope here.
 
 ## Diarization is an enhancement, not a prerequisite
 

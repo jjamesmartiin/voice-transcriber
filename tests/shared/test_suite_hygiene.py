@@ -21,7 +21,7 @@ import ast
 import pathlib
 
 TESTS_DIR = pathlib.Path(__file__).resolve().parent.parent
-TIERS = {"shared", "linux", "windows", "wsl", "macos", "e2e"}
+TIERS = {"shared", "linux", "windows", "macos", "e2e"}
 
 
 def _modules():
@@ -57,9 +57,9 @@ def _has_a_reason(call, name):
 def test_every_skip_and_xfail_says_who_it_is_for():
     """`reason=` is what tells the next person whether a skip is a gap or a fact.
 
-    A skip is the one way a test can be green without testing anything, and the
-    WSL PowerShell bridge is the standing example: CI has no `powershell.exe`, so
-    those tests are pinned structurally and say so.
+    A skip is the one way a test can be green without testing anything, and a
+    platform-only backend is the standing example: CI has no way to exercise it,
+    so those tests are pinned structurally and say so.
     """
     problems = []
     for path in _modules():

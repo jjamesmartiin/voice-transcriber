@@ -95,10 +95,10 @@ is worse than no checkpoint at all.
 | [`plan-parity-roadmap.md`](plan-parity-roadmap.md) | Entry point: workstreams A–E, ordering, non-negotiables |
 | [`plan-on-device-formatter.md`](plan-on-device-formatter.md) | The formatter: model, runtime, exact prompt contract, guardrails |
 | [`plan-diarization.md`](plan-diarization.md) | Meeting mode, sherpa-onnx, the "diarize first" design and why |
-| [`formatter-benchmark.md`](formatter-benchmark.md) | Measured: latency, RSS, determinism, parity deviations |
-| [`diarization-benchmark.md`](diarization-benchmark.md) | Measured: RTF, turns, speaker counts, memory |
-| [`asr-bakeoff.md`](asr-bakeoff.md) | Cohere vs Parakeet, three axes, verdict |
-| [`meeting_mode.md`](meeting_mode.md) | Capture lifecycle, spill behaviour, settings |
+| [`formatter-benchmark.md`](../formatter-benchmark.md) | Measured: latency, RSS, determinism, parity deviations |
+| [`diarization-benchmark.md`](../diarization-benchmark.md) | Measured: RTF, turns, speaker counts, memory |
+| [`asr-bakeoff.md`](../asr-bakeoff.md) | Cohere vs Parakeet, three axes, verdict |
+| [`meeting_mode.md`](../meeting_mode.md) | Capture lifecycle, spill behaviour, settings |
 
 **If `TODO-parity.md` §2 ever contradicts §4, §4 wins.** That drift happened once.
 

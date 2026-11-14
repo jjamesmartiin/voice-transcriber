@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Nix (NixOS, nix on Linux/macOS, NixOS-WSL guest) - setup verb.
+# Nix (NixOS, nix on Linux/macOS) - setup verb.
 # The flake provides the interpreter and every dependency, so setup only has to
 # acquire the model. --no-deps tells the shared runner to skip venv/pip.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

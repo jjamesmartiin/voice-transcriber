@@ -6,7 +6,7 @@
 ("multi-voice dictation convenience") and named `pyannote/speaker-diarization-community-1`
 as the model. Both of those are now wrong — see §2 and §4.
 **Prerequisite reading:** [`docs/plan-structured-formatting.md`](plan-structured-formatting.md),
-[`docs/formatting.md`](formatting.md), [`docs/releasing.md`](releasing.md)
+[`docs/formatting.md`](../formatting.md), [`docs/releasing.md`](../releasing.md)
 
 ---
 

@@ -3,7 +3,7 @@
 These interfaces define the contract every platform backend must satisfy.
 Keeping them dependency-free is deliberate: importing this module must never
 pull in ``evdev``, ``pynput``, ``winsound`` or any other OS-specific library,
-so it can be loaded on every host (Linux, WSL, Windows).
+so it can be loaded on every host (Linux, Windows, macOS).
 
 See :mod:`src.platform` for the concrete factories.
 """
@@ -127,11 +127,11 @@ class BaseHotkeyManager:
         return False
 
     def play_done_sound(self) -> bool:
-        """Play the completion earcon natively (WSL bridge). Optional."""
+        """Play the completion earcon natively. Optional."""
         return False
 
     def set_sound_theme(self, theme: str) -> bool:
-        """Propagate a sound theme to the backend (WSL bridge). Optional."""
+        """Propagate a sound theme to the backend. Optional."""
         return False
 
     def set_middle_click_enabled(self, enabled: bool) -> None:

@@ -333,7 +333,7 @@ def wait_until():
     """Wait for a transition instead of sleeping a guessed margin.
 
     Several backends fire their callbacks from a ``threading.Timer`` or a freshly
-    spawned thread (middle-click hold on Linux/Windows/macOS, the WSL bridge's
+    spawned thread (middle-click hold on Linux/Windows/macOS,
     reader loop). A test that asserts on such a callback after a fixed ``sleep``
     is racing the scheduler: CI failed on exactly that
     (``test_mouse_mode_contract.py`` on macOS, competing with the release

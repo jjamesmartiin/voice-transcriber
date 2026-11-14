@@ -91,10 +91,10 @@ unmerged). Windows therefore uses **loopback TCP**:
   `0600`, which the client reads to find the engine and which is removed on clean
   shutdown;
 - the client falls back to TCP automatically when there is no `AF_UNIX` socket on
-  disk but a published endpoint exists, so a WSL client can drive a Windows
-  engine: point `VT_CONTROL_ENDPOINT_FILE` at the Windows-side file (its path is
-  given in the error the client prints), because the default location is
-  computed per-host and the WSL and Windows paths differ.
+  disk but a published endpoint exists, so a client on another host or in a VM
+  can drive a Windows engine: point `VT_CONTROL_ENDPOINT_FILE` at the
+  Windows-side file (its path is given in the error the client prints), because
+  the default location is computed per-host and the paths differ.
 
 Loopback is not a security boundary on a shared machine — any process can
 connect to `127.0.0.1` — which is exactly why the token exists: it stands in for
@@ -550,7 +550,7 @@ The API is designed to be driven without reading the source.
 | :--- | :--- |
 | Is it running? | `python src/main.py ping --json` |
 | What is it doing? | `python src/main.py status --json` |
-| How much time have I saved? | `python src/main.py status` (the `lifetime_time_saved` field; Linux/WSL/macOS only — on native Windows use the badge) |
+| How much time have I saved? | `python src/main.py status` (the `lifetime_time_saved` field; Linux/macOS only — on native Windows use the badge) |
 | Dictate something | `start` → wait → `stop` → `wait --json` |
 | Change output | `python src/main.py output clipboard` |
 | Silence the cues | `python src/main.py mute off` |

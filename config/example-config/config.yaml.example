@@ -125,7 +125,7 @@ cleanup_mode: "artifacts"
 #             build without meeting mode, and `meeting-start` refuses to run.
 #   - "on"  : allow a meeting capture. This is a batch job and is deliberately
 #             exempt from the release-to-clipboard SLA.
-# See docs/meeting_mode.md and docs/plan-diarization.md.
+# See docs/meeting_mode.md and docs/archive/plan-diarization.md.
 # Default: "off"
 meeting: "off"
 
@@ -194,7 +194,7 @@ formatter: "off"
 
 # Which formatter model to load. A *model*, not a runtime: the runtime is an
 # implementation detail, chosen by the backend registry, and the shipped one is
-# the llama-server subprocess (see docs/plan-on-device-formatter.md sec 6.1).
+# the llama-server subprocess (see docs/archive/plan-on-device-formatter.md sec 6.1).
 # Conflating the two is what once left this default resolving to nothing.
 #   - "s1-mini": the bundled 462 MiB GGUF, quantised Q4_K_M.
 # An unknown id names the shipped model and carries on rather than disabling the

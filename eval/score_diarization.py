@@ -18,7 +18,7 @@ It is a **regression smoke gate, never an accuracy claim.** The clip is a
 4-turn A-B-A-B synthetic two-voice espeak fixture that exercises almost none of
 the failure modes that matter (crosstalk, overlap, similar voices, far-field,
 short backchannels). The meaningful number is AMI SDM -- see ``docs/TODO.md``
-and ``docs/TODO-parity.md`` sec 4D.
+and ``docs/archive/TODO-parity.md`` sec 4D.
 
 DER definition (md-eval)
 ------------------------
@@ -68,7 +68,7 @@ DEFAULT_JSON = os.path.join(EVAL_DIR, "diarization_results.json")
 # < 0.05. The two component gates stop a compensated miss/false-alarm swap
 # passing a total-only check. They are **tightened after the first clean run**
 # to the measured value plus a margin; the recorded value lives in the
-# committed ``diarization_results.json`` and in ``docs/TODO-parity.md`` sec 4D.
+# committed ``diarization_results.json`` and in ``docs/archive/TODO-parity.md`` sec 4D.
 # ``speaker_confusion`` is recorded but not gated separately (it is the
 # remainder, and a compensated swap would still show up in DER).
 #

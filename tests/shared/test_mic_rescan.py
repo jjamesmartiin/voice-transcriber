@@ -10,7 +10,7 @@ pin the recovery: re-initialise PortAudio, re-resolve the chosen mic by name
 still missing and who is holding them.
 
 No hardware is touched: ``sounddevice`` is faked, including the device list.
-These are model-free and run on Linux, Windows, and WSL.
+These are model-free and run on Linux, Windows, and macOS.
 """
 import contextlib
 import sys

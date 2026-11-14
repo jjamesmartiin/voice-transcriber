@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Contract test for ``t2.record_audio_stream``.
 
-The Windows/native fast path returns a raw *list* of frames while the WSL and
-fallback paths return a concatenated NumPy array. Downstream code
+The Windows/native fast path returns a raw *list* of frames while the
+fallback path returns a concatenated NumPy array. Downstream code
 (``process_recording`` and the micro-batcher) must accept both. This pins the
 list contract using a fake ``sounddevice`` so no microphone is required.
 """
@@ -54,7 +54,6 @@ class _FakeSD:
 class TestRecordAudioStreamContract:
     def test_fast_path_returns_consumable_frame_list(self, monkeypatch):
         monkeypatch.setattr(t2, "sd", _FakeSD())
-        monkeypatch.setattr(t2, "_is_wsl", lambda: False)
         monkeypatch.setattr(t2, "INPUT_DEVICE_INDEX", 0)
         monkeypatch.setattr(t2, "stop_recording", threading.Event())
 
@@ -76,7 +75,6 @@ class TestRecordAudioStreamContract:
     def test_record_audio_stream_honours_independent_stop_event(self, monkeypatch):
         """A cycle-specific stop_event must not be tricked if global stop_recording is cleared."""
         monkeypatch.setattr(t2, "sd", _FakeSD())
-        monkeypatch.setattr(t2, "_is_wsl", lambda: False)
         monkeypatch.setattr(t2, "INPUT_DEVICE_INDEX", 0)
 
         t2.stop_recording.clear()

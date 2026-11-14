@@ -1,4 +1,4 @@
-# Voice Transcriber - shared Windows helpers (native Windows + WSL host side).
+# Voice Transcriber - shared Windows helpers (native Windows).
 #
 # Dot-source this; do not execute it. It only bootstraps: find the repo root and
 # a Python, then the platform scripts dispatch to the one verb implementation,

@@ -5,7 +5,7 @@ This file lives in the shared tier, so it runs in all three CI jobs:
 
     Linux   -> tests/shared + tests/linux
     Windows -> tests/shared + tests/windows
-    WSL     -> tests/shared + tests/wsl
+    macOS   -> tests/shared + tests/macos
 
 It pins the invariants every backend must honour regardless of OS:
 
@@ -19,8 +19,7 @@ It pins the invariants every backend must honour regardless of OS:
 The behavioural checks drive each backend through its native injection seam and
 skip cleanly when that seam is unavailable on the host. The Linux-only
 suppression extras (tap-passthrough replay, left+right -> Enter, no X11 paste)
-are covered in ``tests/linux/test_middle_click_hotkey.py``; the Windows host
-bridge script is covered in ``tests/wsl/test_mouse_mode.py``.
+are covered in ``tests/linux/test_middle_click_hotkey.py``.
 """
 from __future__ import annotations
 
@@ -42,7 +41,6 @@ import hal  # noqa: E402
 CLASS_NAMES = {
     hal.LINUX: "LinuxHotkeyManager",
     hal.WINDOWS: "WindowsHotkeyManager",
-    hal.WSL: "WSLHotkeyManager",
 }
 
 
@@ -179,9 +177,9 @@ def _make_manager(platform: str):
         def inject(pressed: bool):
             manager._on_mouse_click(0, 0, mouse.Button.middle, pressed)
 
-    else:  # pragma: no cover - WSL events arrive from the host bridge
+    else:  # pragma: no cover - macOS has no mouse-mode backend
         manager.cleanup()
-        pytest.skip("WSL middle-click comes from the PowerShell host bridge")
+        pytest.skip("this platform has no mouse-mode backend")
 
     return manager, inject, cb_start, cb_stop
 

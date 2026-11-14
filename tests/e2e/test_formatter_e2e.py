@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end proof of the on-device formatter with the real S1-mini GGUF.
 
-Milestone C2/M2 (`docs/plan-on-device-formatter.md` sec 4): the four reference
+Milestone C2/M2 (`docs/archive/plan-on-device-formatter.md` sec 4): the four reference
 utterances must come out of the *real* code path -- ``llama-server`` behind the
 ``llama-server`` backend, driven through ``clean_speech_transcription()`` -- the
 way Wispr Flow renders them. This is the only formatter test that needs the
@@ -62,7 +62,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 # ---------------------------------------------------------------------------
-# The four reference fixtures (docs/plan-on-device-formatter.md sec 4)
+# The four reference fixtures (docs/archive/plan-on-device-formatter.md sec 4)
 # ---------------------------------------------------------------------------
 RETRACTION_IN = ("Hey Michelle, meet me at my apartment lobby at six PM, "
                  "actually no, seven PM.")

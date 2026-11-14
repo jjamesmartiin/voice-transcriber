@@ -6,10 +6,9 @@ This module is the executable specification for the Cross-Platform Convergence
 & Automated HITL Testing Plan. It exercises:
 
   1. Platform detection + the Hardware/OS Abstraction Layer (HAL) output-sink
-     contract for Linux, Windows Native, and WSL (``VT_PLATFORM`` override).
+     contract for Linux, Windows Native, and macOS (``VT_PLATFORM`` override).
   2. Cross-platform clipboard / typing / audio-cue hooks (wl-copy, xclip,
-     ydotool, pyperclip, Win32 ``keybd_event``, ``winsound``, ``clip.exe`` and
-     the WSL socket JSON-RPC bridge).
+     ydotool, pyperclip, Win32 ``keybd_event`` and ``winsound``).
   3. Synthetic hotkey triggering: Push-to-Talk and the Space hands-free latch,
      driven through the real audio pipeline.
   4. End-to-end synthetic audio ingestion (no microphone / no display) with

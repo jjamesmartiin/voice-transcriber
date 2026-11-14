@@ -12,13 +12,12 @@ By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## The shape of the project
 
-One shared core (`src/`) behind a Hardware/OS Abstraction Layer, with four hosts:
+One shared core (`src/`) behind a Hardware/OS Abstraction Layer, with three hosts:
 
 | Host | Notes |
 | :--- | :--- |
 | **Linux** (Wayland / X11) | `evdev` hotkeys + `uinput` synthetic input |
 | **Windows** (native) | `pynput` hotkeys + Win32 `SendInput` |
-| **Windows via WSL2** | The Linux engine, with a PowerShell bridge on the Windows host |
 | **macOS** | `pynput` + `pbcopy`/AppleScript |
 
 Everything cross-platform is shared. Only four things differ per OS, and they all
@@ -58,7 +57,7 @@ Tests are tiered. The shared tier is hermetic and model-free, so it runs
 anywhere in seconds — that is the loop you want while developing.
 
 ```bash
-./scripts/test.sh                                  # shared + this platform (auto-detects WSL)
+./scripts/test.sh                                  # shared + this platform (auto-detects Linux/macOS)
 ./scripts/test.sh shared                           # shared only — fastest real signal
 ./scripts/test.sh e2e                              # needs the model + audio hardware, local only
 
@@ -69,11 +68,11 @@ nix develop --command python -m pytest tests/shared tests/linux -q
 | Tier | Directory | Needs the model? | Runs where |
 | :--- | :--- | :--- | :--- |
 | **Shared** | `tests/shared/` | No | Every OS, every push |
-| **Platform** | `tests/linux/`, `tests/windows/`, `tests/wsl/`, `tests/macos/` | No | That OS only, every push |
+| **Platform** | `tests/linux/`, `tests/windows/`, `tests/macos/` | No | That OS only, every push |
 | **End-to-end** | `tests/e2e/` | Yes | Local only, never CI |
 
-CI runs the shared tier plus each platform tier on Linux, macOS, Windows and a
-simulated WSL job, and builds the Rust frontend
+CI runs the shared tier plus each platform tier on Linux, macOS and Windows, and
+builds the Rust frontend
 (`.github/workflows/ci.yml`). Please make sure `./scripts/test.sh` is green before
 opening a pull request.
 
@@ -105,7 +104,7 @@ trusting a list in a document. `tests/shared/test_control.py` shows the pattern.
 
 > This does not work on **native Windows**: stock CPython there has no
 > `socket.AF_UNIX`, so the engine never binds the control socket. Use the
-> terminal keys instead. Linux, WSL and macOS are unaffected.
+> terminal keys instead. Linux and macOS are unaffected.
 
 ## Style
 
@@ -175,7 +174,7 @@ fix(windows): stop clipping the start of push-to-talk recordings
 docs(readme): document the control API
 ```
 
-Common scopes: `hotkeys`, `audio`, `tui`, `windows`, `wsl`, `linux`, `macos`,
+Common scopes: `hotkeys`, `audio`, `tui`, `windows`, `linux`, `macos`,
 `dictionary`, `post-processor`, `control`, `settings`, `model`, `stats`,
 `doctor`, `release`, `docs`, `ci`.
 

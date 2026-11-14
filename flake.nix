@@ -311,9 +311,7 @@
               export MKL_NUM_THREADS=1
               export PYTHONUNBUFFERED=1
               TIER=tests/linux
-              if [ -n "''${WSL_DISTRO_NAME:-}" ] || [ -e /mnt/wslg ]; then
-                TIER=tests/wsl
-              elif [ "$(uname)" = "Darwin" ]; then
+              if [ "$(uname)" = "Darwin" ]; then
                 TIER=tests/macos
               fi
               ${pythonEnv}/bin/python -m pytest tests/shared "$TIER" -n auto "$@"

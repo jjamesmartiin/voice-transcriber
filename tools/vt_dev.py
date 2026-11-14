@@ -32,7 +32,7 @@ IS_WINDOWS = os.name == "nt"
 IS_DARWIN = sys.platform == "darwin"
 
 _VALID_TIERS = ("all", "shared", "platform", "e2e", "model", "perf", "verify",
-                "fast", "latency", "benchmark", "windows", "linux", "macos", "wsl")
+                "fast", "latency", "benchmark", "windows", "linux", "macos")
 
 _COLOR = sys.stdout.isatty()
 
@@ -406,18 +406,7 @@ def platform_tier() -> tuple[str, str]:
         return "tests/windows", "Windows"
     if IS_DARWIN:
         return "tests/macos", "macOS"
-    in_wsl = bool(os.environ.get("WSL_DISTRO_NAME")) or \
-        Path("/mnt/wslg").exists() or "microsoft" in _proc_version()
-    if in_wsl:
-        return "tests/wsl", "WSL"
     return "tests/linux", "Linux"
-
-
-def _proc_version() -> str:
-    try:
-        return Path("/proc/version").read_text(errors="replace").lower()
-    except OSError:
-        return ""
 
 
 def ensure_dev_tool(py: Path, module: str, label: str, no_dev: bool) -> bool:
@@ -477,7 +466,7 @@ def cmd_test(args: list[str]) -> int:
         targets = [plat_tier]
     elif tier == "workspace" or tier == "all":
         targets = ["tests/shared", plat_tier]
-    elif tier in ("windows", "linux", "macos", "wsl"):
+    elif tier in ("windows", "linux", "macos"):
         targets = [f"tests/{tier}"]
     else:
         targets = ["tests/shared", plat_tier]

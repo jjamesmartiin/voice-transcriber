@@ -1,7 +1,7 @@
 """Native Windows global hotkey backend (pynput + keyboard).
 
 Ported from ``main-windows:src/hotkeys_windows.py``. Third-party imports are
-performed lazily inside ``__init__`` so importing this module on Linux/WSL
+performed lazily inside ``__init__`` so importing this module on Linux
 never requires ``pynput`` or the ``keyboard`` library.
 """
 from __future__ import annotations

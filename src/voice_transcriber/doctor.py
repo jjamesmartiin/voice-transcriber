@@ -2,7 +2,7 @@
 
 Inspects the host environment, audio capture devices, hotkey and injection
 permissions, model weight caches, and running daemon state across Linux, macOS,
-Windows, and WSL.
+and Windows.
 """
 from __future__ import annotations
 
@@ -279,14 +279,6 @@ def check_hotkeys_and_permissions(plat: str) -> Dict[str, Any]:
     elif plat == hal.WINDOWS:
         status["details"].append("Windows Win32 hotkey / pynput hooks available")
 
-    elif plat == hal.WSL:
-        powershell = shutil.which("powershell.exe")
-        if powershell:
-            status["details"].append("Windows host PowerShell interop available for hotkeys")
-        else:
-            status["ok"] = False
-            status["errors"].append("powershell.exe not found on PATH in WSL")
-
     return status
 
 
@@ -325,16 +317,6 @@ def check_clipboard_and_typing(plat: str) -> Dict[str, Any]:
             "has_clipboard": True,
             "has_typing": True,
             "tools": {"pyperclip": True, "SendInput": True},
-            "recommendation": None,
-        }
-    elif plat == hal.WSL:
-        tools["clip.exe"] = bool(shutil.which("clip.exe"))
-        tools["powershell.exe"] = bool(shutil.which("powershell.exe"))
-        return {
-            "ok": tools["clip.exe"],
-            "has_clipboard": tools["clip.exe"],
-            "has_typing": tools["powershell.exe"],
-            "tools": tools,
             "recommendation": None,
         }
     return {"ok": True, "tools": {}}

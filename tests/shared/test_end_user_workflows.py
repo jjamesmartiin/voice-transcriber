@@ -3,7 +3,7 @@
 
 Drives the *real* recording -> micro-batcher -> process_recording -> output
 sink path with a stubbed ASR, so the shape of the pipeline is verified on
-Linux, Windows, and WSL without downloading or loading the model.
+Linux, Windows, and macOS without downloading or loading the model.
 """
 import sys
 import threading

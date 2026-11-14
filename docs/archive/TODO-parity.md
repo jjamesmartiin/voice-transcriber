@@ -232,7 +232,7 @@ have all landed, and meeting mode was verified on real two-voice audio.
 ### 4A. Structured formatting & error correction
 
 Detail: [`plan-structured-formatting.md`](plan-structured-formatting.md), specs in
-[`formatting.md`](formatting.md) and [`cleanup_modes.md`](cleanup_modes.md).
+[`formatting.md`](../formatting.md) and [`cleanup_modes.md`](../cleanup_modes.md).
 Mostly implemented; **the open work is integration, not features.**
 
 - [x] **A1** ~~Merge `feat/structured-formatting` into `main`.~~ **RESOLVED 2026-10-08: no merge is
@@ -810,7 +810,7 @@ two-voice meeting (espeak `en+m3` / `en+f4`, four turns A-B-A-B) produced:
 
 ### 4E. ASR bake-off — Parakeet vs Cohere
 
-Detail: [`asr-bakeoff.md`](asr-bakeoff.md). **DONE.** Verdict: **keep Cohere as the default.**
+Detail: [`asr-bakeoff.md`](../asr-bakeoff.md). **DONE.** Verdict: **keep Cohere as the default.**
 
 | | Cohere default | Cohere `--int8` | Parakeet |
 | --- | --- | --- | --- |
@@ -1074,7 +1074,7 @@ None of these block §2. They block a *release*.
 4. ~~Should the formatter default on for high-RAM users?~~ — **RESOLVED (S9):** no. Off by
    default, manual opt-in, no auto-detection.
 5. ~~Workstream E outcome~~ — **RESOLVED (E2):** keep Cohere; the bake-off is in
-   [`asr-bakeoff.md`](asr-bakeoff.md). E3 (the int8 ONNX path) is now in scope (S10).
+   [`asr-bakeoff.md`](../asr-bakeoff.md). E3 (the int8 ONNX path) is now in scope (S10).
 6. ~~Push~~ — **RESOLVED (S1):** history parked on `wip/feature-parity-2026-10` on gitea and
    github; `main` untouched.
 7. ~~Regenerate `eval/results.json`~~ — **RESOLVED (S6):** in flight, with a human-verifiable

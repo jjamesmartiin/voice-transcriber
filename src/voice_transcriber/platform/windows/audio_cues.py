@@ -2,7 +2,7 @@
 
 ``winsound`` system aliases are the default. ``set_sound_theme`` maps the
 application's theme names onto native ``C:\\Windows\\Media\\*.wav`` chimes,
-mirroring the WSL PowerShell helper's ``SetSoundTheme``.
+mirroring the audio-cue contract in ``platform/base.py``.
 """
 from __future__ import annotations
 

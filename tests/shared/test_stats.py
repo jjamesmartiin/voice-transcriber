@@ -5,7 +5,7 @@ Unit tests for the persistent lifetime dictation stats (src/voice_transcriber/st
 The feature exists so the user can see how much typing time dictation has saved
 them *across* sessions, which means the file must survive a restart, never
 corrupt itself on a kill, never become a large file, and behave identically on
-Linux, Windows and WSL.
+Linux, Windows and macOS.
 """
 
 import json
@@ -178,7 +178,7 @@ class TestBoundedCost:
 
 
 class TestCrossPlatform:
-    """The stats file must behave identically on Linux, Windows and WSL."""
+    """The stats file must behave identically on Linux, Windows and macOS."""
 
     def test_write_retries_a_windows_sharing_violation(self, stats_file, monkeypatch):
         """Windows raises PermissionError while another process holds the file."""

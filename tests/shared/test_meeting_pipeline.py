@@ -6,7 +6,7 @@ post-processor are injection seams on :class:`MeetingPipeline`, so turn count an
 ordering, the per-turn post-processor rule, the single-speaker fallback, the
 dictation-priority behaviour and cancellation are all pinned without the ~2.8 GB
 Cohere weights or the ~47 MB sherpa-onnx graphs
-(``docs/plan-diarization.md`` sec 9).
+(``docs/archive/plan-diarization.md`` sec 9).
 
 Hermeticity: ``tests/shared/conftest.py`` blocks non-loopback connects, and the
 synthetic capture below never opens a PortAudio stream.

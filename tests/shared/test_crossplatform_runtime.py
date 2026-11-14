@@ -3,14 +3,14 @@
 Cross-platform runtime tests for the Windows CPU-speed fixes.
 
 Covers four things that are easy to regress and must behave identically across
-Linux / Windows / WSL:
+Linux / Windows / macOS:
 
 1. ``transcribe_cohere._cpu_supports_bf16()`` — must keep using /proc/cpuinfo on
-   Linux/WSL, and fall back to NumPy's CPUID feature table on Windows (where
+   Linux/macOS, and fall back to NumPy's CPUID feature table on Windows (where
    /proc does not exist). Before the fix Windows always loaded float32.
 2. ``transcribe_cohere._configure_torch_runtime()`` — CPU thread count must use
    physical cores on Windows and keep the historical ``min(cpu_cnt, 8)`` on
-   Linux/WSL.
+   Linux/macOS.
 3. ``SimpleVoiceTranscriber.process_recording()`` — the empty-audio guard must
    accept both a Python list (what ``record_audio_stream`` returns on the
    Windows/native fast path) and a NumPy array, without calling ``.size`` on a
