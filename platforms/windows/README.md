@@ -276,12 +276,18 @@ scripts\build.bat --no-model
 ```
 
 On first run the app installs the Cohere weights either from the release assets
-(online) or from an offline split bundle. For an airgapped host, copy the split
-bundle next to the executable as `model-bundle\` (a directory of
-`cohere-transcribe-<rev>.partN.xz` + `SHA256SUMS`, or a single `.zip`), or point
-`VT_MODEL_SOURCE_DIR` at it. The app verifies and assembles the parts with its
-own bundled `lzma`/`tarfile` — no `7z`, `xz`, or `unzip` needed. See
-[`docs/offline_install.md`](../../docs/offline_install.md).
+(online) or from an offline split bundle. A **first-run window** asks which: it
+opens only when the weights are missing, and offers **Download now** (progress
+bar, resumable parts from the shared `PREREQUISITES` release) or **I already
+have the files…** (pick the folder holding the bundle), then starts the app in
+the same session. Set `VT_SETUP_WINDOW=0` to skip the window entirely (scripts,
+unattended installs) — startup then behaves as it always did. For an airgapped
+host, copy the split bundle next to the executable as `model-bundle\` (a
+directory of `cohere-transcribe-<rev>.partN.xz` + `SHA256SUMS`, or a single
+`.zip`), or point `VT_MODEL_SOURCE_DIR` at it — either way the window's
+"I already have the files" button installs from it. The app verifies and
+assembles the parts with its own bundled `lzma`/`tarfile` — no `7z`, `xz`, or
+`unzip` needed. See [`docs/offline_install.md`](../../docs/offline_install.md).
 
 ---
 

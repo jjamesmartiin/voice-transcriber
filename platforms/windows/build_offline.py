@@ -418,6 +418,13 @@ def build_exe(noconsole: bool = False):
         "--hidden-import=voice_transcriber.logging_setup",
         "--hidden-import=voice_transcriber.micro_batcher",
         "--hidden-import=voice_transcriber.model_download",
+        # Imported lazily (setup_window, notifications), so PyInstaller cannot see
+        # it: without these the first-run window is silently dead in the EXE.
+        "--hidden-import=voice_transcriber.setup_window",
+        "--hidden-import=tkinter",
+        "--hidden-import=tkinter.ttk",
+        "--hidden-import=tkinter.filedialog",
+        "--hidden-import=tkinter.messagebox",
         "--hidden-import=voice_transcriber.notifications",
         "--hidden-import=voice_transcriber.post_processor",
         "--hidden-import=voice_transcriber.stats",

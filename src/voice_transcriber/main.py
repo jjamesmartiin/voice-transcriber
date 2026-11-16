@@ -2462,6 +2462,18 @@ def cli():
 
     app = None
     try:
+        # First run on Windows: a double-clicked EXE has no terminal to explain
+        # a 2.9 GB download in, so offer it (or an existing bundle folder) in a
+        # window first. Best-effort -- any failure falls through to normal
+        # startup, which downloads or reports as it always did.
+        if hal.detect_platform() == hal.WINDOWS:
+            try:
+                from voice_transcriber import setup_window
+                if setup_window.should_prompt() and setup_window.run() == "quit":
+                    sys.exit(0)
+            except Exception as e:
+                logger.debug("First-run setup window skipped: %s", e)
+
         if check_permissions():
             app = SimpleVoiceTranscriber()
             sys.exit(0 if app.run() else 1)

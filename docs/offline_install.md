@@ -31,6 +31,15 @@ verifies each part's SHA-256, `lzma`-decompresses and concatenates them, extract
 the tar, checks `model.safetensors` against the pinned `SAFETENSORS_SHA256`, and
 writes a `SOURCE.json` provenance file. After that it loads fully offline.
 
+**On Windows that download is offered in a window first** (`setup_window.py`,
+shown only when the weights are missing): *Download now* runs the steps above
+with a progress bar, *I already have the files…* instead installs from a folder
+you pick — the same verified `lzma`/`tarfile` path as the airgapped flow below,
+so a USB stick works with no network at all. Either way the app then starts in
+the same session; closing the window quits without starting the engine.
+`VT_SETUP_WINDOW=0` disables the window, and with no tkinter available it is
+skipped silently — startup then follows the paragraph above unchanged.
+
 Location, in priority order:
 
 1. `$VT_MODEL_DIR` (explicit override)

@@ -38,8 +38,11 @@ shipped as a self-contained PyInstaller `.exe`. The AppImage and venv
 
 ## 🚦 Your First Run, and When Something Doesn't Work
 
-1. Launch it. The terminal shows the TUI and the model download (~2.8 GB, once —
-   minutes on a fast line, longer on a slow one). Everything after that is offline.
+1. Launch it. On Windows a small window asks first: **Download now** (the
+   ~2.9 GB of weights, once — minutes on a fast line), or **I already have the
+   files…** to install from a folder you already have. Linux/macOS show the
+   download as a progress line in the terminal instead. Everything after that
+   is offline.
 2. Hold **`Alt+Shift`** (macOS: **`Option+Shift`** also works) and say a sentence.
    Release, and the cleaned-up text appears in whatever window has focus.
 3. Tap `s` in the terminal for every other setting.
