@@ -233,6 +233,53 @@ def test_number_words_mode_keeps_all_words(number_mode):
     assert pp.convert_number_words_to_digits("call one two three now") == "call one two three now"
 
 
+def test_trigger_words_pick_the_clock_reading(number_mode):
+    """A stated clock word turns any spoken H+MM into H:MM, not a cardinal."""
+    pp.set_number_digits_mode("digits")
+    assert pp.convert_number_words_to_digits("at one forty nine") == "at 1:49"
+    assert pp.convert_number_words_to_digits("meet me at nine thirty") == "meet me at 9:30"
+    assert pp.convert_number_words_to_digits("at eleven fifty five") == "at 11:55"
+    assert pp.convert_number_words_to_digits("at two fifteen") == "at 2:15"
+    # The spoken zero before single-digit minutes is a "0", not a digit string.
+    assert pp.convert_number_words_to_digits("at one oh five") == "at 1:05"
+    assert pp.convert_number_words_to_digits("come around seven forty five") == "come around 7:45"
+
+
+def test_untriggered_numbers_are_never_guessed(number_mode):
+    """Bare "one forty nine" is 1:49 / $1.49 / 149 alike, so it stays as spoken."""
+    pp.set_number_digits_mode("digits")
+    assert pp.convert_number_words_to_digits(
+        "he owes me one forty nine today") == "he owes me one forty nine today"
+    assert pp.convert_number_words_to_digits("149 today") == "149 today"
+    # No regression in the readings that already worked.
+    assert pp.convert_number_words_to_digits("five pm") == "5 PM"
+    assert pp.convert_number_words_to_digits("five cents") == "5 cents"
+    assert pp.convert_number_words_to_digits("the fifth item") == "the 5th item"
+
+
+def test_a_money_word_makes_it_a_dollar_amount(number_mode):
+    """Money words carry the `$`, and the dollars/cents pair becomes a decimal."""
+    pp.set_number_digits_mode("digits")
+    assert pp.convert_number_words_to_digits("twenty five dollars") == "$25"
+    assert pp.convert_number_words_to_digits("a hundred dollars") == "$100"
+    assert pp.convert_number_words_to_digits("three hundred and fifty bucks") == "$350"
+    assert pp.convert_number_words_to_digits("a dollar forty nine") == "$1.49"
+    assert pp.convert_number_words_to_digits("one dollar five") == "$1.05"
+    assert pp.convert_number_words_to_digits("one forty nine dollars") == "$1.49"
+    assert pp.convert_number_words_to_digits("twenty five dollars fifty") == "$25.50"
+    # An already-numeric amount is only given the symbol, never re-parsed.
+    assert pp.convert_number_words_to_digits("$1.49 today") == "$1.49 today"
+
+
+def test_clock_and_money_readings_are_off_outside_digits_mode(number_mode):
+    """auto/words keep their promise: no clock or currency formatting."""
+    pp.set_number_digits_mode("auto")
+    assert pp.convert_number_words_to_digits("at one forty nine") == "at one forty nine"
+    assert pp.convert_number_words_to_digits("twenty five dollars") == "twenty five dollars"
+    pp.set_number_digits_mode("words")
+    assert pp.convert_number_words_to_digits("at one forty nine") == "at one forty nine"
+
+
 def test_number_mode_transitions(number_mode):
     """Runtime mode transitions update the active mode and conversion behaviour."""
     pp.set_number_digits_mode("auto")

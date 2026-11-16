@@ -934,7 +934,8 @@ def _is_pure_digit_string(tokens):
 
 
 def _parse_clock_time(body):
-    """Parse 'nine thirty' / 'three fifteen' / 'two' as clock time -> '9:30' / '3:15' / '2'."""
+    """Parse 'nine thirty' / 'three fifteen' / 'one oh five' / 'two' as clock time
+    -> '9:30' / '3:15' / '1:05' / '2'."""
     parts = body.split()
     lp = len(parts)
     if lp == 1:
@@ -956,7 +957,50 @@ def _parse_clock_time(body):
         o = _NUMBER_ONES.get(parts[2])
         if h is not None and 1 <= h <= 12 and m2 is not None and o is not None:
             return f"{h}:{m2 + o:02d}"
+        # "one oh five" -> 1:05 (the spoken zero before single-digit minutes)
+        if h is not None and 1 <= h <= 12 and parts[1] in ("oh", "o", "zero") \
+                and o is not None and o < 10:
+            return f"{h}:{o:02d}"
     return None
+
+
+#: A neighbour word is the only evidence allowed to pick a reading: "one forty
+#: nine" on its own is genuinely 1:49, $1.49 or 149, so it is never guessed.
+_CLOCK_TRIGGER_WORDS = frozenset(("at", "around", "until", "till", "til"))
+_MONEY_WORDS = frozenset(("dollars", "dollar", "bucks", "buck", "usd"))
+
+
+def _triggered_clock(body, before, after):
+    """Clock reading of a spoken number, if a neighbour word asks for one.
+
+    "at one forty nine" -> '1:49'; "one forty nine dollars" -> '1.49' (the
+    currency pass below turns that into '$1.49'). One parse, two separators.
+    """
+    clock = _parse_clock_time(_normalize_a_an(body))
+    if clock is None:
+        return None
+    if before in _CLOCK_TRIGGER_WORDS:
+        return clock
+    if after in _MONEY_WORDS:
+        return clock.replace(":", ".")
+    return None
+
+
+#: "$1.49" / "$25.50" / "$350" from what the number pass produced. Fractions
+#: first, because "25 dollars 50" must not be read as a whole number of dollars.
+_MONEY_FRACTION = re.compile(r"(?<![\w$])(\d{1,3})\s+dollars?\s+(\d{1,2})(?!\d)", re.I)
+_MONEY_DOLLAR_CENTS = re.compile(
+    r"(?<![\w$])(?:a|one)\s+dollars?\s+(\d{1,2})(?!\d)", re.I)
+_MONEY_WHOLE = re.compile(
+    r"(?<![\w$])(\d{1,3}(?:\.\d{1,2})?)\s+(?:dollars?|bucks?|usd)(?!\w)", re.I)
+
+
+def _convert_currency(text):
+    """'25 dollars' -> '$25', 'a dollar 49' -> '$1.49', '25 dollars 50' -> '$25.50'."""
+    text = _MONEY_FRACTION.sub(lambda m: f"${m.group(1)}.{int(m.group(2)):02d}", text)
+    text = _MONEY_DOLLAR_CENTS.sub(
+        lambda m: f"$1.{int(m.group(1)):02d}", text)
+    return _MONEY_WHOLE.sub(lambda m: f"${m.group(1)}", text)
 
 
 def _normalize_a_an(phrase):
@@ -978,9 +1022,9 @@ def _convert_number_phrase(m):
     joined = " ".join(lower_tokens)
 
     # Protect ambiguous standalone "one" ("the one", "no one", "one of", "one thing"...)
+    before = m.string[:m.start()].rstrip().rsplit(None, 1)[-1].lower() if m.start() > 0 else ""
+    after = m.string[m.end():].lstrip().split(None, 1)[0].lower() if m.end() < len(m.string) else ""
     if len(lower_tokens) == 1 and lower_tokens[0] == "one":
-        before = m.string[:m.start()].rstrip().rsplit(None, 1)[-1].lower() if m.start() > 0 else ""
-        after = m.string[m.end():].lstrip().split(None, 1)[0].lower() if m.end() < len(m.string) else ""
         if (
             before in _ONE_BEFORE_PROTECT
             or before in _ORDINAL_TO_CARDINAL
@@ -993,6 +1037,14 @@ def _convert_number_phrase(m):
     # Protect ambiguous standalone "o" or "oh" ("the letter O", "O Canada", "O Lord"...)
     if len(lower_tokens) == 1 and lower_tokens[0] in ("o", "oh"):
         return m.group(0)
+
+    # A stated neighbour word picks the clock/money reading of a spoken time
+    # ("at one forty nine" -> 1:49, "one forty nine dollars" -> 1.49). Before
+    # the digit-string collapse, which would make "one oh five" into 105.
+    if len(lower_tokens) > 1:
+        triggered = _triggered_clock(joined, before, after)
+        if triggered is not None:
+            return triggered
 
     # Digit strings / phone numbers (2+ consecutive digit words): "six seven zero" -> "670"
     if len(lower_tokens) >= 2 and _is_pure_digit_string(lower_tokens):
@@ -1181,6 +1233,7 @@ def convert_number_words_to_digits(text: str, text_lower: str | None = None, mod
                 text = _PHONE_NUMBER_GROUP_7.sub(_collapse_phone_7, text)
         return text
     converted = _NUMBER_PHRASE_REGEX.sub(_convert_number_phrase, text)
+    converted = _convert_currency(converted)
     if _DIGIT_STRING_REGEX.search(converted):
         converted = _DIGIT_STRING_REGEX.sub(_expand_digit_string, converted)
     if _ANY_DIGIT_REGEX.search(converted):
