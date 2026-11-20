@@ -244,6 +244,24 @@ def test_gitea_variants_are_safe_and_get_tea_is_untouched():
     assert "get tea" in drink.lower()
 
 
+def test_shipped_dictionary_preserves_kyrie_irving():
+    """Kyrie Irving in the shipped dictionary preserves the basketball player."""
+    repo_root = Path(__file__).resolve().parents[2]
+    post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
+    assert "Kyrie Irving" in post_processor.clean_speech_transcription("did you see kyrie irving play", skip_slm=True)
+
+
+def test_personal_subrepo_dictionary_discovery(tmp_path, monkeypatch):
+    """Personal dictionary in config/personal/ is discovered and merged with common."""
+    import dictionary
+    personal_dir = tmp_path / "config" / "personal"
+    personal_dir.mkdir(parents=True)
+    (personal_dir / "dictionary.yaml").write_text("dictionary:\n  'kyrie': 'Kairi'\n", encoding="utf-8")
+    monkeypatch.setattr(dictionary, "find_repo_root", lambda: tmp_path)
+    assert dictionary.get_local_dictionary_path() == (personal_dir / "dictionary.yaml").resolve()
+
+
+
 def test_dictionary_module_cli_and_helpers(tmp_path):
     import dictionary
     custom_yaml = tmp_path / "custom_dict.yaml"

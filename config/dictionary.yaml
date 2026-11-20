@@ -198,6 +198,12 @@ dictionary:
   # Fast Speech ASR Subword Glue Repairs
   maybepour: maybe pour
 
+  # Proper Nouns & Names
+  # Longer phrases match first in Trie: "Kyrie Irving" stays intact
+  kyrie irving: Kyrie Irving
+  kyrie irving's: Kyrie Irving's
+
+
 
 # ---------------------------------------------------------------------------
 # Contextual Disambiguation Rules

@@ -2444,16 +2444,18 @@ def load_merged_dictionaries() -> tuple[dict[str, str], list[dict[str, Any]]]:
 
     # 3. Personal / local (gitignored) dictionary candidates
     local_candidates = []
+    if per_user_local:
+        local_candidates.append(per_user_local)
     if repo_root:
         local_candidates += [
+            repo_root / "config" / "personal" / "dictionary.yaml",
+            repo_root / "config" / "personal" / "dictionary.local.yaml",
             repo_root / "config" / "dictionary.local.yaml",
             repo_root / "config" / "dictionary.user.yaml",
         ]
     local_candidates.append(
         Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "vt" / "dictionary.yaml"
     )
-    if per_user_local:
-        local_candidates.append(per_user_local)
     for c in local_candidates:
         if c.exists():
             f_map, f_rules = _parse_file(c)

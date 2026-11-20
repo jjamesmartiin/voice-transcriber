@@ -33,6 +33,10 @@ COMMON_CANDIDATE_PATHS = [
 ]
 
 LOCAL_CANDIDATE_PATHS = [
+    Path("config/personal/dictionary.yaml"),
+    Path("config/personal/dictionary.local.yaml"),
+    Path("config/personal/dictionary.yml"),
+    Path("config/personal-dictionary/dictionary.yaml"),
     Path("config/dictionary.local.yaml"),
     Path("config/dictionary.local.yml"),
     Path("config/dictionary.local.json"),
@@ -89,7 +93,10 @@ def get_local_dictionary_path(create: bool = False) -> Path:
             if p.exists():
                 return p.resolve()
 
-    dest = base / "dictionary.local.yaml"
+    if (base / "personal").is_dir():
+        dest = base / "personal" / "dictionary.yaml"
+    else:
+        dest = base / "dictionary.local.yaml"
     if create:
         dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     return dest
