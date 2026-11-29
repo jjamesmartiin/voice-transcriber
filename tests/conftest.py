@@ -10,6 +10,8 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 import sys
 import time
 import tempfile
+import socket
+import warnings
 import pytest
 import numpy as np
 import soundfile as sf
@@ -126,20 +128,81 @@ def _user_state_snapshot():
     return state
 
 
+def _an_engine_is_running():
+    """True when the developer's own Voice Transcriber holds the control socket.
+
+    It appends to the same per-user log and rewrites the device settings itself,
+    so the guard below cannot attribute its writes. Any engine the *suite* starts
+    binds a temp socket (the ``VT_CONTROL_*`` overrides at the top of this file),
+    so the probe ignores those overrides and only finds a separate instance.
+    """
+    try:
+        from voice_transcriber import control
+    except Exception:  # pragma: no cover - an unimportable app is another test's job
+        return False
+
+    overrides = {
+        name: os.environ.pop(name, None)
+        for name in (control.CONTROL_SOCKET_ENV, control.CONTROL_ENDPOINT_ENV,
+                     "VT_CONTROL_ENDPOINT", "VT_CONTROL_ENDPOINT_FILE")
+    }
+    try:
+        if control.unix_sockets_supported():
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(0.25)
+            try:
+                sock.connect(control.default_socket_path())
+                return True
+            except OSError:
+                return False
+            finally:
+                sock.close()
+        # No AF_UNIX (stock Windows CPython): a bound engine publishes a file.
+        return os.path.exists(control.default_endpoint_file())
+    finally:
+        for name, value in overrides.items():
+            if value is not None:
+                os.environ[name] = value
+
+
+@pytest.fixture(scope="session")
+def live_engine_running():
+    """Probed once: the developer may start or stop their engine mid-run."""
+    return _an_engine_is_running()
+
+
 @pytest.fixture(autouse=True)
-def _no_writes_to_real_user_state():
-    """Fail the test that writes the user's live config, dictionary or data dir."""
+def _no_writes_to_real_user_state(live_engine_running):
+    """Fail the test that writes the user's live config, dictionary or data dir.
+
+    With an engine running, blame is not provable: it writes the same log and
+    settings file from another process, so a full run used to fail two tests at
+    random while the developer's own instance was up. Then this warns instead.
+    """
     before = _user_state_snapshot()
     yield
     after = _user_state_snapshot()
     changed = sorted(
         path for path in set(before) | set(after) if before.get(path) != after.get(path)
     )
-    assert not changed, (
+    if not changed:
+        return
+    message = (
         "this test wrote real user state: " + ", ".join(changed)
         + " -- point the path (usually t2.CONFIG_FILE, VT_STATS_FILE, VT_LOG_FILE"
         " or a VT_MODEL_DIR-style env var) at tmp_path instead"
     )
+    if live_engine_running:
+        warnings.warn(
+            UserWarning(
+                "not blaming this test, a running engine writes these itself: "
+                + message
+            ),
+            stacklevel=2,
+        )
+        return
+    assert not changed, message
+
 
 @pytest.fixture(autouse=True)
 def _isolate_runtime_settings():
