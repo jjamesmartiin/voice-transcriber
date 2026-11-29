@@ -635,6 +635,8 @@ class LinuxHotkeyManager(BaseHotkeyManager):
                     self.middle_click_active = False
                     if not self.is_alt_shift_pressed():
                         self.hotkey_active = False
+                        # A surviving latch would swallow the next chord release.
+                        self.latch_release = False
                         if self.callback_stop:
                             self.callback_stop(copy_to_clipboard=self.copy_to_clipboard_mode)
                 release_mice = True
@@ -1284,6 +1286,9 @@ class LinuxHotkeyManager(BaseHotkeyManager):
                 self._middle_click_timer = None
             self.middle_click_active = False
             self.hotkey_active = False
+            # No session outlives stop(): a stale latch would swallow the next
+            # chord release and leave the mic hot.
+            self.latch_release = False
 
         self._release_all_mice()
 

@@ -168,6 +168,8 @@ class MacOSHotkeyManager(BaseHotkeyManager):
                     self.middle_click_active = False
                     if not self._is_main_hotkey_pressed():
                         self.hotkey_active = False
+                        # A surviving latch would swallow the next chord release.
+                        self.latch_release = False
                         if self.callback_stop:
                             self.callback_stop(copy_to_clipboard=self.copy_to_clipboard_mode)
 
@@ -416,6 +418,9 @@ class MacOSHotkeyManager(BaseHotkeyManager):
                 self._middle_click_timer = None
             self.middle_click_active = False
             self.middle_pressed = False
+            # No session outlives stop(): a stale latch would swallow the next
+            # chord release and leave the mic hot.
+            self.latch_release = False
         if self.listener:
             try:
                 self.listener.stop()

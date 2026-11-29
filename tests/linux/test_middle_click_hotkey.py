@@ -233,6 +233,63 @@ def test_linux_middle_click_space_latch(wait_until):
         manager.cleanup()
 
 
+def test_linux_latch_does_not_survive_mouse_mode_off(wait_until):
+    """A latch left over from a torn-down recording must not swallow the next stop.
+
+    Tap Space while a middle-click recording runs, then switch mouse mode off:
+    the toggle ends the recording, but the latch used to survive it. The next
+    chord press+release was then read as "latched", its stop was dropped, and
+    the mic stayed hot for one extra utterance.
+    """
+    manager = ScriptedLinuxHotkeyManager(MagicMock(), MagicMock())
+    cb_start, cb_stop = manager.callback_start, manager.callback_stop
+    manager.set_middle_click_enabled(True)
+    try:
+        manager.handle_key_event(FakeEvdevEvent(274, 1))
+        assert wait_until(lambda: manager.middle_click_active is True), (
+            "the middle-click hold was never recognised"
+        )
+        manager.handle_key_event(FakeEvdevEvent(57, 1))
+        manager.handle_key_event(FakeEvdevEvent(57, 0))
+        assert manager.latch_release is True
+
+        manager.set_middle_click_enabled(False)
+        assert cb_stop.call_count == 1
+        assert manager.latch_release is False
+
+        # Clear the stale held state the dropped release would have cleared.
+        manager.handle_key_event(FakeEvdevEvent(274, 0))
+
+        manager.handle_key_event(FakeEvdevEvent(56, 1))
+        manager.handle_key_event(FakeEvdevEvent(42, 1))
+        assert cb_start.call_count == 2
+        manager.handle_key_event(FakeEvdevEvent(42, 0))
+        manager.handle_key_event(FakeEvdevEvent(56, 0))
+        assert cb_stop.call_count == 2, (
+            "the first chord release after the toggle was swallowed as latched"
+        )
+    finally:
+        manager.cleanup()
+
+
+def test_linux_stop_clears_the_latch(wait_until):
+    """No latch may outlive ``stop()``: a new session starts unlatched."""
+    manager = ScriptedLinuxHotkeyManager(MagicMock(), MagicMock())
+    manager.set_middle_click_enabled(True)
+    try:
+        manager.handle_key_event(FakeEvdevEvent(274, 1))
+        assert wait_until(lambda: manager.middle_click_active is True), (
+            "the middle-click hold was never recognised"
+        )
+        manager.handle_key_event(FakeEvdevEvent(57, 1))
+        assert manager.latch_release is True
+
+        manager.stop()
+        assert manager.latch_release is False
+    finally:
+        manager.cleanup()
+
+
 def test_linux_alt_shift_still_works():
     """Alt+Shift recording works normally alongside middle click support."""
     LinuxHotkeyManager = ScriptedLinuxHotkeyManager
