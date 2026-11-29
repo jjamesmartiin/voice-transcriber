@@ -1286,7 +1286,7 @@ _ORDINAL_DIGIT_REGEX = re.compile(r"\b(\d{1,12})(?:st|nd|rd|th)\b", re.IGNORECAS
 # "small" = 0-20; larger isolated numerals (years, versions, quantities) stay digits.
 _SMALL_CARDINAL_MAX = 20
 _STANDALONE_CARDINAL_REGEX = re.compile(
-    r"(?<![\d.,:/\-#$€£])\b(\d{1,2})\b(?!\.\d)(?!:\d)(?!/\d)(?!-\d)"
+    r"(?<![\d.,:/\-#$€£])\b(\d{1,2})\b(?!\.\d)(?!:\d)(?!/\d)(?!-\d)(?!,\d)"
 )
 
 # Preceding words that mean the digits are an identifier, not a count.
@@ -1850,13 +1850,25 @@ def _is_valid_untriggered_serial(raw: str) -> bool:
 
     # Case 1: Mixed letters/NATO and digits (e.g. 'XK94J', 'ABC123', 'WPA2', '45B90', 'F150', 'Hotel 4', 'Kilo 9')
     has_digit = any(t.isdigit() or t.lower() in _DIGIT_WORDS for t in toks)
-    has_letter_or_nato = any((len(t) == 1 and t.isalpha()) or t.lower() in NATO_PHONETIC for t in toks)
+    # A single English word-letter ('a', 'i', 'o') is not evidence of a code.
+    # "oh" means zero, so "oh I see" looked alphanumeric and collapsed to "0I"
+    # - the pronoun beside a number word, destroyed. A real identifier always
+    # has another letter or a NATO word to carry it ('F 1 5 0', 'W P A 2').
+    has_letter_or_nato = any(
+        (len(t) == 1 and t.isalpha() and t.lower() not in _ENGLISH_SINGLE_LETTER_WORDS)
+        or t.lower() in NATO_PHONETIC
+        for t in toks
+    )
     if has_digit and has_letter_or_nato:
         return True
 
-    # Case 2: 2+ NATO words (e.g. 'alpha bravo charlie')
+    # Case 2: 3+ NATO words (e.g. 'alpha bravo charlie'). Two are not enough:
+    # "the delta hotel", "the victor hotel" and "the alpha bravo test" are
+    # ordinary prose, and collapsing them deleted the words the user said.
+    # The triggered path does not consult this function, so "code Sierra
+    # Tango" still collapses.
     nato_count = sum(1 for t in lower_toks if t in NATO_PHONETIC)
-    if nato_count >= 2:
+    if nato_count >= 3:
         return True
 
     # Case 3: 2+ single letters (e.g. 'FBI', 'KGB', 'CPU', 'ABC')

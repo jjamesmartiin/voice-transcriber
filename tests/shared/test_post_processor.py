@@ -539,6 +539,15 @@ def test_nato_phonetic_collapse(serial_settings, text, expected):
     "three a day",
     "we need 5 an hour",
     "paid 170 a month",
+    # A number word beside a single English word-letter is prose. "oh" means
+    # zero, so "oh I see" looked alphanumeric and collapsed to "0I".
+    "oh I see",
+    "oh I dont know",
+    # Two NATO words read as ordinary words far more often than as a dictated
+    # initialism: "delta hotel" and "victor hotel" became "DH" and "VH".
+    "I stayed at the delta hotel",
+    "we stayed at the victor hotel",
+    "the alpha bravo test",
     # Contractions ending in 's followed by 'a' must not collapse to 'SA (e.g. "It's a" -> "It'SA").
     "It's a dog",
     "That's a good idea",
@@ -609,6 +618,34 @@ def test_one_non_prose_letter_restores_the_initialism(serial_settings, text, exp
 ])
 def test_a_trigger_noun_still_collapses(serial_settings, text, expected):
     assert pp.process_serial_numbers(text) == expected
+
+
+def test_two_nato_words_need_a_trigger(serial_settings):
+    """Two NATO words alone are prose; a trigger noun or a third word restores the code.
+
+    The untriggered path cannot tell "the delta hotel" from a dictated D-H run,
+    and prose is the common case, so two words is not enough evidence. This is
+    the same trade Case 3 makes for all-{a,i,o} runs: the trigger path never
+    consults this guard, so the escape hatch is available.
+    """
+    assert pp.process_serial_numbers("the alpha bravo test") == "the alpha bravo test"
+    assert pp.process_serial_numbers("code Sierra Tango") == "code ST"
+    # Three words cannot be read as a sentence, so they stay a code.
+    assert pp.process_serial_numbers("Alpha Bravo Charlie") == "ABC"
+
+
+def test_number_word_beside_a_pronoun_is_prose(serial_settings):
+    """"oh I" is a number word (zero) next to the pronoun "I", not a code.
+
+    The full pipeline must not emit "0I" - that was the default path for a
+    very common spoken opener.
+    """
+    assert pp.process_serial_numbers("oh I see") == "oh I see"
+    out = pp.clean_speech_transcription("oh I see", skip_slm=True)
+    assert "0I" not in out
+    assert out.lower().startswith("oh i see")
+    # A real identifier next to the same letters still collapses.
+    assert pp.process_serial_numbers("code I 2 B") == "code I2B"
 
 
 def test_the_trigger_must_be_adjacent_known_limitation(serial_settings):
@@ -811,7 +848,7 @@ def test_small_standalone_cardinals_become_words(text, expected):
 
 
 @pytest.mark.parametrize("text", [
-    # Chains, decimals, times, fractions, ranges, currency and identifiers are untouched.
+    # Chains, decimals, times, fractions, ranges, currency, identifiers and comma-separated thousands are untouched.
     "call 7025551234",
     "the value is 3.14",
     "meet at 5:30",
@@ -820,6 +857,9 @@ def test_small_standalone_cardinals_become_words(text, expected):
     "it costs $5 total",
     "that is #2 on the list",
     "in 2020 there were 1200 people",
+    "about 10,000 tickets",
+    "exactly 1,000 items",
+    "20,000 leagues under the sea",
     "ios 18 is out",
     "version 2 shipped",
     "chapter 7 was good",
