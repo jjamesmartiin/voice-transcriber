@@ -409,7 +409,6 @@ def build_exe(noconsole: bool = False):
         "--hidden-import=voice_transcriber.hal",
         "--hidden-import=voice_transcriber.audio_state",
         "--hidden-import=voice_transcriber.accent",
-        "--hidden-import=voice_transcriber.check_devices",
         "--hidden-import=voice_transcriber.console_text",
         "--hidden-import=voice_transcriber.control",
         "--hidden-import=voice_transcriber.dictionary",

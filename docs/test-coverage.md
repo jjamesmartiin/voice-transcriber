@@ -66,7 +66,7 @@ before writing a test:
 | `platform/windows/*` | The `windows` tier runs on Linux against fakes; no Windows host has ever run this | Real coverage needs the Windows VM listed in `TODO.md`, not more fakes |
 | `notifications.py` 44% | Each platform's notifier is called through the HAL; the failure paths (`libnotify` missing, no D-Bus) are what dominate | Yes: those are cheap, hermetic, and they are what a user hits |
 | `dictionary.py` 47% | The CLI paths (`list`, `remove`, `add-contextual`) are exercised by `tests/shared/test_dictionary.py`; the missing half is the error/backup branches | Yes, same reason |
-| `check_devices.py` **0%** | Nothing imports it — it is a developer helper, not shipped behaviour | Either delete it or test it; 8 statements |
+| `check_devices.py` **0%** | Nothing imported it — it is a developer helper, not shipped behaviour | **Deleted** 2026-11-29; nothing referenced it but a PyInstaller hidden-import, also removed |
 
 ## Caveats a number like this hides
 
