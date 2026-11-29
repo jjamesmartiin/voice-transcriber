@@ -54,6 +54,10 @@ _TEST_CONTROL_ENDPOINT = Path(tempfile.gettempdir()) / f"vt-control-tests-{os.ge
 os.environ.setdefault("VT_CONTROL_ENDPOINT", str(_TEST_CONTROL_ENDPOINT))
 os.environ.setdefault("VT_CONTROL_ENDPOINT_FILE", str(_TEST_CONTROL_ENDPOINT))
 
+# Never pop up the first-run Tkinter setup window in the test suite (it blocks
+# on mainloop() under tests/windows/test_windows_desktop_ux.py when no model is found).
+os.environ.setdefault("VT_SETUP_WINDOW", "0")
+
 # The Bluetooth hands-free autoswitch records which WirePlumber value it borrowed
 # in the per-user data dir, so a killed process can put it back on the next start.
 # A test that exercises the recording path wrote that loan into the developer's
