@@ -1,6 +1,6 @@
 name: ci
 
-# Three-OS unit-test matrix, run on every push / PR.
+# Three-OS unit-test matrix, run on every branch push, tag push (`v*`) and PR.
 #
 # Each job sets up its platform, then runs the shared (cross-platform,
 # model-free) tier plus that platform's own tier:
@@ -18,6 +18,10 @@ name: ci
 on:
   push:
     branches: ["**"]
+    # `branches:` alone does NOT match a tag push (GitHub needs an explicit
+    # `tags:` key), so a `git push --tags` used to fire release.yml with zero
+    # tests behind the binaries it attached. Tag pushes now run the same matrix.
+    tags: ["v*"]
   pull_request:
   # Re-triggering without a dummy commit. Needed for real: a run enqueued during
   # the 2026-11-11 GitHub Actions outage was left `queued` with no jobs forever -

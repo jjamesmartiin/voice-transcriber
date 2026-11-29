@@ -29,9 +29,10 @@ git add -A && git commit -m "release: v1.3.1"
 git tag v1.3.1
 git push github main --tags        # remote 'github' == git@github.com:jjamesmartiin/voice-transcriber.git
 
-# 4. Wait for the `release` workflow to finish (it creates the Release and
-#    attaches vt-x86_64.AppImage, VoiceTranscriber-windows-x86_64.zip and
-#    REQUIREMENTS.txt). Watch it, or poll the release object:
+# 4. Wait for the `release` workflow to finish. Nothing is built until its
+#    `gate-tests` job has run `tests/shared` + `tests/linux`; it then creates the
+#    Release and attaches vt-x86_64.AppImage, the Windows zip, the setup.exe,
+#    REQUIREMENTS.txt and SHA256SUMS.txt. Watch it, or poll the release object:
 nix develop --command gh release view v1.3.1
 
 # 5. NOTHING TO DO FOR THE WEIGHTS OR THE llama-server BUNDLE. Each lives in
@@ -77,9 +78,11 @@ python -m pytest tests/shared/test_version_consistency.py
 
 `.github/workflows/release.yml` triggers on any pushed tag matching `v*`:
 
+0. **Gate (`ubuntu-latest`)**: job `gate-tests` runs `nix develop --command python -m pytest tests/shared tests/linux -q`. Both build jobs declare `needs: gate-tests`, so a red test on the tag stops the run before anything is attached — no binary reaches a release that the shared tier did not pass against it. `ci.yml` also triggers on `v*` tags now (a `branches:` filter does not match a tag push), so the tag has a full three-OS matrix behind it as well; the gate exists because a release must not depend on another workflow having been triggered.
 1. **Linux AppImage job (`ubuntu-latest`)**: installs Nix, runs `nix bundle --bundler github:ralismark/nix-appimage .#default` → `vt-x86_64.AppImage`, then generates `REQUIREMENTS.txt` and attaches both.
 2. **Windows Standalone ZIP job (`windows-latest`)**: installs dependencies, executes `platforms/windows/build_offline.py --no-model`, zips `dist/VoiceTranscriber` → `VoiceTranscriber-windows-x86_64.zip`, then compiles `platforms/windows/installer.iss` with the preinstalled `ISCC.exe` → `VoiceTranscriber-windows-x86_64-setup.exe` (the same bundle, as one downloadable file; see the installer notes below).
 3. `softprops/action-gh-release@v3` attaches the assets to the GitHub Release with `fail_on_unmatched_files: true`.
+4. **Checksum job (`ubuntu-latest`)**: job `checksums` has `needs: [appimage, windows-exe]`. It `gh release download`s the three just-attached binaries, runs `sha256sum` over them into `SHA256SUMS.txt`, and attaches that file with the same pinned `softprops/action-gh-release`. It is a separate job rather than a step in a build job because the binaries are built on two different runners: only a job that can see all of them can write one digest file covering them. No new action is added — `gh` and `sha256sum` are preinstalled on the image.
 
 A release carries the **app runtime only** — no weights, no config, no source
 archive: GitHub attaches `Source code (zip)`/`(tar.gz)` to every tag by itself, so
@@ -100,8 +103,10 @@ AppImage with `FATAL: .DirIcon is missing` (see
 <https://github.com/AppImage/appimage.github.io/pull/8908>).
 `tests/linux/test_appimage_packaging.py` pins the pieces.
 
-`.github/workflows/ci.yml` is separate (push/PR only) and runs the four-OS test
-matrix. It does not publish anything.
+`.github/workflows/ci.yml` is separate (it publishes nothing) and runs the
+three-OS test matrix on branch pushes, `v*` tag pushes and PRs. `tests/shared/test_release_wiring.py`
+pins the tag trigger, the gate and the checksum step, because no test run
+executes a workflow.
 
 **Consequences:**
 
@@ -386,10 +391,10 @@ set copied.
 ## Verifying a release
 
 ```bash
-gh release view v1.4.1
+gh release view v1.4.4
 ```
 
-Expect exactly **four** assets:
+Expect exactly **five** assets:
 
 | Asset | ~Size |
 | :--- | :--- |
@@ -397,11 +402,32 @@ Expect exactly **four** assets:
 | `VoiceTranscriber-windows-x86_64.zip` | ~373 MiB |
 | `VoiceTranscriber-windows-x86_64-setup.exe` | ~259 MiB |
 | `REQUIREMENTS.txt` | ~4 KB |
+| `SHA256SUMS.txt` | ~300 B |
 
 plus GitHub's own `Source code (zip)` / `Source code (tar.gz)`, which every tag
-gets automatically and CI does not build. The three-asset shape is
-`v1.4.4`'s; older releases that predate `REQUIREMENTS.txt` legitimately had two
-assets and no manifest, but they have since been pruned (see below).
+gets automatically and CI does not build. Older shapes are legitimate history,
+not drift: `v1.4.4` carried four assets (no `SHA256SUMS.txt`, which the
+`checksums` job adds) and releases that predate `REQUIREMENTS.txt` had two and no
+manifest; those have since been pruned (see below). A release with more than
+five assets, or with weights attached, means something was hand-uploaded.
+
+Verify the downloads before trusting them — this is what the checksum asset is
+for:
+
+```bash
+nix develop --command gh release download v1.4.4 \
+  -p SHA256SUMS.txt -p vt-x86_64.AppImage \
+  -p VoiceTranscriber-windows-x86_64.zip \
+  -p VoiceTranscriber-windows-x86_64-setup.exe
+nix develop --command sha256sum -c SHA256SUMS.txt
+```
+
+`SHA256SUMS.txt` is written by `sha256sum` in the `checksums` job from the assets
+the two build jobs just attached, so it always describes the upload that is live
+(`<digest>  <name>` lines, readable by `sha256sum -c`). It covers the three
+binaries and deliberately not `REQUIREMENTS.txt`: that file carries the digests
+of the *bundles* it names, and is regenerable from the source tree, whereas a
+binary's digest is the only way to tell a truncated or replaced download.
 The Windows zip and the installer are the same PyInstaller bundle: the installer
 is the primary download (one file, per-user install, Start Menu entry), the zip
 is the portable fallback. The installer being **smaller** than the zip it wraps
