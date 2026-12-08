@@ -4314,33 +4314,46 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
                     break
 
         try:
-            # Suppress ALSA/PortAudio errors at OS level
-            with silence_stderr():
-                # Fast path: reuse a warm stream so capture starts instantly
-                # (no device-open gap on the first syllable).
-                if _warm_mic_enabled():
-                    try:
+            # Fast path: reuse a warm stream so capture starts instantly
+            # (no device-open gap on the first syllable).
+            if _warm_mic_enabled():
+                try:
+                    # Silence only the device open. The capture window must keep a
+                    # live stderr, or every log record and traceback raised while
+                    # recording is thrown away.
+                    with silence_stderr():
                         stream = _get_cached_input_stream(device_idx, rate)
                         with _active_warm_sink["lock"]:
                             _active_warm_sink["queue"] = q
+                    try:
                         stream.start()
                         try:
                             _consume()
                         finally:
                             try:
-                                stream.stop()
+                                with silence_stderr():
+                                    stream.stop()
                             except Exception:
                                 pass
                             with _active_warm_sink["lock"]:
                                 _active_warm_sink["queue"] = None
-                        return frames
-                    except Exception as e:
-                        logger.debug(f"Warm input stream failed ({e}); falling back to a fresh open")
-                        _drop_cached_input_stream(device_idx, rate)
+                    except Exception:
+                        # Ten seconds in the mic dies: that audio is not discarded.
+                        if not frames:
+                            raise
+                        logger.error(
+                            "Capture failed mid-recording; keeping %d frame(s) already captured",
+                            len(frames), exc_info=True,
+                        )
+                    return frames
+                except Exception as e:
+                    logger.debug(f"Warm input stream failed ({e}); falling back to a fresh open")
+                    _drop_cached_input_stream(device_idx, rate)
 
-                # Cold path: open a fresh stream for this recording
-                # Use blocksize=1024 and latency='low' for instant audio capture response
-                stream = None
+            # Cold path: open a fresh stream for this recording
+            # Use blocksize=1024 and latency='low' for instant audio capture response
+            stream = None
+            with silence_stderr():
                 try:
                     stream = sd.InputStream(
                         samplerate=rate,
@@ -4357,8 +4370,16 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
                         callback=callback,
                         device=device_idx,
                     )
+            try:
                 with stream:
                     _consume()
+            except Exception:
+                if not frames:
+                    raise
+                logger.error(
+                    "Capture failed mid-recording; keeping %d frame(s) already captured",
+                    len(frames), exc_info=True,
+                )
             return frames
         except Exception:
             # If it's specifically a sample rate error, we'll try a fallback in the parent
