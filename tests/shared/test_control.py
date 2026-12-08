@@ -1029,6 +1029,21 @@ class TestEngineVerbs:
         assert reply["formatter_download"] is True
         assert calls == [(t2.get_formatter_model(), {"consented": True})]
 
+    def test_every_implemented_verb_is_documented(self):
+        """The other half of the drift guard: no verb may be undocumented.
+
+        `formatter`, `formatter-model`, `formatter-style` and
+        `formatter-context` shipped in `control.VERBS` but were missing from the
+        settings table for two months, so `--help` listed them while the docs the
+        CLI points at did not. Pins the direction the older test cannot see.
+        """
+        from pathlib import Path
+
+        doc_path = Path(__file__).resolve().parents[2] / "docs" / "control_api.md"
+        doc = doc_path.read_text(encoding="utf-8")
+        missing = [verb for verb in control.VERBS if f"`{verb}`" not in doc]
+        assert missing == [], f"verbs implemented but undocumented: {missing}"
+
     def test_every_documented_verb_is_recognised(self, engine):
         """Guard against docs drift: no documented verb may be unknown.
 

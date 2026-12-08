@@ -331,6 +331,10 @@ settings modal would. See
 | `hotkey` | command | `list` (default), `keys`, `add <chord>`, `remove <chord>`, `reset` |
 | `mute` | state | `on`, `off` (omit to toggle) |
 | `wpm` | words-per-minute | Integer WPM, e.g. `40`, `60`, `80` (omit to cycle presets) |
+| `formatter` | `off`, `on` | Enables the on-device formatter. Returns `formatter` and `formatter_setting` |
+| `formatter-model` | `s1-mini` | Which formatter model to load. Returns `formatter_model` |
+| `formatter-style` | `casual`, `semi-casual`, `semi-formal`, `formal` | The formatter's writing style. Returns `formatter_style` |
+| `formatter-context` | `general`, `email` | What the text is for. Returns `formatter_context` |
 
 `on`/`off` also accept `true`/`false`, `1`/`0`, `yes`/`no`, `enable`/`disable`.
 
