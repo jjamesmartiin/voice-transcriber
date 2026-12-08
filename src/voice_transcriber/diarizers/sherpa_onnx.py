@@ -355,11 +355,15 @@ def diarize(
         overlap_flags = [t.overlap for t in raw_turns]
         for i in range(n):
             for j in range(i + 1, n):
-                if raw_turns[j].start >= raw_turns[i].end - 0.15:
+                # Strict: an overlap of exactly the threshold must still be
+                # counted, so only break once the pair is genuinely past it.
+                if raw_turns[j].start > raw_turns[i].end - 0.15:
                     break
                 if raw_turns[i].speaker != raw_turns[j].speaker:
                     dur = min(raw_turns[i].end, raw_turns[j].end) - max(raw_turns[i].start, raw_turns[j].start)
-                    if dur >= 0.15:
+                    # 0.15 is not representable in binary, so an exact-threshold
+                    # overlap computes to 0.1499999999999999 and was dropped.
+                    if dur >= 0.15 - 1e-9:
                         overlap_flags[i] = True
                         overlap_flags[j] = True
         return [

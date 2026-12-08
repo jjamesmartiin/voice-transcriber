@@ -252,6 +252,26 @@ def test_overlap_detection_flags_concurrent_speakers(monkeypatch, tmp_path):
     assert turns[2].overlap is False
 
 
+def test_overlap_detection_flags_exactly_the_threshold(monkeypatch, tmp_path):
+    """E12: an overlap of exactly 0.15 s must still be flagged.
+
+    The sweep breaks out of the inner loop on ``j.start >= i.end - 0.15``
+    *before* evaluating ``dur >= 0.15``, so the one pair whose overlap is
+    exactly the threshold was discarded without being counted. Times are
+    chosen so the subtraction is exact in binary (4.0 - 3.85), keeping the
+    test off a floating-point knife edge.
+    """
+    fake, _ = make_fake_sherpa(result=[
+        _item(0.0, 4.0, 0),
+        _item(3.85, 6.0, 1),
+    ])
+    _install(monkeypatch, fake, tmp_path)
+    turns = so.diarize([0.0] * 16000 * 6, 16000)
+    assert turns[0].overlap is True, "0.15 s overlap on the lower turn was dropped"
+    assert turns[1].overlap is True, "0.15 s overlap on the upper turn was dropped"
+
+
+
 # ---------------------------------------------------------------------------
 # Progress: handed to the library, adapted only for its int return
 # ---------------------------------------------------------------------------
