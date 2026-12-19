@@ -610,6 +610,37 @@ def test_meeting_control_lifecycle(tmp_path, monkeypatch):
         t2.set_meeting("off")
 
 
+def test_meeting_control_start_wires_the_live_view(tmp_path, monkeypatch):
+    """``meeting-start`` must start the live transcript batcher, like the
+    settings-modal action; otherwise a scripted capture shows only a timer."""
+    import t2
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    t2.set_meeting("on")
+    capture = SyntheticCapture([_audio_seconds(0.05, sample_rate=1000)])
+    engine.meeting = meeting.MeetingSession(
+        sample_rate=1000, capture=capture, directory=str(tmp_path / "meetings")
+    )
+    (tmp_path / "meetings").mkdir()
+    started, stopped = [], []
+    monkeypatch.setattr(
+        engine, "_start_meeting_live_batcher", lambda: started.append(True)
+    )
+    monkeypatch.setattr(
+        engine, "_stop_meeting_live_batcher", lambda: stopped.append(True)
+    )
+    try:
+        engine.handle_control("meeting-start", {})
+        assert started == [True], "control start skipped the live view"
+        assert capture.ready.wait(5.0)
+
+        engine.handle_control("meeting-stop", {})
+        assert engine.meeting.wait(5.0)
+        assert stopped == [True], "control stop left the live view running"
+    finally:
+        t2.set_meeting("off")
+
+
 def test_meeting_stop_when_idle_is_an_error(tmp_path, monkeypatch):
     engine = _make_engine(tmp_path, monkeypatch)
     engine.meeting = meeting.MeetingSession(sample_rate=1000)
@@ -723,4 +754,3 @@ def test_meeting_off_does_not_touch_the_dictation_path(tmp_path, monkeypatch):
         assert list(meetings_dir.iterdir()) == []
     finally:
         t2.set_meeting("off")
-

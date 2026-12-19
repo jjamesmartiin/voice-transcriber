@@ -1974,6 +1974,10 @@ class SimpleVoiceTranscriber:
             session.start(spill_minutes=t2.get_meeting_spill_minutes())
         except meeting.MeetingStateError as exc:
             raise ValueError(str(exc)) from None
+        # Same wiring as the settings-modal toggle: the live meeting screen
+        # should show the provisional transcript for a control-started capture
+        # too. This is display-only and never fails the capture.
+        self._start_meeting_live_batcher()
         self.tui.update_state("MEETING", "00:00 · 0%")
 
     def _control_meeting_stop(self):
