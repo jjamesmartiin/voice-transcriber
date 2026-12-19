@@ -167,7 +167,7 @@ def _an_engine_is_running():
 
 @pytest.fixture(scope="session")
 def live_engine_running():
-    """Probed once: the developer may start or stop their engine mid-run."""
+    """The engine state at session start; teardown re-probes for mid-run starts."""
     return _an_engine_is_running()
 
 
@@ -192,7 +192,10 @@ def _no_writes_to_real_user_state(live_engine_running):
         + " -- point the path (usually t2.CONFIG_FILE, VT_STATS_FILE, VT_LOG_FILE"
         " or a VT_MODEL_DIR-style env var) at tmp_path instead"
     )
-    if live_engine_running:
+    # Probe again: the developer may launch their engine while the suite is
+    # running (observed 2026-12-19, when a fresh engine rewrote stats.json
+    # mid-tier and the error landed on an unrelated test's teardown).
+    if live_engine_running or _an_engine_is_running():
         warnings.warn(
             UserWarning(
                 "not blaming this test, a running engine writes these itself: "
