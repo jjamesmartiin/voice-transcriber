@@ -1749,6 +1749,77 @@ def test_a_vt_env_override_is_not_written_into_the_config_file(tmp_path, monkeyp
     assert saved["typing_wpm"] == 55, "a normal setting must still be saved"
 
 
+def test_reset_persists_settings_that_are_mirrored_into_env(tmp_path, monkeypatch):
+    """Reset must persist language and enable_slm, not leave the old values.
+
+    load/reset mirror VT_LANGUAGE and VT_ENABLE_SLM into os.environ for the
+    ASR backend. The save path mistook those mirrors for user overrides and
+    preserved the previous file values, so a reset silently reverted on the
+    next launch.
+    """
+    import os
+
+    import yaml
+
+    saved_env = {k: os.environ.get(k) for k in ("VT_LANGUAGE", "VT_ENABLE_SLM")}
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        yaml.dump({"language": "fr", "enable_slm": True}), encoding="utf-8"
+    )
+    monkeypatch.setattr(t2, "get_config_file", lambda: cfg)
+    monkeypatch.delenv("VT_LANGUAGE", raising=False)
+    monkeypatch.delenv("VT_ENABLE_SLM", raising=False)
+    try:
+        t2.load_audio_config(file_path=str(cfg))
+        assert t2.LANGUAGE == "fr"
+        assert t2.ENABLE_SLM is True
+
+        t2.reset_to_defaults()
+
+        saved = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+        assert saved["language"] == t2.DEFAULT_SETTINGS["LANGUAGE"]
+        assert saved["enable_slm"] is t2.DEFAULT_SETTINGS["ENABLE_SLM"]
+        t2.load_audio_config(file_path=str(cfg))
+        assert t2.LANGUAGE == t2.DEFAULT_SETTINGS["LANGUAGE"]
+        assert t2.ENABLE_SLM is t2.DEFAULT_SETTINGS["ENABLE_SLM"]
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def test_reloading_a_config_is_not_clobbered_by_stale_env_mirrors(tmp_path, monkeypatch):
+    """A previous load's VT_LANGUAGE/VT_ENABLE_SLM mirror is not a user override.
+
+    Loading config B after config A used to re-apply A's mirrored language and
+    SLM values from os.environ, ignoring B's file values.
+    """
+    import os
+
+    import yaml
+
+    saved_env = {k: os.environ.get(k) for k in ("VT_LANGUAGE", "VT_ENABLE_SLM")}
+    a = tmp_path / "a.yaml"
+    b = tmp_path / "b.yaml"
+    a.write_text(yaml.dump({"language": "fr", "enable_slm": True}), encoding="utf-8")
+    b.write_text(yaml.dump({"language": "de", "enable_slm": False}), encoding="utf-8")
+    monkeypatch.delenv("VT_LANGUAGE", raising=False)
+    monkeypatch.delenv("VT_ENABLE_SLM", raising=False)
+    try:
+        t2.load_audio_config(file_path=str(a))
+        assert (t2.LANGUAGE, t2.ENABLE_SLM) == ("fr", True)
+        t2.load_audio_config(file_path=str(b))
+        assert (t2.LANGUAGE, t2.ENABLE_SLM) == ("de", False)
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def test_one_bad_value_does_not_skip_the_rest_of_the_config(tmp_path, monkeypatch):
     """A malformed value used to abort the load *before* the snapshot was published.
 

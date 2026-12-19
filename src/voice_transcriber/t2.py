@@ -1057,6 +1057,45 @@ def _backup_unreadable_config(path, problem) -> None:
     )
 
 
+#: VT_* variables this module mirrors from resolved config for downstream
+#: readers (the ASR backend reads VT_LANGUAGE; process_recording checks
+#: VT_ENABLE_SLM). Remember the value we wrote so the save path can tell our
+#: own mirror apart from an override the user exported.
+_MIRRORED_ENV: dict[str, str] = {}
+#: Config keys genuinely supplied by the process environment this run.
+_EXTERNAL_ENV_KEYS: set[str] = set()
+
+
+def _publish_env(name: str, value: str) -> None:
+    """Mirror a resolved setting into ``os.environ`` for downstream readers."""
+    os.environ[name] = value
+    _MIRRORED_ENV[name] = value
+
+
+def _note_external_env() -> None:
+    """Refresh which VT_* values are genuine external overrides.
+
+    A value equal to what this module last mirrored is our own publication,
+    not something the user exported, so it must not block a save from writing
+    a changed setting (e.g. ``reset_to_defaults`` changing language).
+    """
+    for name in list(_MIRRORED_ENV):
+        if name not in os.environ:
+            _MIRRORED_ENV.pop(name, None)
+    present = set()
+    for name, value in os.environ.items():
+        if not name.startswith("VT_"):
+            continue
+        key = name[3:].lower()
+        present.add(key)
+        if _MIRRORED_ENV.get(name) != value:
+            _EXTERNAL_ENV_KEYS.add(key)
+    _EXTERNAL_ENV_KEYS.intersection_update(present)
+    if "VT_PRESET" in os.environ:
+        # The documented alias for the punctuation preset.
+        _EXTERNAL_ENV_KEYS.update({"punctuation_mode", "preset"})
+
+
 def _keys_from_environment() -> set:
     """Config keys that a ``VT_*`` variable is overriding in this process.
 
@@ -1064,11 +1103,23 @@ def _keys_from_environment() -> set:
     save path serialises every global, so without this a one-off
     ``VT_IS_MUTED=0`` run silently became the user's saved default.
     """
-    keys = {name[3:].lower() for name in os.environ if name.startswith("VT_")}
-    if "VT_PRESET" in os.environ:
-        # The documented alias for the punctuation preset.
-        keys.update({"punctuation_mode", "preset"})
-    return keys
+    _note_external_env()
+    return set(_EXTERNAL_ENV_KEYS)
+
+
+def _env_override(name: str) -> str:
+    """Externally exported value of ``name``, or ``""`` for absent/our mirror.
+
+    ``load_audio_config`` publishes resolved language/SLM values into the
+    environment for downstream readers. A later load must not mistake that
+    stale mirror for a user override and clobber the newly loaded file.
+    """
+    value = os.environ.get(name)
+    if value is None:
+        return ""
+    if _MIRRORED_ENV.get(name) == value and name[3:].lower() not in _EXTERNAL_ENV_KEYS:
+        return ""
+    return value
 
 
 def _apply_env_overrides() -> None:
@@ -1079,6 +1130,9 @@ def _apply_env_overrides() -> None:
     global WAIT_FOR_MODEL_ON_STARTUP, ENABLE_SLM, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE
     global MIDDLE_CLICK_ENABLED, KEEP_BLUETOOTH_HANDSFREE, IS_MUTED, OUTPUT_MODE, AUTO_TYPE
     global SOUND_THEME, UI_THEME, NUMBER_MODE, NUMBER_DIGITS, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM
+
+    # Record external overrides before this function overwrites/mirrors them.
+    _note_external_env()
 
     env_punct = os.environ.get("VT_PRESET", "").strip().lower() or os.environ.get("VT_PUNCTUATION_MODE", "").strip().lower()
     if env_punct:
@@ -1136,23 +1190,23 @@ def _apply_env_overrides() -> None:
     if env_formatter_context:
         FORMATTER_CONTEXT = normalize_formatter_context(env_formatter_context)
 
-    env_lang = os.environ.get("VT_LANGUAGE", "").strip().lower()
+    env_lang = _env_override("VT_LANGUAGE").strip().lower()
     if env_lang:
         LANGUAGE = env_lang
-    os.environ["VT_LANGUAGE"] = LANGUAGE
+    _publish_env("VT_LANGUAGE", LANGUAGE)
 
-    env_wait = os.environ.get("VT_WAIT_FOR_MODEL_ON_STARTUP", "").strip().lower()
+    env_wait = _env_override("VT_WAIT_FOR_MODEL_ON_STARTUP").strip().lower()
     if env_wait in ["1", "true", "yes"]:
         WAIT_FOR_MODEL_ON_STARTUP = True
     elif env_wait in ["0", "false", "no"]:
         WAIT_FOR_MODEL_ON_STARTUP = False
 
-    env_slm = os.environ.get("VT_ENABLE_SLM", "").strip().lower()
+    env_slm = _env_override("VT_ENABLE_SLM").strip().lower()
     if env_slm in ["1", "true", "yes"]:
         ENABLE_SLM = True
     elif env_slm in ["0", "false", "no"]:
         ENABLE_SLM = False
-    os.environ["VT_ENABLE_SLM"] = "1" if ENABLE_SLM else "0"
+    _publish_env("VT_ENABLE_SLM", "1" if ENABLE_SLM else "0")
 
     env_trailing_space = os.environ.get("VT_AUTO_TYPE_TRAILING_SPACE", "").strip().lower()
     if env_trailing_space in ["1", "true", "yes"]:
@@ -1602,7 +1656,8 @@ def reset_to_defaults() -> dict:
         globals()[name] = value
     NUMBER_DIGITS = (NUMBER_MODE != "words")
     MODEL_BACKEND = _load_model_backend(MODEL_BACKEND)
-    os.environ["VT_LANGUAGE"] = LANGUAGE
+    _publish_env("VT_LANGUAGE", LANGUAGE)
+    _publish_env("VT_ENABLE_SLM", "1" if ENABLE_SLM else "0")
     # Re-publish every runtime copy through the same single entry point a config
     # load uses, so the reset takes effect immediately and the two paths cannot
     # drift. Without this the reset only took effect on the next launch while
