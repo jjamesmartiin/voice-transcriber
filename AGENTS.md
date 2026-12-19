@@ -28,15 +28,17 @@ python src/main.py wait --json       # includes last_transcription
 ```
 
 > `help` and `doctor` are the only verbs answered locally. Every other verb —
-> including `status` — is a pure UNIX-socket client (`send_command`,
-> `src/control.py:388-400`) and returns `ok: false, "no running Voice Transcriber
-> at <sock>"` when no engine is up. There is no offline fallback: verified with
+> including `status` — is a pure transport client (`send_command` / `cmd_cli`
+> in `src/voice_transcriber/control.py`) and returns
+> `ok: false, "no running Voice Transcriber at <sock>"` when no engine is up.
+> There is no offline fallback: verified with
 > per-user state present but no engine. Start an instance first (or set
 > `VT_CONTROL_SOCKET`). `doctor --fix` runs locally too, so it can repair a muted
 > default microphone with no engine running.
 
 `help --json` is the source of truth for the verb surface, carrying `choices` /
-`required` / `toggles` per verb. It is served locally from `src/control.py`, so it
+`required` / `toggles` per verb. It is served locally from
+`src/voice_transcriber/control.py`, so it
 works with no engine running. Do not hardcode the verb list or its length in docs
 — read the catalogue.
 
@@ -121,10 +123,13 @@ nix build .#vt-tui --no-link --print-out-paths
   in one place (`voice_transcriber/keybinds.py`) so the backends cannot drift,
   and a backend that cannot honour a change returns `False` from `set_binds`
   rather than silently keeping the old chord.
-- **The HAL is the only place that branches on OS.** `src/platform/__init__.py`
-  detects; `src/hal.py` is the façade. Never branch on `sys.platform` elsewhere.
+- **The HAL is the only place that branches on OS.**
+  `src/voice_transcriber/platform/__init__.py` detects;
+  `src/voice_transcriber/hal.py` is the façade (`src/hal.py` is a compat shim).
+  Never branch on `sys.platform` elsewhere.
   An unknown `VT_PLATFORM` is a hard error by design.
-- **`platform` shadows the stdlib module.** `src/platform/__init__.py` has a
+- **`platform` shadows the stdlib module.**
+  `src/voice_transcriber/platform/__init__.py` has a
   shadow guard; import the façade (`hal`), not the package directly.
 - **The engine is authoritative.** The ratatui frontend is a pure view + input
   device; it must not own state. Python owns hotkeys, audio, ASR, config.

@@ -164,7 +164,7 @@ See [Control API](../../README.md#control-api).
 
 ## How it Works on Native Windows
 
-- **Hardware/OS Abstraction Layer (HAL)**: Auto-detects Windows host and loads `src/platform/windows/`.
+- **Hardware/OS Abstraction Layer (HAL)**: Auto-detects Windows host and loads `src/voice_transcriber/platform/windows/`.
 - **Global Hotkeys**: Uses `pynput` and `keyboard` libraries to capture system-wide keystrokes even when Voice Transcriber is minimized or in the background.
 - **Audio Capture**: Captures 16kHz audio from your default Windows microphone via `sounddevice` (WASAPI/DirectSound).
 - **Instant Capture Start**: Keeps the WASAPI input stream constructed (stopped between recordings) so push-to-talk doesn't drop the first syllable while the device opens. Set `VT_WARM_MIC=0` to disable (opens the device fresh on each recording).
@@ -219,7 +219,7 @@ file to download and run:
 
 It is unsigned, so Windows SmartScreen shows "unknown publisher" until you choose
 *More info → Run anyway*. Uninstalling removes the program only: model weights
-(`%APPDATA%\vt`), settings and logs are left alone.
+(`%LOCALAPPDATA%\vt`), settings and logs are left alone.
 
 ### Prebuilt Standalone Windows ZIP (Portable)
 Every GitHub release also attaches **`VoiceTranscriber-windows-x86_64.zip`**, for a

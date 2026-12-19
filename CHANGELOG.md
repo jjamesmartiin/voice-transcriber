@@ -14,7 +14,15 @@ existing bundle. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
-Nothing here yet.
+### Added
+
+- **Voice-command mode (session-only, non-injecting).** The `command-mode`
+  control verb (`on`/`off`, or omit the value to toggle) makes captures started
+  while it is on transcribe without typing into the focused window, touching
+  the clipboard, or showing the normal completion card; the transcript is
+  exposed only as `last_transcription` on `status`/`wait`. `status` reports
+  `command_mode`. It is never persisted, so an engine restart restores normal
+  dictation output. See [`docs/control_api.md`](docs/control_api.md).
 
 ## [1.5.1] — 2026-11-29
 

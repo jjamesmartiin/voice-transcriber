@@ -45,7 +45,7 @@ Location, in priority order:
 1. `$VT_MODEL_DIR` (explicit override)
 2. bundled `models/cohere` next to the app (only in a weights-bundled build)
 3. `<repo>/models/cohere` when running from a git checkout
-4. per-user data dir — `%APPDATA%\vt\models\cohere` (Windows),
+4. per-user data dir — `%LOCALAPPDATA%\vt\models\cohere` (Windows),
    `~/.local/share/vt/models/cohere` (Linux/macOS)
 
 ---

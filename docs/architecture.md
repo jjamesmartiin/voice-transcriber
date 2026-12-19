@@ -192,7 +192,7 @@ directory instead, so a read-only install never needs write access to itself:
 | Personal dictionary | `<repo>/config/dictionary.local.yaml` | `<data-dir>/config/dictionary.local.yaml` |
 
 `<data-dir>` is `$XDG_DATA_HOME/vt` / `~/.local/share/vt` (Linux/macOS) or
-`%APPDATA%\vt` / `%LOCALAPPDATA%\vt` (Windows). The dictionary CLI and the
+`%LOCALAPPDATA%\vt` (Windows). The dictionary CLI and the
 runtime loader share `dictionary.get_common_dictionary_path()` /
 `get_local_dictionary_path()`, so the file the CLI writes is exactly the file the
 engine loads (`post_processor.load_merged_dictionaries()`). See the README

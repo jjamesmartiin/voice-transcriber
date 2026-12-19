@@ -125,7 +125,7 @@ executes a workflow.
   CI; the asset name is unversioned, so the app version is passed in as
   `/DAppVersion=` and the script refuses to build without it
   (`#ifndef AppVersion` → `#error`). The script has no `[UninstallDelete]`
-  **by design**: weights, config and logs live under `%APPDATA%\vt`, and a
+  **by design**: weights, config and logs live under `%LOCALAPPDATA%\vt`, and a
   hand-placed `models\` directory can live inside `{app}` — deleting either on
   uninstall would throw away ~4 GB that the next install re-downloads.
   `tests/windows/test_windows_installer.py` pins all of that structurally,
@@ -631,7 +631,7 @@ Install target order (`cohere_models_dir()`):
 2. a frozen (PyInstaller) `_MEIPASS` bundle,
 3. `<repo>/.git`'s `models/cohere` when running from a **writable** checkout,
 4. otherwise the per-user data dir — `~/.local/share/vt/models/cohere` on
-   Linux/macOS, `%APPDATA%\vt\models\cohere` on Windows (or
+   Linux/macOS, `%LOCALAPPDATA%\vt\models\cohere` on Windows (or
    `$XDG_DATA_HOME/vt`).
 
 Steps 3–4 matter because the Nix store and AppImage installs are read-only, so

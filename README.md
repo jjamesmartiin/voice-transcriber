@@ -122,7 +122,7 @@ Voice Transcriber supports 5 instant punctuation & formatting styles (switchable
 
 All three share the same engine, ASR backend, post-processor, and config format.
 Only the HAL backends differ: **hotkeys**, **clipboard/typing**,
-**audio cues**, and **notifications** (`src/platform/<os>/`).
+**audio cues**, and **notifications** (`src/voice_transcriber/platform/<os>/`).
 
 ### What "verified" means here — please read this
 
@@ -442,7 +442,7 @@ Under Nix the same verbs pass through the wrapper: `nix run . -- status`.
 
 | Group | Verbs |
 | :--- | :--- |
-| **Recording** | `start`, `stop`, `toggle`, `wait`, `status` |
+| **Recording** | `start`, `stop`, `toggle`, `wait`, `status`, `command-mode` |
 | **Devices** | `mics`, `set-mic`, `rescan-mics` |
 | **Settings** | `output`, `numbers`, `punctuation`, `theme`, `trailing-space`, `auto-punctuate`, `serial`, `spell`, `middle-click`, `mute`, `wpm`, `hotkey` |
 | **Formatting** | `structure`, `cleanup`, `formatter`, `formatter-style`, `formatter-context`, `formatter-model`, `formatter-download` |
@@ -506,7 +506,8 @@ theme and push-to-talk keys.</sub>
 Voice Transcriber unifies all supported platforms over a single shared core
 engine behind a Hardware/OS Abstraction Layer (HAL). The core owns the audio
 pipeline, the ASR backend, the post-processor and the frontends; `hal.py` is
-the loader and `src/platform/` holds the four per-OS backends.
+the loader and `src/voice_transcriber/platform/` holds the three per-OS backends
+(Linux, Windows and macOS).
 
 ![Voice Transcriber system architecture](docs/assets/vt-architecture.svg)
 
@@ -514,7 +515,7 @@ the loader and `src/platform/` holds the four per-OS backends.
 post-processor, the frontends, and the HAL that maps each per-OS concern onto
 Linux, Windows and macOS.</sub>
 
-Platform detection lives in `src/platform/__init__.py`; override it with
+Platform detection lives in `src/voice_transcriber/platform/__init__.py`; override it with
 `VT_PLATFORM=linux|windows|macos` (an unknown value is a hard error by design).
 
 > **Planning a port to another language?** Read
@@ -526,7 +527,7 @@ Platform detection lives in `src/platform/__init__.py`; override it with
 
 ## Testing & CI
 
-GitHub Actions runs a four-job matrix on every push and PR
+GitHub Actions runs a three-job matrix on every push and PR
 (`.github/workflows/ci.yml`). Each job runs the **shared** tier plus its own
 platform tier:
 
@@ -604,12 +605,14 @@ is the goal the implementation is tuned for.
 
 ## Model Weights & Offline Operation
 
-The only ASR backend is **Cohere Transcribe**
+The default ASR backend is **Cohere Transcribe**
 (`CohereLabs/cohere-transcribe-03-2026`, Apache-2.0, ~4 GB on disk / ~2.8 GB
-download). Acquisition order:
+download). An opt-in **Parakeet** backend is also registered (select it with
+`model_backend: parakeet`; see [`docs/asr-bakeoff.md`](docs/asr-bakeoff.md) for
+the trade-off). Acquisition order for Cohere:
 
 1. A local copy under `models/cohere/` (repo checkout) or `VT_MODEL_DIR`.
-2. A per-user install dir (`%APPDATA%\vt\models\cohere` on Windows,
+2. A per-user install dir (`%LOCALAPPDATA%\vt\models\cohere` on Windows,
    `~/.local/share/vt/models/cohere` elsewhere, or `$XDG_DATA_HOME/vt`).
 3. **Auto-download of the Apache-2.0 GitHub release asset** — no Hugging Face
    account or token required.
@@ -773,14 +776,15 @@ model) and needs no Python install on the target machine. See
 > (and re-launch) after pulling to pick up a rebuilt `vt-tui`.
 
 > **Cutting a release?** See [`docs/releasing.md`](docs/releasing.md). CI builds
-> and attaches the AppImage. The model weights are published **separately**, to
-> a revision-keyed bundle tag, and only when the model revision actually
-> changes — never per release. A new version reuses the existing bundle and
-> uploads nothing; only a `REVISION` bump needs the publish step:
+> and attaches the AppImage. Model weights and the pinned formatter backend live
+> in the shared **`PREREQUISITES`** GitHub release, addressed by content
+> (revision / upstream pin) rather than by app release tag — a new app version
+> reuses them and uploads nothing; only a model `REVISION` bump (or upstream
+> pin bump) needs a publish:
 >
 > ```bash
-> nix develop --command ./scripts/publish_model_bundle.sh --dry-run  # show the plan
-> nix develop --command ./scripts/publish_model_bundle.sh --build    # ~2.9 GB, once per revision
+> nix develop --command ./scripts/publish_model_bundle.sh --build --dry-run  # show the plan
+> nix develop --command ./scripts/publish_model_bundle.sh --build            # ~2.9 GB, once per revision
 > ```
 
 ---
@@ -868,7 +872,7 @@ the app was installed:
 
 | Asset | Git checkout | Packaged install (Nix, AppImage, Windows `.exe`) |
 | :--- | :--- | :--- |
-| **Model weights** | `<repo>/models/<name>/` | `~/.local/share/vt/models/<name>/` (Linux/macOS), `%APPDATA%\vt\models\<name>\` (Windows), or `<exe-dir>\models\<name>\` beside a portable EXE |
+| **Model weights** | `<repo>/models/<name>/` | `~/.local/share/vt/models/<name>/` (Linux/macOS), `%LOCALAPPDATA%\vt\models\<name>\` (Windows), or `<exe-dir>\models\<name>\` beside a portable EXE |
 | **Settings** | `<repo>/config/config.yaml` | `audio_device_config.json` in the per-user data dir |
 | **Common dictionary** | `<repo>/config/dictionary.yaml` (tracked in git) | `<data-dir>/config/dictionary.yaml` |
 | **Personal dictionary** (gitignored) | `<repo>/config/dictionary.local.yaml` | `<data-dir>/config/dictionary.local.yaml` |
@@ -876,9 +880,11 @@ the app was installed:
 | **Meeting transcripts** | `<repo>/meetings/` | `<data-dir>/meetings/` |
 | **Log** | `<data-dir>/vt.log` | `<data-dir>/vt.log` |
 
-`<data-dir>` is `$XDG_DATA_HOME/vt` or `~/.local/share/vt` on Linux/macOS. On
-Windows the app uses two roots: `%APPDATA%\vt\` for models and dictionaries, and
-`%LOCALAPPDATA%\vt\` for settings, stats and the log.
+`<data-dir>` is `$XDG_DATA_HOME/vt` or `~/.local/share/vt` on Linux/macOS, and
+`%LOCALAPPDATA%\vt\` on Windows (weights, dictionaries, settings, stats and the
+log all share that one root). Older Windows installs may still have a stale
+`%APPDATA%\vt\` copy of the weights from before this moved to Local; it is no
+longer read and can be deleted to reclaim the space.
 
 The dictionary CLI and the runtime loader resolve the **same** paths, so the
 `config/dictionary*.yaml` files under `<data-dir>/` are exactly what the engine
