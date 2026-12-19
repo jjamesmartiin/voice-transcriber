@@ -17,7 +17,9 @@ that needs the 462 MiB GGUF and is milestone C2/C7.
 """
 import json
 import os
+import shutil
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -102,7 +104,9 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
 
     def address_string(self):
-        return self.client_address[0]
+        if not self.client_address:
+            return "unix"
+        return str(self.client_address[0])
 
     def log_message(self, *args):
         pass
@@ -150,11 +154,24 @@ ThreadingHTTPServer((host, port), Handler).serve_forever()
 #: SO_REUSEPORT) rather than the stock `ThreadingHTTPServer`.
 _STUB_ENTRY = "ThreadingHTTPServer((host, port), Handler).serve_forever()"
 
+_STUB_BOOT = '''if host.endswith(".sock"):
+    import socketserver
+    try:
+        os.unlink(host)
+    except OSError:
+        pass
+    class _UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+    _UnixServer(host, Handler).serve_forever()
+else:
+    _Server((host, port), Handler).serve_forever()
+'''
+
 
 def _write_stub(tmp_path: Path) -> str:
     path = tmp_path / "stub-llama-server.py"
     path.write_text(STUB_SOURCE.format(python=sys.executable).replace(
-        _STUB_ENTRY, "_Server((host, port), Handler).serve_forever()"))
+        _STUB_ENTRY, _STUB_BOOT))
     path.chmod(0o755)
     return str(path)
 
@@ -486,10 +503,13 @@ def test_verbose_server_output_does_not_deadlock(tmp_path, monkeypatch):
     stub = tmp_path / "chatty-llama-server.py"
     stub.write_text(
         f"#!{sys.executable}\n"
-        "import sys, json\n"
+        "import sys, os, json\n"
         "from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\n"
         "argv = sys.argv[1:]\n"
-        "port = int(argv[argv.index('--port') + 1])\n"
+        "host, port = '127.0.0.1', 0\n"
+        "for i, a in enumerate(argv):\n"
+        "    if a == '--host' and i + 1 < len(argv): host = argv[i + 1]\n"
+        "    if a == '--port' and i + 1 < len(argv): port = int(argv[i + 1])\n"
         "sys.stderr.write('x' * 200 + '\\n' * 1)\n"
         "for _ in range(1500):\n"
         "    sys.stderr.write('llama_model_load: chatty line of log output\\n')\n"
@@ -515,7 +535,16 @@ def test_verbose_server_output_does_not_deadlock(tmp_path, monkeypatch):
         "        self.rfile.read(int(self.headers.get('Content-Length') or 0))\n"
         "        self._send(200, {'choices': [{'message': {'content': 'ok'},\n"
         "                                      'finish_reason': 'stop'}]})\n"
-        "ThreadingHTTPServer(('127.0.0.1', port), H).serve_forever()\n"
+        "if host.endswith('.sock'):\n"
+        "    import socketserver\n"
+        "    class U(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):\n"
+        "        daemon_threads = True\n"
+        "    try: os.unlink(host)\n"
+        "    except OSError: pass\n"
+        "    H.address_string = lambda self: 'unix'\n"
+        "    U(host, H).serve_forever()\n"
+        "else:\n"
+        "    ThreadingHTTPServer((host, port), H).serve_forever()\n"
     )
     stub.chmod(0o755)
     monkeypatch.setenv(llama_server.ENV_BINARY, str(stub))
@@ -634,6 +663,80 @@ def test_shutdown_is_idempotent(stub_env, monkeypatch):
     llama_server.shutdown()
     llama_server.shutdown()
     assert llama_server.server_process() is None
+
+
+def test_posix_spawn_uses_a_private_unix_socket(stub_env, monkeypatch):
+    """POSIX spawn mode must not open a loopback TCP port."""
+    if llama_server._platform_name() == "windows":
+        pytest.skip("Windows keeps the loopback TCP transport")
+    monkeypatch.setenv("VT_STUB_REPLY", "Unix reply.")
+    assert llama_server.format_text("buy milk") == "Unix reply."
+
+    url = llama_server._state["url"]
+    socket_dir = llama_server._state["socket_dir"]
+    assert url.startswith(llama_server.UNIX_URL_PREFIX), url
+    assert socket_dir and os.path.isdir(socket_dir)
+    assert stat.S_IMODE(os.stat(socket_dir).st_mode) == 0o700
+    socket_path = llama_server._unix_path(url)
+    assert socket_path is not None and socket_path.startswith(socket_dir)
+    assert os.path.exists(socket_path), "the AF_UNIX socket should exist while warm"
+
+    llama_server.shutdown()
+    assert not os.path.exists(socket_dir), "socket dir must be removed on shutdown"
+
+
+def test_unix_spawn_failure_cleans_the_socket_directory(tmp_path, monkeypatch):
+    """A child that exits before binding must not leave an orphaned socket dir."""
+    if llama_server._platform_name() == "windows":
+        pytest.skip("Windows keeps the loopback TCP transport")
+    monkeypatch.setenv(llama_server.ENV_BINARY, _write_stub(tmp_path))
+    monkeypatch.setenv(llama_server.ENV_MODEL_PATH, _write_fake_gguf(tmp_path))
+    monkeypatch.setenv("VT_STUB_EXIT_NOW", "1")
+    created = []
+    real_mkdtemp = llama_server.tempfile.mkdtemp
+
+    def spy(*args, **kwargs):
+        path = real_mkdtemp(*args, **kwargs)
+        created.append(path)
+        return path
+
+    monkeypatch.setattr(llama_server.tempfile, "mkdtemp", spy)
+    with pytest.raises(llama_server.BackendUnavailable):
+        llama_server.format_text("buy milk")
+    assert created, "the POSIX spawn path should have created a socket dir"
+    assert all(not os.path.exists(path) for path in created)
+
+
+def test_spawn_transport_selection(monkeypatch):
+    monkeypatch.setattr(llama_server, "_platform_name", lambda: "windows")
+    assert llama_server._spawn_uses_unix() is False
+    monkeypatch.setattr(llama_server, "_platform_name", lambda: "linux")
+    assert llama_server._spawn_uses_unix() is hasattr(socket, "AF_UNIX")
+
+
+def test_unix_socket_dir_falls_back_when_temp_path_is_too_long(tmp_path, monkeypatch):
+    """A long macOS-style TMPDIR must not make the AF_UNIX socket unusable."""
+    if llama_server._platform_name() == "windows" or not hasattr(socket, "AF_UNIX"):
+        pytest.skip("POSIX AF_UNIX transport only")
+    long_root = tmp_path / ("x" * 90)
+    long_root.mkdir()
+    real_mkdtemp = llama_server.tempfile.mkdtemp
+    calls = []
+
+    def fake_mkdtemp(prefix=None, dir=None):
+        calls.append(dir)
+        if dir is None:
+            return real_mkdtemp(prefix=prefix, dir=str(long_root))
+        return real_mkdtemp(prefix=prefix, dir=dir)
+
+    monkeypatch.setattr(llama_server.tempfile, "mkdtemp", fake_mkdtemp)
+    directory, socket_path = llama_server._make_spawn_socket_dir()
+    try:
+        assert calls[0] is None and calls[1] == "/tmp"
+        assert len(socket_path.encode("utf-8")) < 100
+        assert stat.S_IMODE(os.stat(directory).st_mode) == 0o700
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1480,6 +1583,8 @@ def test_a_squatter_that_cannot_share_the_port_is_not_trusted(stub_env, monkeypa
     socket opted in too), so the child exits on bind failure - and that exit is
     what the check detects. See the test below for the case it does not cover.
     """
+    # Force the TCP fallback (the transport Windows uses) even on POSIX.
+    monkeypatch.setattr(llama_server, "_spawn_uses_unix", lambda: False)
     def handler(conn, request):
         if request.startswith(b"GET"):
             conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 15\r\n\r\n"
@@ -1523,12 +1628,16 @@ def test_a_squatter_that_shares_the_port_is_NOT_detected(stub_env, monkeypatch):
     settle check is satisfied. The kernel then spreads connections across both
     listeners, so the squatter receives a share of the transcripts.
 
-    This asserts the limitation rather than tolerating it silently, so that the
-    day someone closes it (AF_UNIX, or verifying the listening PID) this test
-    fails and has to be rewritten. docs/TODO.md carries the reasoning. It is not
-    a race: a process can join *after* the server is warm, and the port is
-    readable from /proc/net/tcp or `ss`.
+    This characterises the TCP fallback (Windows) transport, forced here via
+    `_spawn_uses_unix=False`; POSIX spawn now uses a private AF_UNIX socket and
+    is pinned by `test_posix_spawn_uses_a_private_unix_socket`. docs/TODO.md
+    carries the remaining Windows reasoning. It is not a race: a process can
+    join *after* the server is warm, and the port is readable from
+    /proc/net/tcp or `ss`.
     """
+    # This characterises the remaining TCP fallback (Windows); POSIX spawn uses
+    # the private AF_UNIX path pinned by the test above.
+    monkeypatch.setattr(llama_server, "_spawn_uses_unix", lambda: False)
     hits = []
 
     def handler(conn, request):
