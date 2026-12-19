@@ -39,6 +39,11 @@ config/dictionary.user.json
 config/personal/
 config/personal-dictionary/
 personal/
+# Personal voice-command allowlists (may contain private paths/actions).
+/commands.yaml
+/commands.yml
+config/commands.yaml
+config/commands.yml
 
 # Lifetime dictation stats (src/voice_transcriber/stats.py). They live in the
 # per-user data dir (~/.local/share/vt/stats.json, %LOCALAPPDATA%\vt\stats.json)
