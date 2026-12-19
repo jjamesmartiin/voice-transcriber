@@ -143,6 +143,7 @@ VERBS: dict[str, dict] = {
         "summary": "Report engine state and settings",
         "returns": [
             "state", "recording", "device", "model", "muted", "output_mode",
+            "command_mode",
             "number_mode", "punctuation_mode", "structure_mode",
             "structure_setting", "cleanup_mode", "formatter", "formatter_setting",
             "formatter_model", "formatter_style", "formatter_context",
@@ -192,6 +193,13 @@ VERBS: dict[str, dict] = {
         "value": "mode",
         "choices": ["clipboard", "type", "type_fast"],
         "required": True,
+    },
+    "command-mode": {
+        "summary": "Session-only non-injecting capture for voice commands (never types or copies)",
+        "value": "state",
+        "choices": ["off", "on"],
+        "toggles": True,
+        "returns": ["command_mode"],
     },
     "numbers": {
         "summary": "Set spoken-number formatting",

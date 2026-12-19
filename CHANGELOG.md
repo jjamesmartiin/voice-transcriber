@@ -14,9 +14,72 @@ existing bundle. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
-Everything below is in the tree but not yet in a tagged release.
+Nothing here yet.
+
+## [1.5.1] — 2026-11-29
+
+### Added
+
+- **`VT_FORMATTER_TIMEOUT_S`** sets the formatter's request budget (default
+  `3` seconds). It is a latency promise, not a model limit: past it the rewrite
+  is discarded and the cleaned transcript is used, silently. On a machine busy
+  enough the two longest generations — a whole email, a whole list — need longer
+  than 3 s while the ASR model is resident, and the feature then simply looks
+  switched off. Raise this if formatted text stops appearing.
+
+- **`VT_CONFIG_FILE`** overrides the settings file, the way `VT_STATS_FILE` and
+  `VT_LOG_FILE` already override theirs. It exists because the test suite needed
+  it: in a checkout with no `config/config.yaml`, the app falls back to the
+  per-user `audio_device_config.json` — the file a packaged install *and a
+  running engine* share — so a test that called any setting setter rewrote the
+  developer's microphone, output mode and theme and still passed. The suite now
+  points this at a temp file, and a new guard in `tests/conftest.py` fails any
+  test that writes real user state (it also caught a Bluetooth borrow record
+  being left in the live data dir, and 19 tests that asserted on a config save
+  which had silently failed).
+
+### Changed
+
+- **`docs/` now holds only living documentation.** Completed plans, audits,
+  session notes and superseded trackers moved to `docs/archive/` (which says so
+  at the top); every link was rewritten to match.
+- **The Windows installer and executable carry PE version metadata**
+  (`VersionInfo*` in `installer.iss`, a generated `VSVersionInfo` file passed to
+  PyInstaller), so they are no longer anonymous stubs to reputation scoring.
+  `platforms/windows/sign.ps1` self-signs a local build and can trust the cert in
+  `Cert:\CurrentUser\Root` without administrator rights.
+
+### Removed
+
+- **Windows-via-WSL2 support.** The `wsl` HAL platform, `platforms/wsl/`, the
+  PowerShell hotkey bridge, `scripts/{setup,run}_wsl.bat`, the simulated WSL CI
+  job and `tests/wsl/` are gone. Native Windows is the supported path; the
+  `hal.WSL` constant, `WSL*` backend classes and `keybinds.encode_vk_binds` no
+  longer exist. `hotkeys.is_running_in_wsl()` is kept as an always-`False`
+  import shim. `VT_PLATFORM=wsl` is now a hard error, as every unknown value is.
+- **Stale evaluation dumps.** Six superseded comparison sweeps
+  (`eval/A2_overlapfix_int8.json`, `baseline.json`, `current.json`,
+  `D_oldchunk_newpost.json`, `E_overlaponly.json`, `fp32.json`) were deleted.
+  `eval/results.json` and `eval/diarization_results.json` stay: tests pin them.
+- **Duplicate Windows launchers.** `platforms/windows/{run,setup}.bat` were
+  byte-identical forwarders to the canonical `scripts/` verb entries.
 
 ### Fixed
+
+- **A missing audio backend no longer kills the process at import.**
+  `import sounddevice` calls `Pa_Initialize()`, which raises where no audio stack
+  answers (a container, a headless session, an AppImage whose private `/nix`
+  store cannot resolve the host's ALSA config). That aborted the whole app with a
+  traceback, so even `help` and `doctor` — neither of which touches audio — died
+  with it. The failure is now reported where audio is used, and as a doctor
+  warning, instead of as an import crash.
+- **The AppImage had no microphone on NixOS.** It runs in a private `/nix`
+  chroot, so a NixOS `/etc/alsa/conf.d` (symlinks into the host store) is
+  unreadable there and ALSA aborted the entire config load: PortAudio then
+  reported no host API at all. The bundle now ships its own ALSA config, picked
+  up only where the host one is an unreachable NixOS store path; other distros
+  keep using their own pipewire/pulse config. Verified with `doctor` inside the
+  built AppImage: 2 input devices found where there were none.
 
 - **A config-file `dictionary:` block no longer replaces the dictionaries.** It is
   now one *layer* of the merge, so copying the documented example config keeps the
@@ -60,75 +123,10 @@ Everything below is in the tree but not yet in a tagged release.
 - **The AppImage's workarounds stay inside the AppImage**, and a missing PortAudio
   is reported where audio is used rather than at import.
 
-### Removed
-
-- **Windows-via-WSL2 support.** The `wsl` HAL platform, `platforms/wsl/`, the
-  PowerShell hotkey bridge, `scripts/{setup,run}_wsl.bat`, the simulated WSL CI
-  job and `tests/wsl/` are gone. Native Windows is the supported path; the
-  `hal.WSL` constant, `WSL*` backend classes and `keybinds.encode_vk_binds` no
-  longer exist. `hotkeys.is_running_in_wsl()` is kept as an always-`False`
-  import shim. `VT_PLATFORM=wsl` is now a hard error, as every unknown value is.
-- **Stale evaluation dumps.** Six superseded comparison sweeps
-  (`eval/A2_overlapfix_int8.json`, `baseline.json`, `current.json`,
-  `D_oldchunk_newpost.json`, `E_overlaponly.json`, `fp32.json`) were deleted.
-  `eval/results.json` and `eval/diarization_results.json` stay: tests pin them.
-- **Duplicate Windows launchers.** `platforms/windows/{run,setup}.bat` were
-  byte-identical forwarders to the canonical `scripts/` verb entries.
-
-### Changed
-
-- **`docs/` now holds only living documentation.** Completed plans, audits,
-  session notes and superseded trackers moved to `docs/archive/` (which says so
-  at the top); every link was rewritten to match.
-- **The Windows installer and executable carry PE version metadata**
-  (`VersionInfo*` in `installer.iss`, a generated `VSVersionInfo` file passed to
-  PyInstaller), so they are no longer anonymous stubs to reputation scoring.
-  `platforms/windows/sign.ps1` self-signs a local build and can trust the cert in
-  `Cert:\CurrentUser\Root` without administrator rights.
-
 ### Security
 
 - The control socket's `/tmp` fallback directory must belong to the user and be
   private, and the value-length cap now covers `name`/`mode` as well as `value`.
-
-### Added
-
-- **`VT_FORMATTER_TIMEOUT_S`** sets the formatter's request budget (default
-  `3` seconds). It is a latency promise, not a model limit: past it the rewrite
-  is discarded and the cleaned transcript is used, silently. On a machine busy
-  enough the two longest generations — a whole email, a whole list — need longer
-  than 3 s while the ASR model is resident, and the feature then simply looks
-  switched off. Raise this if formatted text stops appearing.
-
-- **`VT_CONFIG_FILE`** overrides the settings file, the way `VT_STATS_FILE` and
-  `VT_LOG_FILE` already override theirs. It exists because the test suite needed
-  it: in a checkout with no `config/config.yaml`, the app falls back to the
-  per-user `audio_device_config.json` — the file a packaged install *and a
-  running engine* share — so a test that called any setting setter rewrote the
-  developer's microphone, output mode and theme and still passed. The suite now
-  points this at a temp file, and a new guard in `tests/conftest.py` fails any
-  test that writes real user state (it also caught a Bluetooth borrow record
-  being left in the live data dir, and 19 tests that asserted on a config save
-  which had silently failed).
-
-## [1.5.1] — 2026-11-05
-
-### Fixed
-
-- **A missing audio backend no longer kills the process at import.**
-  `import sounddevice` calls `Pa_Initialize()`, which raises where no audio stack
-  answers (a container, a headless session, an AppImage whose private `/nix`
-  store cannot resolve the host's ALSA config). That aborted the whole app with a
-  traceback, so even `help` and `doctor` — neither of which touches audio — died
-  with it. The failure is now reported where audio is used, and as a doctor
-  warning, instead of as an import crash.
-- **The AppImage had no microphone on NixOS.** It runs in a private `/nix`
-  chroot, so a NixOS `/etc/alsa/conf.d` (symlinks into the host store) is
-  unreadable there and ALSA aborted the entire config load: PortAudio then
-  reported no host API at all. The bundle now ships its own ALSA config, picked
-  up only where the host one is an unreachable NixOS store path; other distros
-  keep using their own pipewire/pulse config. Verified with `doctor` inside the
-  built AppImage: 2 input devices found where there were none.
 
 ## [1.5.0] — 2026-11-05
 
@@ -195,11 +193,6 @@ Everything below is in the tree but not yet in a tagged release.
   a falsy/UTF-8 stream encoding, safe terminal notification fallback, atomic
   meeting transcript writes (`mkstemp`), and control-socket endpoint trust
   validation.
-
-## [Unreleased]
-
-### Fixed
-
 - **Model bundle extraction allowlist**: allow `LICENSE`, `NOTICE`, and declared subdirectory members in release tarballs so clean online installs succeed.
 - **Keystroke injection newline sanitization**: collapse newlines before synthetic typing and reject formatter candidates with line breaks under prose/inline structure modes so Enter never inadvertently executes in a terminal.
 - **Control API robustness**: wrap `sendall`/`recv` in `(OSError, TimeoutError)`, scale client timeout for `wait`, and validate dictionary responses.

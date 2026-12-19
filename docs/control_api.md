@@ -260,12 +260,24 @@ is a plain socket client and fails when no instance is running.
 | `stop` | — | Schedules transcription. Pass `copy: false` to respect the configured output mode |
 | `toggle` | — | `start` if idle, `stop` if recording |
 | `wait` | `seconds` (default 30, capped at 3600) | Blocks until `state != PROCESSING`, then returns status plus `timed_out`. The cap keeps one request from pinning a control thread indefinitely |
+| `command-mode` | `on`/`off` | Session-only non-injecting mode: captures started while on never type into a window or touch the clipboard. Omit the value to toggle. `status` reports `command_mode` |
 
 `start`, `stop` and `toggle` wait (up to 1 s) for the UI state to settle before
 replying, so `stop` reports `PROCESSING`/`READY` rather than a stale `RECORDING`.
 
 Transcript text is never returned by `stop` itself — output goes to the clipboard
 or is typed as usual. Read it from `last_transcription` on `status`/`wait`.
+
+**Voice-command mode (non-injecting).** Ordinary dictation output always ends in
+clipboard or typing, and `copy: false` only respects the configured output mode.
+A voice-command controller should therefore switch the engine with
+`command-mode on` before listening. Captures started while command mode is on
+(push-to-talk, `start`, or `toggle`) transcribe normally but suppress typing,
+clipboard writes, and the normal completion card; the transcript appears only
+in `last_transcription` on `status`/`wait`, and `state` returns to `READY`.
+`command-mode` is session-only and never written to the config file, so
+`command-mode off` or an engine restart restores the user's normal dictation
+output.
 
 ### Meeting capture
 

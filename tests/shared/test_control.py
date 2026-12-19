@@ -30,6 +30,7 @@ import control  # noqa: E402
 #: Verbs that require a value, mapped to a valid one.
 _VALUE_VERBS = {
     "output": "clipboard",
+    "command-mode": "on",
     "numbers": "auto",
     "punctuation": "full",
     "structure": "inline",

@@ -108,6 +108,11 @@ class SimpleVoiceTranscriber:
         self.running = False
         self.audio_frames = []
         self.copy_to_clipboard = False
+        # Session-only voice-command mode. While enabled, recordings use a
+        # non-injecting capture path: transcripts are exposed through the
+        # control API only, never typed into a window or copied to clipboard.
+        self.command_mode = False
+        self.command_capture = False
         self.start_time = 0
         self.stop_event = threading.Event()
         self._process_lock = threading.Lock()
@@ -1358,6 +1363,7 @@ class SimpleVoiceTranscriber:
         """Start recording audio"""
         if self.recording:
             return
+        self.command_capture = bool(getattr(self, 'command_mode', False))
 
         # NEVER block on the model here: audio capture is independent of the ASR
         # weights. If the model is still loading (slow first load, flaky network),
@@ -1410,6 +1416,8 @@ class SimpleVoiceTranscriber:
         active_copy_clipboard = self.copy_to_clipboard
         active_start_time = getattr(self, 'start_time', self.release_time)
         active_release_time = self.release_time
+        active_command = bool(getattr(self, 'command_capture', False))
+        self.command_capture = False
 
         # Start processing in a separate thread, joining the recording thread
         # there so the hotkey monitoring loop is never blocked.
@@ -1447,6 +1455,7 @@ class SimpleVoiceTranscriber:
                     start_time=active_start_time,
                     release_time=active_release_time,
                     audio_frames=captured_frames,
+                    command=active_command,
                 )
 
         self.process_thread = threading.Thread(target=_process_worker)
@@ -1462,7 +1471,7 @@ class SimpleVoiceTranscriber:
             logger.error(f"Recording error: {e}")
             self.recording = False
 
-    def process_recording(self, micro_batcher=None, copy_to_clipboard=None, start_time=None, release_time=None, audio_frames=None):
+    def process_recording(self, micro_batcher=None, copy_to_clipboard=None, start_time=None, release_time=None, audio_frames=None, command=None):
         """Process the recorded audio frames"""
         if start_time is None:
             start_time = getattr(self, 'start_time', time.time())
@@ -1470,6 +1479,8 @@ class SimpleVoiceTranscriber:
             release_time = getattr(self, 'release_time', time.time())
         if copy_to_clipboard is None:
             copy_to_clipboard = getattr(self, 'copy_to_clipboard', False)
+        if command is None:
+            command = bool(getattr(self, 'command_capture', False))
         if micro_batcher is None:
             micro_batcher = getattr(self, 'micro_batcher', None)
         if audio_frames is None:
@@ -1483,7 +1494,7 @@ class SimpleVoiceTranscriber:
         # Check for Quick-Tap SLM On-Demand retro-polish trigger (only if SLM is enabled and audio is empty tap)
         import t2
         slm_enabled = bool(getattr(t2, 'ENABLE_SLM', False)) and os.environ.get("VT_ENABLE_SLM", "0") == "1"
-        if slm_enabled and rec_duration < 0.35 and time_since_last < 15.0 and last_text and (self.audio_frames is None or len(self.audio_frames) == 0):
+        if slm_enabled and not command and rec_duration < 0.35 and time_since_last < 15.0 and last_text and (self.audio_frames is None or len(self.audio_frames) == 0):
             logger.info("🤖 Quick-Tap SLM On-Demand retro-polish triggered!")
             self.visual_notification.show_processing()
             from slm_client import process_slm_llm_rewrite
@@ -1584,7 +1595,7 @@ class SimpleVoiceTranscriber:
                 if copy_to_clipboard:
                     effective_mode = "clipboard"
 
-                if effective_mode in ("type", "type_fast"):
+                if effective_mode in ("type", "type_fast") and not command:
                     canon_preset = getattr(t2, 'get_canonical_preset_name', lambda x: x)(getattr(t2, 'PUNCTUATION_MODE', 'full'))
                     if getattr(t2, 'AUTO_TYPE_AUTO_PUNCTUATE', True) and canon_preset == 'full':
                         # Ensure terminal punctuation (period if missing) on transcription
@@ -1605,6 +1616,20 @@ class SimpleVoiceTranscriber:
 
                 # Fold this dictation into the persistent all-time totals.
                 self._refresh_lifetime_stats(words=words, time_saved_sec=time_saved)
+
+                if command:
+                    # Voice-command capture: publish the transcript for the
+                    # control API only. Never type into the focused window,
+                    # touch the clipboard, or show the normal completion card.
+                    try:
+                        self.visual_notification.hide_notification()
+                    except Exception as e:
+                        logger.warning(f"Visual notification error: {e}")
+                    logger.info(
+                        "Command transcript ready (non-injecting, %d chars)",
+                        len(transcription),
+                    )
+                    return
 
                 if effective_mode in ("type", "type_fast"):
                     try:
@@ -1721,6 +1746,7 @@ class SimpleVoiceTranscriber:
             "model": getattr(t2, "MODEL_BACKEND", "cohere"),
             "muted": bool(getattr(t2, "IS_MUTED", False)),
             "output_mode": getattr(t2, "OUTPUT_MODE", "clipboard"),
+            "command_mode": bool(getattr(self, "command_mode", False)),
             "number_mode": getattr(t2, "NUMBER_MODE", "auto"),
             "punctuation_mode": getattr(t2, "PUNCTUATION_MODE", "full"),
             "structure_mode": getattr(t2, "get_effective_structure_mode", lambda: "off")(),
@@ -2110,6 +2136,23 @@ class SimpleVoiceTranscriber:
             t2.save_audio_config()
             self._sync_tui_state()
             return self._control_status(verb, output_mode=mode)
+
+        if verb in ("command-mode", "command_mode"):
+            state = self._control_on_off(value)
+            current = bool(getattr(self, "command_mode", False))
+            self.command_mode = (not current) if state is None else state
+            logger.info("Command mode %s", "ON" if self.command_mode else "OFF")
+            try:
+                self.tui.print_event(
+                    "🎙️ Voice command mode",
+                    "ON — transcripts are not typed or copied"
+                    if self.command_mode
+                    else "OFF — normal dictation output restored",
+                    level="info",
+                )
+            except Exception:
+                pass
+            return self._control_status(verb, command_mode=self.command_mode)
 
         if verb in ("numbers", "number-digits"):
             need_value()
