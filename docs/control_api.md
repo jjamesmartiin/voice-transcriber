@@ -292,10 +292,10 @@ output.
 
 `meeting-start` is deliberately unbounded by default — a multi-hour workshop is
 what the mode is for, and a default ceiling would silently truncate exactly that
-case. Set `VT_MEETING_MAX_SECONDS` (seconds, ≥60) to have a control-API-started
-capture stopped at a deadline; the reason is logged, the timer is cancelled by
-`meeting-stop`, and it can never stop a later meeting. Unset is unchanged: no
-timer, no log line. The ceiling covers control-API starts only, not the TUI's own.
+case. Set `VT_MEETING_MAX_SECONDS` (seconds, ≥60) to have any capture stopped at
+a deadline — whether it was started with `meeting-start` or from the settings
+modal. The reason is logged, the timer is cancelled when the capture stops, and
+it can never stop a later meeting. Unset is unchanged: no timer, no log line.
 
 `speakers` and `hotkey` values are capped at 4096 characters. An over-long value
 is rejected with the limit in the message — never truncated.

@@ -23,10 +23,10 @@ runtime dependency (see `flake.nix`, and the pin in
 
 | | |
 | :--- | ---: |
-| Statements | 16,670 |
-| Missed | 4,660 |
-| Branches | 6,118 |
-| Partially covered branches | 947 |
+| Statements | 16,695 |
+| Missed | 4,645 |
+| Branches | 6,126 |
+| Partially covered branches | 951 |
 | **Total** | **69%** |
 | Modules ≥ 70% | 47 of 61 (`src/voice_transcriber/`) |
 
@@ -35,14 +35,14 @@ runtime dependency (see `flake.nix`, and the pin in
 | Module | Cover | Stmts | Miss | Branches | Partial |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `setup_window.py` | **26%** | 115 | 85 | 22 | 1 |
-| `transcribe_cohere.py` | **28%** | 333 | 228 | 128 | 12 |
+| `transcribe_cohere.py` | **28%** | 336 | 230 | 128 | 12 |
 | `platform/windows/audio_cues.py` | **31%** | 41 | 25 | 10 | 0 |
 | `platform/windows/tray.py` | **45%** | 380 | 195 | 120 | 19 |
 | `notifications.py` | **46%** | 212 | 108 | 70 | 17 |
 | `dictionary.py` | **47%** | 515 | 261 | 206 | 24 |
-| `t2.py` | **51%** | 2771 | 1243 | 1112 | 115 |
-| `main.py` | **57%** | 1535 | 649 | 504 | 74 |
-| `tui_ratatui.py` | **57%** | 682 | 261 | 320 | 71 |
+| `t2.py` | **51%** | 2775 | 1243 | 1112 | 115 |
+| `tui_ratatui.py` | **58%** | 685 | 258 | 322 | 71 |
+| `main.py` | **58%** | 1543 | 635 | 510 | 78 |
 | `platform/windows/overlay.py` | **62%** | 298 | 90 | 90 | 22 |
 | `hotkeys.py` | **63%** | 53 | 20 | 18 | 2 |
 | `platform/windows/notifications.py` | **64%** | 107 | 31 | 36 | 14 |
@@ -62,7 +62,7 @@ before writing a test:
 | :--- | :--- | :--- |
 | `setup_window.py` 26% | A Tkinter first-run window for Windows; only its decision helpers (`should_prompt`, `bundle_dir`, no-toolkit fallback) are hermetic | Not with more fakes — confirm on a real Windows host (see `TODO.md`) |
 | `transcribe_cohere.py` 28% | It needs the 3.9 GB weights, so only `tests/e2e/` reaches the real paths | Partly: the model-free half (arg parsing, backend resolution, error paths) should be covered in `tests/shared/` |
-| `t2.py` 51%, `main.py` 57%, `tui_ratatui.py` 57%, `platform/windows/tray.py` 45%, `overlay.py` 62% | Rendering and event loops; the ratatui side is tested from Rust (`tui-rs/`, `cargo test` via `nix build .#vt-tui`) and the real UI is exercised by the TUI, not pytest | No — a Python test that drives a render loop mostly asserts on its own fake (see the fake-drift note in `TODO.md`) |
+| `t2.py` 51%, `main.py` 58%, `tui_ratatui.py` 58%, `platform/windows/tray.py` 45%, `overlay.py` 62% | Rendering and event loops; the ratatui side is tested from Rust (`tui-rs/`, `cargo test` via `nix build .#vt-tui`) and the real UI is exercised by the TUI, not pytest | No — a Python test that drives a render loop mostly asserts on its own fake (see the fake-drift note in `TODO.md`) |
 | `platform/windows/*` | The `windows` tier runs on Linux against fakes; no Windows host has ever run this | Real coverage needs the Windows VM listed in `TODO.md`, not more fakes |
 | `notifications.py` 46% | Each platform's notifier is called through the HAL; the failure paths (`libnotify` missing, no D-Bus) are what dominate | Yes: those are cheap, hermetic, and they are what a user hits |
 | `dictionary.py` 47% | The CLI paths (`list`, `remove`, `add-contextual`) are exercised by `tests/shared/test_dictionary.py`; the missing half is the error/backup branches | Yes, same reason |

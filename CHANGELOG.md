@@ -40,6 +40,15 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
   longer creates a duplicate cluster.
 - **Control-API TCP sockets pick `SO_EXCLUSIVEADDRUSE` by availability** instead
   of branching on `sys.platform` outside the HAL.
+- **The Meeting Capture settings row now says "Finishing" while the batch pass
+  runs** (Rust frontend): the `state` wire message carries an optional `phase`
+  (`recording`/`processing`) while the run state stays `MEETING`.
+- **`VT_MEETING_MAX_SECONDS` now bounds TUI/settings-modal meeting captures too**,
+  not only control-API starts; the engine arms/cancels the watchdog on meeting
+  state transitions.
+- **Remaining direct `sys.platform` branches moved behind the HAL**
+  (`llama_server.py`, `transcribe_cohere.py`, `t2.py`), with an AST guard in
+  `test_hal_contract.py` preventing new ones.
 
 ## [1.5.1] — 2026-11-29
 

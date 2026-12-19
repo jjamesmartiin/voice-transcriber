@@ -291,6 +291,12 @@ every progress tick. The Rust side renders a **fixed number of lines** holding
 the wrapped *tail* of the text: the row feeds the front end's reserved status
 height, so a growing transcript must not move the layout.
 
+While a meeting records or finalizes, the engine keeps the run state at
+`MEETING` and adds an optional `phase` (`recording` / `processing`) to the
+`state` wire message. The Rust settings row uses it for the `Finishing · N%` /
+`[BUSY]` arm during finalize without changing the state that dictation's
+`wait`/settle logic sees.
+
 The **Rich** front end does not render this block: it is a scrolling REPL rather
 than a fixed layout, and printing on every chunk would fight the prompt. It gets
 the text on `status` like every other front end, and `_on_meeting_live_text`
