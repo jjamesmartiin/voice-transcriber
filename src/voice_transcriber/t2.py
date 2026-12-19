@@ -53,6 +53,14 @@ except Exception as _audio_exc:  # PortAudioError is not an OSError
     sd = NoAudioBackend(_audio_exc)
 
 logger = logging.getLogger(__name__)
+
+
+def _is_windows() -> bool:
+    """Whether the HAL target is Windows (no direct sys.platform branch here)."""
+    from voice_transcriber import hal
+    return hal.detect_platform() == hal.WINDOWS
+
+
 from transcribe2 import transcribe_audio, get_model
 import transcribe2
 import json
@@ -912,12 +920,13 @@ def reset_terminal():
     try:
         import os
         import subprocess
+        is_windows = _is_windows()
         # Only run external 'reset' command when NOT running inside vt-tui (which owns raw mode)
-        if sys.platform != "win32" and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
+        if not is_windows and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
             os.system('reset')
 
         # Kill stuck clipboard processes (Wayland)
-        if sys.platform != "win32":
+        if not is_windows:
             try:
                 subprocess.run(['pkill', 'wl-copy'], stderr=subprocess.DEVNULL)
                 subprocess.run(['pkill', 'wl-paste'], stderr=subprocess.DEVNULL)
@@ -925,7 +934,7 @@ def reset_terminal():
                 pass
 
         # Also re-initialize termios just in case (only if not in vt-tui)
-        if sys.platform != "win32" and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
+        if not is_windows and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
             try:
                 import termios
                 fd = sys.stdin.fileno()
@@ -941,7 +950,7 @@ def reset_terminal():
             pass
 
         # Ensure cursor is visible on POSIX terminals
-        if sys.platform != "win32":
+        if not is_windows:
             try:
                 sys.stdout.write("\033[?25h")
                 sys.stdout.flush()
@@ -2923,7 +2932,7 @@ def _score_setting(query: str, title: str, keywords: str = "") -> int | None:
 
 
 def _read_key():
-    if sys.platform == "win32":
+    if _is_windows():
         try:
             import msvcrt
             ch = msvcrt.getwch()
@@ -4137,7 +4146,7 @@ _active_warm_sink = {"queue": None, "lock": threading.Lock()}
 
 
 def _warm_mic_enabled() -> bool:
-    if not sys.platform.startswith("win"):
+    if not _is_windows():
         return False
     return os.environ.get("VT_WARM_MIC", "1").strip().lower() not in ("0", "false", "no", "off")
 
@@ -4595,7 +4604,7 @@ def countdown_timer():
 
 def check_for_stop_key():
     """Check for space key"""
-    if sys.platform == "win32":
+    if _is_windows():
         try:
             import msvcrt
             while not stop_recording.is_set():
@@ -4715,7 +4724,7 @@ def record_and_transcribe():
 
 def getch():
     """Get single character with echo"""
-    if sys.platform == "win32":
+    if _is_windows():
         try:
             import msvcrt
             return msvcrt.getwche()

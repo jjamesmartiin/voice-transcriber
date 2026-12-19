@@ -318,7 +318,9 @@ class VoiceTranscriberTUI:
         if self.live and self.running:
             self.live.update(self._render_status_bar())
 
-    def update_state(self, state, sub_text=""):
+    def update_state(self, state, sub_text="", phase=None):
+        # ``phase`` is a wire hint for the ratatui settings row; the Rich TUI
+        # reads the live meeting status directly, so it is accepted and ignored.
         with self.lock:
             self.state = state
             self.sub_state_text = sub_text

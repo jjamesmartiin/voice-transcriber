@@ -8,6 +8,7 @@
 //!
 //! Python -> Rust:
 //!   {"t":"state","state":"READY","sub":""}
+//!   {"t":"state","state":"MEETING","sub":"reading · 40%","phase":"processing"}
 //!   {"t":"meeting_text","text":"accumulated transcript so far"}
 //!   {"t":"vu","level":0.42}
 //!   {"t":"vu","level":0.42,"levels":[{"i":4,"level":0.0},{"i":5,"level":0.44}]}
@@ -96,6 +97,10 @@ pub enum Wire {
         state: String,
         #[serde(default)]
         sub: String,
+        /// Meeting lifecycle phase ("recording"/"processing") while `state`
+        /// stays `MEETING`; absent for ordinary states and older engines.
+        #[serde(default)]
+        phase: Option<String>,
     },
     /// Live transcript streamed while a meeting records. `text` is the whole
     /// accumulated transcript so far, not a delta, so the screen can simply

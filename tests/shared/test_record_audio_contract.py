@@ -186,7 +186,7 @@ class TestCaptureFailuresAreVisible:
         assert sd.quieted_at_open == [True]
 
     def test_warm_path_does_not_hold_stderr_for_the_whole_capture(self, monkeypatch):
-        monkeypatch.setattr(t2.sys, "platform", "win32")
+        monkeypatch.setattr(t2, "_is_windows", lambda: True)
         monkeypatch.delenv("VT_WARM_MIC", raising=False)
         sd = _ProbeSD()
         sd.warm = True

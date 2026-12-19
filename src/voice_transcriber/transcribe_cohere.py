@@ -41,6 +41,13 @@ SUPPORTED_LANGUAGES = [
 
 logger = logging.getLogger(__name__)
 
+
+def _is_windows() -> bool:
+    """Whether the HAL target is Windows (keeps the OS branch in the HAL)."""
+    from voice_transcriber import hal
+    return hal.detect_platform() == hal.WINDOWS
+
+
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", message=".*Init provider bridge failed.*")
 
@@ -79,7 +86,7 @@ def _configure_torch_runtime(device="cpu"):
             # 8-core Linux tuning box (1.05s median for 5s audio at 0.21x RTF
             # vs 1.20s at 4 threads).
             cpu_cnt = os.cpu_count() or 8
-            if sys.platform.startswith("win"):
+            if _is_windows():
                 # Windows is frequently CPU-only (no CUDA), so make use of the
                 # actual physical cores instead of a hard 8-thread ceiling. On a
                 # 12-core / 24-thread Zen 5 (Ryzen AI 9 HX 370) a 30s clip took

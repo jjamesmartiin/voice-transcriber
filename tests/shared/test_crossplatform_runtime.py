@@ -152,7 +152,7 @@ class TestCpuThreadSelection:
     def test_linux_caps_at_8_threads(self, monkeypatch):
         tc, calls = self._capture(monkeypatch)
         monkeypatch.delenv("VT_CPU_THREADS", raising=False)
-        monkeypatch.setattr(tc.sys, "platform", "linux")
+        monkeypatch.setattr(tc, "_is_windows", lambda: False)
         monkeypatch.setattr(tc.os, "cpu_count", lambda: 32)
         tc._configure_torch_runtime("cpu")
         assert calls == [8]
@@ -160,7 +160,7 @@ class TestCpuThreadSelection:
     def test_windows_uses_physical_cores(self, monkeypatch):
         tc, calls = self._capture(monkeypatch)
         monkeypatch.delenv("VT_CPU_THREADS", raising=False)
-        monkeypatch.setattr(tc.sys, "platform", "win32")
+        monkeypatch.setattr(tc, "_is_windows", lambda: True)
         monkeypatch.setattr(tc.os, "cpu_count", lambda: 24)
         fake_psutil = types.SimpleNamespace(cpu_count=lambda logical=True: 12)
         monkeypatch.setitem(sys.modules, "psutil", fake_psutil)
@@ -170,7 +170,7 @@ class TestCpuThreadSelection:
     def test_windows_falls_back_when_psutil_unavailable(self, monkeypatch):
         tc, calls = self._capture(monkeypatch)
         monkeypatch.delenv("VT_CPU_THREADS", raising=False)
-        monkeypatch.setattr(tc.sys, "platform", "win32")
+        monkeypatch.setattr(tc, "_is_windows", lambda: True)
         monkeypatch.setattr(tc.os, "cpu_count", lambda: 24)
         # A None entry in sys.modules makes ``import psutil`` raise ImportError.
         monkeypatch.setitem(sys.modules, "psutil", None)
@@ -180,7 +180,7 @@ class TestCpuThreadSelection:
     def test_env_override_wins_on_all_platforms(self, monkeypatch):
         tc, calls = self._capture(monkeypatch)
         monkeypatch.setenv("VT_CPU_THREADS", "5")
-        monkeypatch.setattr(tc.sys, "platform", "linux")
+        monkeypatch.setattr(tc, "_is_windows", lambda: False)
         monkeypatch.setattr(tc.os, "cpu_count", lambda: 24)
         tc._configure_torch_runtime("cpu")
         assert calls == [5]

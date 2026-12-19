@@ -200,7 +200,9 @@ impl Runtime {
         let width = self.width();
         match wire {
             Wire::Devices { devices } => app.update_devices(devices),
-            Wire::State { state, sub } => app.update_state(RunState::from_wire(&state), sub),
+            Wire::State { state, sub, phase } => {
+                app.update_wire_state(RunState::from_wire(&state), sub, phase)
+            }
             Wire::MeetingText { text } => app.meeting_live_text = text,
             Wire::Vu { level, levels } => app.apply_vu_wire(level, levels.as_deref()),
             Wire::Cfg {

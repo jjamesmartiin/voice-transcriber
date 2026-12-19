@@ -650,10 +650,13 @@ class RatatuiTui:
         self.meeting_live_text = text
         self._send({"t": "meeting_text", "text": text})
 
-    def update_state(self, state, sub_text=""):
+    def update_state(self, state, sub_text="", phase=None):
         self.state = state
         self.sub_state_text = sub_text
-        self._send({"t": "state", "state": state, "sub": sub_text})
+        payload = {"t": "state", "state": state, "sub": sub_text}
+        if phase is not None:
+            payload["phase"] = phase
+        self._send(payload)
 
     def update_vu_level(self, level, levels=None, force=False):
         """Publish a level update to the frontend.

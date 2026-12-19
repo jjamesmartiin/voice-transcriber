@@ -21,6 +21,36 @@ if str(SRC_DIR) not in sys.path:
 import hal  # noqa: E402
 
 
+def test_only_the_hal_branches_on_sys_platform():
+    """AGENTS.md invariant: no OS branch on ``sys.platform`` outside the HAL.
+
+    The parse is AST-based so comments and docstrings that mention
+    ``sys.platform`` do not count as branches. Files under
+    ``voice_transcriber/platform/`` are the HAL itself and are allowed.
+    """
+    import ast
+
+    pkg = SRC_DIR / "voice_transcriber"
+    offenders = []
+    for path in sorted(pkg.rglob("*.py")):
+        rel = path.relative_to(pkg)
+        if rel.parts and rel.parts[0] == "platform":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr == "platform"
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "sys"
+            ):
+                offenders.append(f"{rel}:{node.lineno}")
+    assert not offenders, (
+        "sys.platform is read outside the HAL; use hal.detect_platform() "
+        "or a HAL backend instead: " + ", ".join(offenders)
+    )
+
+
 class TestDetectPlatform:
     @pytest.mark.parametrize("value", [hal.LINUX, hal.WINDOWS, hal.MACOS])
     def test_env_override_wins(self, monkeypatch, value):

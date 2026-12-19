@@ -809,7 +809,7 @@ class SimpleVoiceTranscriber:
                 # is still running; the session's own ticker refreshes it.
                 session = self._meeting_session()
                 if session is not None and session.status().state == "recording":
-                    self.tui.update_state("MEETING")
+                    self.tui.update_state("MEETING", phase="recording")
                 else:
                     self.tui.update_state("READY")
 
@@ -820,6 +820,18 @@ class SimpleVoiceTranscriber:
         # it here means no stop path can leave the display batcher running.
         if status.state != "recording":
             self._stop_meeting_live_batcher()
+        # Arm/cancel the opt-in meeting ceiling on state transitions, so a
+        # meeting started from the settings modal is bounded like a
+        # control-API start. Ticker callbacks repeat "recording" ~1 Hz, so only
+        # the entry into recording arms (re-arming would push the deadline out).
+        previous = getattr(self, "_last_meeting_state", None)
+        self._last_meeting_state = status.state
+        server = getattr(self, "control_server", None)
+        if server is not None:
+            if status.state == "recording" and previous != "recording":
+                server.note_meeting_started()
+            elif status.state != "recording" and previous == "recording":
+                server.note_meeting_stopped()
         tui = getattr(self, "tui", None)
         if tui is None:
             return
@@ -828,10 +840,15 @@ class SimpleVoiceTranscriber:
                 tui.update_state(
                     "MEETING",
                     f"{t2.meeting_elapsed_label(status.elapsed_s)} · {status.progress_pct}%",
+                    phase="recording",
                 )
             elif status.state == "processing":
                 stage = getattr(status, "stage", "") or "processing"
-                tui.update_state("MEETING", f"{stage} · {status.progress_pct}%")
+                tui.update_state(
+                    "MEETING",
+                    f"{stage} · {status.progress_pct}%",
+                    phase="processing",
+                )
             elif not getattr(self, "recording", False):
                 ready = getattr(self, "_model_ready_event", None)
                 if ready is None or ready.is_set():
@@ -905,7 +922,7 @@ class SimpleVoiceTranscriber:
             self.tui.print_warning("Meeting", str(exc))
             return
         self._start_meeting_live_batcher()
-        self.tui.update_state("MEETING", "00:00 · 0%")
+        self.tui.update_state("MEETING", "00:00 · 0%", phase="recording")
         self.tui.print_event(
             "⏺ Meeting",
             "Meeting capture started — audio is held, nothing is typed.",
@@ -1978,7 +1995,7 @@ class SimpleVoiceTranscriber:
         # should show the provisional transcript for a control-started capture
         # too. This is display-only and never fails the capture.
         self._start_meeting_live_batcher()
-        self.tui.update_state("MEETING", "00:00 · 0%")
+        self.tui.update_state("MEETING", "00:00 · 0%", phase="recording")
 
     def _control_meeting_stop(self):
         session = self._meeting_session()

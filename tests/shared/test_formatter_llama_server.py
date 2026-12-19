@@ -1144,7 +1144,7 @@ def test_doctor_reports_a_resolved_formatter_backend(tmp_path, monkeypatch):
 
 def test_build_command_gpu_layers_darwin_and_env(monkeypatch):
     monkeypatch.delenv("VT_FORMATTER_GPU_LAYERS", raising=False)
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(llama_server, "_platform_name", lambda: "linux")
     cmd = llama_server._build_command("/bin/llama-server", "/m.gguf", "127.0.0.1", 1234)
     # Default on Linux: no -ngl
     assert "-ngl" not in cmd
@@ -1155,7 +1155,7 @@ def test_build_command_gpu_layers_darwin_and_env(monkeypatch):
     assert cmd_env[cmd_env.index("-ngl") + 1] == "33"
 
     monkeypatch.delenv("VT_FORMATTER_GPU_LAYERS")
-    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(llama_server, "_platform_name", lambda: "macos")
     cmd_mac = llama_server._build_command("/bin/llama-server", "/m.gguf", "127.0.0.1", 1234)
     assert "-ngl" in cmd_mac
     assert cmd_mac[cmd_mac.index("-ngl") + 1] == "99"

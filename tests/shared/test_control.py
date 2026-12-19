@@ -251,6 +251,19 @@ class TestMeetingCeiling:
         finally:
             server._cancel_meeting_watchdog()
 
+    def test_engine_state_transitions_can_arm_and_cancel_the_ceiling(self, monkeypatch):
+        """TUI-started meetings use the same watchdog through these notes."""
+        monkeypatch.setenv("VT_MEETING_MAX_SECONDS", "3600")
+        engine = _FakeEngine()
+        server = _router(engine)
+        try:
+            server.note_meeting_started()
+            assert server._meeting_timer is not None
+            server.note_meeting_stopped()
+            assert server._meeting_timer is None
+        finally:
+            server._cancel_meeting_watchdog()
+
 
 # ---------------------------------------------------------------------------
 # Transport

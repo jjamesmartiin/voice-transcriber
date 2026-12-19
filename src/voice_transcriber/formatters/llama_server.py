@@ -205,6 +205,12 @@ def server_process() -> subprocess.Popen | None:
 DEFAULT_BINARY_SUBDIR = "formatter"
 
 
+def _platform_name() -> str:
+    """The HAL's platform name (no direct sys.platform branch in this module)."""
+    from voice_transcriber import hal
+    return hal.detect_platform()
+
+
 def pinned_build_applies() -> bool:
     """Whether the pinned archive is usable on this host.
 
@@ -216,14 +222,14 @@ def pinned_build_applies() -> bool:
     platform it was built for; a POSIX user installs llama.cpp from their package
     manager or points ``VT_FORMATTER_BINARY`` at a build they already have.
     """
-    return sys.platform.startswith("win")
+    return _platform_name() == "windows"
 
 
 def _pinned_refusal() -> str:
     """Why the pinned archive is not fetched here, and the real POSIX routes."""
     return (
         f"The pinned llama-server build is Windows x64 only and cannot run on "
-        f"this platform ({sys.platform}). Install llama.cpp from your package "
+        f"this platform ({_platform_name()}). Install llama.cpp from your package "
         f"manager (Nix: `pkgs.llama-cpp`, which provides `llama-server`), or set "
         f"{ENV_BINARY} to an existing build.")
 
@@ -921,7 +927,7 @@ def _build_command(binary: str, model: str, host: str, port: int) -> list[str]:
     ngl = (os.environ.get("VT_FORMATTER_GPU_LAYERS") or "").strip()
     if ngl:
         cmd.extend(["-ngl", ngl])
-    elif sys.platform == "darwin":
+    elif _platform_name() == "macos":
         cmd.extend(["-ngl", "99"])
     return cmd
 

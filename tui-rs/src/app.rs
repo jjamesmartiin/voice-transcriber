@@ -146,6 +146,10 @@ pub struct App {
     pub version: String,
     pub state: RunState,
     pub sub_state_text: String,
+    /// Meeting lifecycle phase from the engine ("recording"/"processing");
+    /// `state` stays `Meeting` for both so dictation `wait`/settle logic is
+    /// unaffected. None for non-meeting states and older engines.
+    pub meeting_phase: Option<String>,
     pub state_started: Option<Instant>,
     pub rec_started: Option<Instant>,
     pub vu_level: f32,
@@ -234,6 +238,7 @@ impl App {
             version: version.to_string(),
             state: RunState::Ready,
             sub_state_text: String::new(),
+            meeting_phase: None,
             state_started: None,
             rec_started: None,
             vu_level: 0.0,
@@ -359,8 +364,23 @@ impl App {
         if state == RunState::Recording {
             self.rec_started = Some(Instant::now());
         }
+        if state != RunState::Meeting {
+            self.meeting_phase = None;
+        }
         self.state = state;
         self.sub_state_text = sub_text;
+    }
+
+    /// Apply an engine state message, carrying the optional meeting phase.
+    pub fn update_wire_state(&mut self, state: RunState, sub_text: String, phase: Option<String>) {
+        if state == RunState::Meeting {
+            if phase.is_some() {
+                self.meeting_phase = phase;
+            }
+        } else {
+            self.meeting_phase = None;
+        }
+        self.update_state(state, sub_text);
     }
 
     /// Synthesise a plausible mic level so the VU meter animates in the demo.
@@ -632,7 +652,9 @@ impl App {
             Wire::Tx { .. } | Wire::Ev { .. } => self.pending_output.push(wire),
             Wire::MeetingText { text } => self.meeting_live_text = text,
             Wire::Devices { devices } => self.update_devices(devices),
-            Wire::State { state, sub } => self.update_state(RunState::from_wire(&state), sub),
+            Wire::State { state, sub, phase } => {
+                self.update_wire_state(RunState::from_wire(&state), sub, phase)
+            }
             Wire::Vu { level, levels } => self.apply_vu_wire(level, levels.as_deref()),
             Wire::Cfg {
                 mic,
@@ -1014,5 +1036,32 @@ mod tests {
         // Returning to Ready clears the timer, exactly as dictation does.
         app.update_state(RunState::Ready, String::new());
         assert!(app.state_started.is_none());
+    }
+
+    #[test]
+    fn wire_state_carries_meeting_phase_and_clears_outside_meetings() {
+        let mut app = App::new("1.1.1", Theme::Cyan);
+
+        let wire: Wire = serde_json::from_str(
+            r#"{"t":"state","state":"MEETING","sub":"reading · 40%","phase":"processing"}"#,
+        )
+        .unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(app.state, RunState::Meeting);
+        assert_eq!(app.meeting_phase.as_deref(), Some("processing"));
+
+        // A tick without a phase keeps the current meeting phase.
+        let wire: Wire = serde_json::from_str(
+            r#"{"t":"state","state":"MEETING","sub":"reading · 50%"}"#,
+        )
+        .unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(app.meeting_phase.as_deref(), Some("processing"));
+
+        // Leaving MEETING clears it.
+        let wire: Wire =
+            serde_json::from_str(r#"{"t":"state","state":"READY","sub":""}"#).unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(app.meeting_phase, None);
     }
 }

@@ -271,7 +271,7 @@ def test_microphone_search_ranks_audio_above_reset():
 def test_read_key_windows_simulation(monkeypatch):
     import t2
     # Simulate Windows platform
-    monkeypatch.setattr(t2.sys, "platform", "win32")
+    monkeypatch.setattr(t2, "_is_windows", lambda: True)
 
     class FakeMsvcrt:
         def __init__(self, key_seq):
@@ -300,6 +300,22 @@ def test_read_key_windows_simulation(monkeypatch):
     fake_mod = FakeMsvcrt(['\x1b'])
     monkeypatch.setitem(sys.modules, "msvcrt", fake_mod)
     assert t2._read_key() == 'ESC'
+
+
+def test_ratatui_state_wire_only_includes_phase_when_given():
+    from tui_ratatui import RatatuiTui
+
+    tui = RatatuiTui.__new__(RatatuiTui)
+    sent = []
+    tui._send = sent.append
+
+    tui.update_state("MEETING", "reading · 40%", phase="processing")
+    tui.update_state("READY")
+
+    assert sent[0] == {
+        "t": "state", "state": "MEETING", "sub": "reading · 40%", "phase": "processing",
+    }
+    assert sent[1] == {"t": "state", "state": "READY", "sub": ""}
 
 
 

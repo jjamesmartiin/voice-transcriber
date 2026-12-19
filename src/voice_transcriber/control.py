@@ -852,6 +852,14 @@ class ControlServer:
             self.port = None
 
     # -- the opt-in meeting ceiling ---------------------------------------
+    def note_meeting_started(self) -> None:
+        """Arm the ceiling for a meeting started outside control dispatch."""
+        self._arm_meeting_watchdog()
+
+    def note_meeting_stopped(self) -> None:
+        """Cancel the ceiling after a meeting ends outside control dispatch."""
+        self._cancel_meeting_watchdog()
+
     def _arm_meeting_watchdog(self) -> None:
         """Start the ``VT_MEETING_MAX_SECONDS`` timer for a fresh meeting.
 

@@ -641,6 +641,38 @@ def test_meeting_control_start_wires_the_live_view(tmp_path, monkeypatch):
         t2.set_meeting("off")
 
 
+def test_meeting_state_transitions_arm_and_cancel_the_watchdog(tmp_path, monkeypatch):
+    """A TUI-started capture must arm the same ceiling as a control start.
+
+    Periodic ticker callbacks repeat state="recording"; only the entry into
+    recording may arm, or every tick would extend the deadline.
+    """
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import main
+
+    engine = main.SimpleVoiceTranscriber.__new__(main.SimpleVoiceTranscriber)
+    engine.tui = MagicMock()
+    engine.control_server = MagicMock()
+    recording = SimpleNamespace(state="recording", elapsed_s=0.0, progress_pct=0)
+    processing = SimpleNamespace(state="processing", elapsed_s=0.0, progress_pct=10)
+
+    engine._on_meeting_change(recording)
+    engine._on_meeting_change(recording)  # ticker repeat must not re-arm
+    engine._on_meeting_change(processing)
+    engine._on_meeting_change(SimpleNamespace(state="idle", elapsed_s=0.0, progress_pct=100))
+
+    assert engine.control_server.note_meeting_started.call_count == 1
+    assert engine.control_server.note_meeting_stopped.call_count == 1
+    phases = [
+        call.kwargs.get("phase")
+        for call in engine.tui.update_state.call_args_list
+        if call.args and call.args[0] == "MEETING"
+    ]
+    assert "recording" in phases and "processing" in phases
+
+
 def test_meeting_stop_when_idle_is_an_error(tmp_path, monkeypatch):
     engine = _make_engine(tmp_path, monkeypatch)
     engine.meeting = meeting.MeetingSession(sample_rate=1000)

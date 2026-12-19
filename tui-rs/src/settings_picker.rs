@@ -522,26 +522,36 @@ impl SettingItem {
             }
             SettingKind::MeetingCapture => {
                 // Mirrors `meeting_capture_status()` / the label arm in t2.py.
-                // The engine owns the capture, so this row only has the app's
-                // state and the sub-text it streams (elapsed timer while
-                // recording, phase + percent while finalizing).
+                // `state` stays MEETING throughout the capture so dictation's
+                // wait/settle logic is not confused; the optional phase tells
+                // this row whether the capture is recording or finalizing.
                 if app.meeting_mode != "on" {
                     (
                         "Switch Meeting Mode on first".to_string(),
                         "[OFF]",
                         Color::DarkGray,
                     )
+                } else if app.state == RunState::Processing
+                    || (app.state == RunState::Meeting
+                        && app.meeting_phase.as_deref() == Some("processing"))
+                {
+                    // The engine's sub-text is "<stage> · <pct>"; the row shows
+                    // only the percentage, like the Rich frontend.
+                    let pct = app
+                        .sub_state_text
+                        .rsplit(" · ")
+                        .next()
+                        .unwrap_or(&app.sub_state_text);
+                    (
+                        format!("Finishing · {}", pct),
+                        "[BUSY]",
+                        Color::Yellow,
+                    )
                 } else if app.state == RunState::Meeting {
                     (
                         format!("Capturing · {}", app.sub_state_text),
                         "[STOP]",
                         Color::Red,
-                    )
-                } else if app.state == RunState::Processing {
-                    (
-                        format!("Finishing · {}", app.sub_state_text),
-                        "[BUSY]",
-                        Color::Yellow,
                     )
                 } else {
                     (
@@ -2386,6 +2396,29 @@ mod tests {
         assert_eq!(
             item.value_and_badge(&app, &idle),
             ("Finishing · 40%".to_string(), "[BUSY]", Color::Yellow)
+        );
+
+        // A meeting finalize keeps state MEETING and carries phase=processing;
+        // the row must show Finishing (percent only), not Capturing.
+        app.update_wire_state(
+            RunState::Meeting,
+            "reading · 40%".to_string(),
+            Some("processing".to_string()),
+        );
+        assert_eq!(
+            item.value_and_badge(&app, &idle),
+            ("Finishing · 40%".to_string(), "[BUSY]", Color::Yellow)
+        );
+
+        // Recording phase still shows the elapsed timer and STOP badge.
+        app.update_wire_state(
+            RunState::Meeting,
+            "01:05 · 40%".to_string(),
+            Some("recording".to_string()),
+        );
+        assert_eq!(
+            item.value_and_badge(&app, &idle),
+            ("Capturing · 01:05 · 40%".to_string(), "[STOP]", Color::Red)
         );
     }
 
