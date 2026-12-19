@@ -43,6 +43,15 @@ limitations and verification log.
 
 ## Test-suite audit — measured 2026-11-10
 
+**Re-run 2026-12-19 (Linux):** 2,153 passed, 3 skipped across `tests/shared`,
+`tests/linux`, `tests/windows` and `tests/macos`; Rust `nix build .#vt-tui`
+passed; the model-backed `tests/e2e` tier passed 28 with 1 live-vLLM skip;
+coverage stayed at **69%** (16,670 statements, 4,660 missed, 6,118 branches,
+947 partial) with the refreshed table in [`test-coverage.md`](test-coverage.md).
+The comb-over also removed dead helper APIs, fixed the reset/reload env-mirror
+bug, the missing live transcript on control-started meetings, and the speaker
+continuity-bonus split described in the changelog.
+
 Asked whether the tests test *valid* things, and whether they can be deduplicated
 and made faster. Measured, not guessed (numbers and method in
 [`test-coverage.md`](test-coverage.md)):
@@ -277,3 +286,5 @@ Open waves (each ends in a green run of every tier):
 - [x] **Release ordering for the pinned llama-server bundle.** The runtime fetches the shared `PREREQUISITES` release, whose llama-server assets do not exist until `scripts/publish_llama_server_bundle.sh` has run. Publish the bundle (archive first, its manifest last) **before** the app release that consumes `pin.bundle_url(REPO_SLUG)`. A 404 there is a release-engineering failure, not something to paper over: there is deliberately no upstream fallback, because one trust path keeps our digest, our `SHA256SUMS` and our `config/licenses/` notices attached to the copy users actually run. Pinned by a test that our release URL is not upstream's. **Published and verified 2026-11-29:** the `PREREQUISITES` release carries `llama-b11429-bin-win-cpu-x64.zip` and its `.SHA256SUMS`, matching `llama_server_bundle.PIN_TAG`/`ASSET_NAME` character-for-character, so the ordering constraint is satisfied and a pending app release can consume it.
 
 - [ ] **A self-contained Windows `llama-server.exe` is rejected by the member-set check.** The check exists because the official archive's executable is a stub, but a statically linked build needs no DLLs and would work. Today it is refused through `VT_FORMATTER_BINARY`, so a user who compiled their own single-file server has no way in. Nix/POSIX binaries are unaffected (the check is Windows-shaped). Revisit with an explicit opt-out — probably an acknowledgement flag rather than relaxing the check for everyone, since silently accepting an incomplete set is the bug this closed.
+
+- [ ] **Remaining `sys.platform` branches outside the HAL (invariant drift, audited 2026-12-19).** `AGENTS.md` says the HAL is the only place that branches on OS. One branch was removed from `control.py` (`SO_EXCLUSIVEADDRUSE` is now probed via `hasattr`), but several older ones remain in non-HAL modules: `formatters/llama_server.py` (Windows-only pinned-fetch gate and the macOS `-ngl 99` default), `transcribe_cohere.py` (Windows physical-core thread count), and `t2.py` (POSIX terminal reset, Windows `msvcrt` input, `_warm_mic_enabled`, `check_for_stop_key`). Each has tests that simulate the platform by monkeypatching `sys.platform`, so moving them behind `hal.detect_platform()` (or capability helpers) needs those test seams updated in the same change. Left deferred in the 2026-12-19 audit: behaviour is pinned and unchanged, and the refactor is larger than the bug surface it addresses.

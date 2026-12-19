@@ -26,7 +26,8 @@ of what to mirror for a release.
 ## Normal first run (online)
 
 Start the app. If no local copy of the weights exists, it downloads
-`cohere-transcribe-<revision>.partN.xz` from the revision-keyed release tag,
+`cohere-transcribe-<revision>.partN.xz` from the shared `PREREQUISITES` release
+(the revision is in the asset name and manifest),
 verifies each part's SHA-256, `lzma`-decompresses and concatenates them, extracts
 the tar, checks `model.safetensors` against the pinned `SAFETENSORS_SHA256`, and
 writes a `SOURCE.json` provenance file. After that it loads fully offline.

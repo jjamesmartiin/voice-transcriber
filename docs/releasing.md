@@ -470,8 +470,8 @@ absence is expected — and the build prints a `::warning::` saying exactly that
 which is not a failure.
 
 An app release carrying weight assets means someone hand-uploaded them; they are
-dead weight, because the client resolves weights from the bundle tag, never from
-a version tag.
+dead weight, because the client resolves weights from the shared
+`PREREQUISITES` release (by revision-named manifest), never from a version tag.
 
 Check the bundle, which is what first-run users actually download:
 
@@ -644,7 +644,7 @@ Environment knobs:
 | :--- | :--- |
 | `VT_MODEL_DIR` | Explicit install dir; overrides all other targets |
 | `VT_AUTO_DOWNLOAD_MODEL` | `0`/`false`/`no`/`off` disables auto-download |
-| `VT_MODEL_RELEASE_BASE` | Override the asset base URL (default: the revision-derived `model-cohere-<rev12>` bundle tag) |
+| `VT_MODEL_RELEASE_BASE` | Override the asset base URL (default: the shared `PREREQUISITES` release assets) |
 | `XDG_DATA_HOME` | Relocates the per-user fallback (useful in tests) |
 
 Manual check of an existing install:

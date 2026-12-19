@@ -24,7 +24,7 @@ Env knobs:
   VT_MODEL_DIR            explicit model install directory (overrides both)
   VT_AUTO_DOWNLOAD_MODEL  "0"/"false" disables automatic download
   VT_MODEL_RELEASE_BASE   base URL of the release assets (default: the
-                          revision-keyed model bundle tag in
+                          shared PREREQUISITES release in
                           jjamesmartiin/voice-transcriber)
   XDG_DATA_HOME           (standard) relocates the per-user fallback for testing
 """
@@ -566,7 +566,7 @@ def _release_candidates(primary, canonical=None):
     """Base URLs to try, most-preferred first, without duplicates.
 
     `primary` is whatever the caller asked for (an explicit base_url, the
-    VT_MODEL_RELEASE_BASE override, or the revision-derived bundle tag) and
+    VT_MODEL_RELEASE_BASE override, or the spec's shared PREREQUISITES URL) and
     `canonical` is the spec's own bundle URL. The canonical bundle is appended as
     a fallback so an explicit or relocated base degrades to the real one instead
     of failing.
@@ -1346,4 +1346,3 @@ if __name__ == "__main__":
     else:
         print("✕ Model download or verification failed.")
         sys.exit(1)
-

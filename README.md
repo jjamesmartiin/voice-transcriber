@@ -520,8 +520,8 @@ Platform detection lives in `src/voice_transcriber/platform/__init__.py`; overri
 
 > **Planning a port to another language?** Read
 > [`docs/archive/java-fork-plan.md`](docs/archive/java-fork-plan.md). It maps what is reusable
-> as-is (the `vt-tui` protocol, the control API, the revision-keyed weights
-> bundle) and why the ASR re-host, not the port, is the critical path.
+> as-is (the `vt-tui` protocol, the control API, the content-keyed
+> prerequisites release) and why the ASR re-host, not the port, is the critical path.
 
 ---
 

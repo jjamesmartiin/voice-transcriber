@@ -17,9 +17,10 @@ name: release
 # build one. There is no macOS artifact yet — see docs/TODO.md.
 #
 # No secrets or tokens are used anywhere in this workflow. Model weights and the
-# pinned llama-server are NOT fetched in CI: they live on separate bundle tags
-# (model-cohere-<rev12>, tool-llama-server-<pin>), and the application installs
-# them on first run or loads them from a local models/ directory.
+# pinned llama-server are NOT fetched in CI: they live in the shared
+# PREREQUISITES release, addressed by content (revision / upstream pin), and the
+# application installs them on first run or loads them from a local models/
+# directory.
 # REQUIREMENTS.txt is generated here from the registries that the client itself
 # reads, so it cannot drift from what a build actually fetches.
 #

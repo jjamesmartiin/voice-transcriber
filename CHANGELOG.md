@@ -6,11 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Entries are grouped as Added / Changed / Fixed / Security.
 
-The model weights are versioned **separately** from the app, on a
-model-revision-derived tag (`model-<name>-<rev>` for `cohere`, `formatter` and
-`diarization`). They are republished only when the underlying model revision
-changes — never per app release — so a new app version normally reuses the
-existing bundle. See [`docs/releasing.md`](docs/releasing.md).
+Prerequisites are versioned **separately** from the app: the ASR weights, the
+formatter's weights and the pinned `llama-server` all live in the shared
+`PREREQUISITES` release, addressed by content (model revision / upstream pin)
+rather than by app release. They are republished only when that content changes
+— never per app release — so a new app version normally reuses the existing
+assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
@@ -23,6 +24,22 @@ existing bundle. See [`docs/releasing.md`](docs/releasing.md).
   exposed only as `last_transcription` on `status`/`wait`. `status` reports
   `command_mode`. It is never persisted, so an engine restart restores normal
   dictation output. See [`docs/control_api.md`](docs/control_api.md).
+
+### Fixed
+
+- **Reset to Defaults now persists `language` and `enable_slm`.** The resolved
+  values are mirrored into `VT_LANGUAGE` / `VT_ENABLE_SLM` for the ASR backend,
+  and the save path mistook those mirrors for user-supplied environment
+  overrides, preserving the old file values. The same confusion made loading a
+  second config file re-apply the previous file's mirrored values.
+- **Meetings started through `meeting-start` now show the live transcript**
+  while recording, matching the settings-modal action; previously the control
+  path skipped starting the live-view micro-batcher.
+- **Live speaker tracking respects the continuity bonus** when deciding whether
+  to split off a new speaker, so a borderline chunk from the active speaker no
+  longer creates a duplicate cluster.
+- **Control-API TCP sockets pick `SO_EXCLUSIVEADDRUSE` by availability** instead
+  of branching on `sys.platform` outside the HAL.
 
 ## [1.5.1] — 2026-11-29
 
