@@ -59,3 +59,7 @@ __pycache__/
 .coverage
 .coverage.*
 htmlcov/
+
+# Local audit/verification scratch space: disposable test logs, build output,
+# and dry-run artifacts. Never committed, never read by the app.
+/.scratch/
