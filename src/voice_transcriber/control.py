@@ -762,7 +762,10 @@ class ControlServer:
         """
         try:
             server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            if sys.platform == "win32" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            # SO_EXCLUSIVEADDRUSE only exists on Windows, where SO_REUSEADDR
+            # would let a second listener bind the same address. Checking the
+            # option (not sys.platform) keeps this out of the HAL's job.
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             else:
                 server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
