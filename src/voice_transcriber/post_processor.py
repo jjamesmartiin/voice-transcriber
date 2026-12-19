@@ -114,10 +114,6 @@ def _check_stutters(text_lower: str) -> tuple[bool, bool]:
         prev = w_clean
     return has_punct_cand, has_direct
 
-def _has_stutter_direct(text_lower: str) -> bool:
-    _, has_direct = _check_stutters(text_lower)
-    return has_direct
-
 # Preposition compound stutters (e.g. "into in to" -> "into", "in to into" -> "into", "onto on to" -> "onto")
 PREPOSITION_COMPOUND_STUTTER_REGEX = re.compile(
     r"\b(into\s+in\s+to|in\s+to\s+into|onto\s+on\s+to|on\s+to\s+onto)\b",
@@ -2137,17 +2133,6 @@ class ContextualRule:
             elif kind == "after":
                 text = pat.sub(lambda m: f"{self.target} {m.group(2)}", text)
         return text
-
-    def to_dict(self) -> dict:
-        d = {"target": self.target, "spoken": self.spoken}
-        if self.triggers_before:
-            d["triggers_before"] = self.triggers_before
-        if self.triggers_after:
-            d["triggers_after"] = self.triggers_after
-        if self.guards:
-            d["guards"] = self.guards
-        return d
-
 
 _CONTEXTUAL_RULES: list[ContextualRule] = []
 

@@ -616,10 +616,6 @@ class LinuxHotkeyManager(BaseHotkeyManager):
         middle_pressed = self.is_middle_click_pressed()
         return alt_pressed or shift_pressed or ctrl_pressed or meta_pressed or middle_pressed
 
-    def is_hotkey_released(self):
-        """Check if the hotkey combination is no longer fully pressed."""
-        return not self.is_hotkey_pressed()
-
     def set_middle_click_enabled(self, enabled: bool):
         """Toggle middle click push-to-talk mode."""
         release_mice = False

@@ -46,9 +46,6 @@ class BaseAudioCuePlayer:
     def play_stop(self) -> None:
         self.play_cue("stop")
 
-    def play_complete(self) -> None:
-        self.play_cue("complete")
-
     def set_sound_theme(self, theme: str) -> None:
         """Optionally switch the active sound theme (no-op by default)."""
 
@@ -124,10 +121,6 @@ class BaseHotkeyManager:
 
     def paste_text(self, terminal: bool = False) -> bool:
         """Emit a synthetic paste keystroke (Ctrl+V or Ctrl+Shift+V). Optional backend feature."""
-        return False
-
-    def play_done_sound(self) -> bool:
-        """Play the completion earcon natively. Optional."""
         return False
 
     def set_sound_theme(self, theme: str) -> bool:

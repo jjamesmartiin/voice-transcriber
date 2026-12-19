@@ -172,9 +172,3 @@ class WindowsVisualNotification:
         tray = self.tray
         if tray:
             tray.show_balloon(title, message, is_error=False)
-
-    # Legacy Tkinter helper maintained for test compatibility
-    def _show_tkinter_overlay(self, text, color="#0066cc"):
-        overlay = self.overlay
-        if overlay:
-            overlay.show_processing(text)

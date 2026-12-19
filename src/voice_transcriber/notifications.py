@@ -94,15 +94,6 @@ class VisualNotification:
                 pass
         return tools
 
-    def show_notification(self, text, color="#0066cc", persistent=False, emoji="i"):
-        """Show a notification with the given text and color."""
-
-        if persistent:
-            self.active = True
-
-        self._create_overlay(text, color, persistent)
-        self._show_terminal_notification(text)
-
     def show_recording(self, text="RECORDING"):
         """Show a recording notification."""
         if self.active and not self.tui:
@@ -413,29 +404,3 @@ if __name__ == "__main__":
         self._notification_timers = []
         self.hide_notification()
         self._cleanup_overlays()
-
-
-# Convenience functions for quick usage
-def show_recording_notification(app_name="App", text="RECORDING"):
-    """Quick function to show a recording notification."""
-    notifier = VisualNotification(app_name, enable_logging=False)
-    notifier.show_recording(text)
-    return notifier
-
-def show_processing_notification(app_name="App", text="PROCESSING"):
-    """Quick function to show a processing notification."""
-    notifier = VisualNotification(app_name, enable_logging=False)
-    notifier.show_processing(text)
-    return notifier
-
-def show_completed_notification(app_name="App", text="COMPLETED"):
-    """Quick function to show a completion notification."""
-    notifier = VisualNotification(app_name, enable_logging=False)
-    notifier.show_completed(text)
-    return notifier
-
-def show_error_notification(app_name="App", text="ERROR"):
-    """Quick function to show an error notification."""
-    notifier = VisualNotification(app_name, enable_logging=False)
-    notifier.show_error(text)
-    return notifier

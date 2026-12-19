@@ -118,17 +118,6 @@ def get_data_dir():
         pass
     return data_dir
 
-def get_temp_dir():
-    """Get temporary directory for audio files"""
-    if 'XDG_RUNTIME_DIR' in os.environ:
-        temp_dir = Path(os.environ['XDG_RUNTIME_DIR']) / 'vt'
-        try:
-            temp_dir.mkdir(parents=True, exist_ok=True)
-            return temp_dir
-        except OSError:
-            pass
-    return Path(tempfile.gettempdir())
-
 # Audio configuration
 CHANNELS = 1
 RATE = 16000
@@ -1726,11 +1715,6 @@ def set_typing_wpm(wpm: int) -> int:
     return TYPING_WPM
 
 
-def get_typing_wpm() -> int:
-    """Get current average typing WPM setting."""
-    return TYPING_WPM
-
-
 WPM_PRESETS = (30, 40, 50, 60, 70, 80, 100)
 
 
@@ -2106,10 +2090,6 @@ def formatter_model_display_name(model=None) -> str:
 def get_formatter() -> str:
     """The configured formatter mode ("off"/"on")."""
     return FORMATTER
-
-
-def is_formatter_enabled() -> bool:
-    return FORMATTER == "on"
 
 
 def get_formatter_model() -> str:
@@ -2802,15 +2782,6 @@ def set_hotkey_binds(binds):
     except Exception:
         pass
     return HOTKEY_BINDS
-
-
-def set_dictionary(mapping):
-    """Set custom word/phrase replacement dictionary at runtime."""
-    try:
-        from post_processor import set_custom_dictionary
-        set_custom_dictionary(mapping)
-    except Exception:
-        pass
 
 
 def get_dictionary():

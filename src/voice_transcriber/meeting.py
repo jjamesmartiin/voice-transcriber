@@ -103,10 +103,6 @@ class MeetingStateError(RuntimeError):
     """An illegal lifecycle transition (start twice, stop when not started)."""
 
 
-class MeetingDisabledError(MeetingStateError):
-    """Meeting mode is switched off, so a capture may not start."""
-
-
 def progress_percent(processed: Any, total: Any) -> int:
     """Percentage of a batch job complete, clamped to ``0..100``.
 
