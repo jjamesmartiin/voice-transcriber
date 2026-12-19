@@ -23,12 +23,12 @@ runtime dependency (see `flake.nix`, and the pin in
 
 | | |
 | :--- | ---: |
-| Statements | 16,695 |
-| Missed | 4,645 |
-| Branches | 6,126 |
-| Partially covered branches | 951 |
-| **Total** | **69%** |
-| Modules ≥ 70% | 47 of 61 (`src/voice_transcriber/`) |
+| Statements | 17,036 |
+| Missed | 4,684 |
+| Branches | 6,254 |
+| Partially covered branches | 966 |
+| **Total** | **70%** |
+| Modules ≥ 70% | 48 of 62 (`src/voice_transcriber/`) |
 
 ## Below 70%, worst first
 
@@ -50,7 +50,8 @@ runtime dependency (see `flake.nix`, and the pin in
 | `transcribe_parakeet.py` | **69%** | 213 | 62 | 70 | 11 |
 
 The core is well covered and should stay that way: `post_processor` 87%,
-`formatter` 93%, `control` 84%, `hal` 86%, `keybinds` 93%, `stats` 95%,
+`formatter` 93%, `control` 84%, `command_controller` 88%, `hal` 86%,
+`keybinds` 93%, `stats` 95%,
 `audio_state` 96%, `backend_registry` 96%, `platform/windows/win32` 98%.
 
 ## What each gap actually means

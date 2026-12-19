@@ -279,6 +279,11 @@ in `last_transcription` on `status`/`wait`, and `state` returns to `READY`.
 `command-mode off` or an engine restart restores the user's normal dictation
 output.
 
+A ready-made, allowlist-only client for this loop is
+`src/command_controller.py` (`match` and `run`, dry-run by default, exact
+phrase matching, `argv` actions with no shell). See
+[`command_mode.md`](command_mode.md).
+
 ### Meeting capture
 
 | Verb | Value | Notes |

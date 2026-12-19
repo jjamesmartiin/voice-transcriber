@@ -461,6 +461,20 @@ reply shapes, every verb with its accepted values, scripting recipes, and a
 section written for LLM agents (discover the surface with `help --json` rather
 than guessing).
 
+**Voice command controller.** For hands-free control, the engine's
+`command-mode on` capture never types or copies; the bundled controller client
+matches exact allowlisted phrases from a YAML file to `argv` actions (no shell,
+dry-run by default, confirmation for actions you mark confirmable):
+
+```bash
+python src/command_controller.py path
+python src/command_controller.py match "open browser" --commands config/commands.yaml
+python src/command_controller.py run --execute
+```
+
+See [`docs/command_mode.md`](docs/command_mode.md) and
+[`config/example-config/commands.yaml.example`](config/example-config/commands.yaml.example).
+
 The engine and the control API share one command vocabulary, so tests can drive
 a real running instance instead of reaching into internals — see
 [`tests/shared/test_control.py`](tests/shared/test_control.py).
@@ -670,7 +684,9 @@ by SHA-256. After that first install, the whole pipeline is local:
 * **No telemetry, analytics, crash reporting, phone-home or update check** of any
   kind. Nothing leaves the machine unless you enable a model download.
 
-> The optional formatter talks to `127.0.0.1` and nothing else. Pointing
+> The optional formatter talks over a private `AF_UNIX` socket on POSIX spawn
+> mode (owner-only `0700` directory) and loopback `127.0.0.1` on Windows spawn
+> or attach mode — nothing else. Pointing
 > `VT_FORMATTER_SERVER_URL` at another machine is supported only with
 > `VT_FORMATTER_ALLOW_REMOTE=1` — deliberately opt-in, because that path is plain
 > `http://` and carries no encryption (an `https://` URL is refused rather than

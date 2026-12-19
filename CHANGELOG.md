@@ -25,6 +25,20 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
   `command_mode`. It is never persisted, so an engine restart restores normal
   dictation output. See [`docs/control_api.md`](docs/control_api.md).
 
+- **Voice command controller (`src/command_controller.py`).** A safe,
+  allowlist-only client for command mode: exact normalised phrase matching from
+  a YAML file to `argv` actions, `shell=False`, dry-run by default,
+  confirmation for `confirm: true` actions (TTY prompt or explicit `--yes`),
+  per-action timeout/cwd, and automatic restoration of the engine's
+  command-mode setting on exit. See [`docs/command_mode.md`](docs/command_mode.md)
+  and [`config/example-config/commands.yaml.example`](config/example-config/commands.yaml.example).
+
+- **POSIX formatter spawn uses a private `AF_UNIX` socket.** `llama-server`
+  spawn mode on Linux/macOS now binds inside an owner-only `0700` directory and
+  refuses TCP on that path, removing the shared-loopback-port squatter boundary
+  for POSIX; Windows keeps the loopback TCP fallback. See
+  [`docs/TODO.md`](docs/TODO.md) for the remaining Windows note.
+
 ### Fixed
 
 - **Reset to Defaults now persists `language` and `enable_slm`.** The resolved
