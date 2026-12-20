@@ -14,6 +14,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -74,6 +75,16 @@ def get_common_dictionary_path() -> Path:
 
     dest = base / "dictionary.yaml"
     dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not dest.exists():
+        # Packaged installs have no repo checkout; seed the editable per-user
+        # common dictionary from the copy bundled with the package so those
+        # users get the same shipped vocabulary as a git checkout.
+        bundled = Path(__file__).resolve().parent / "data" / "dictionary.yaml"
+        if bundled.is_file():
+            try:
+                shutil.copyfile(bundled, dest)
+            except OSError:
+                pass
     return dest
 
 
@@ -89,6 +100,10 @@ def get_local_dictionary_path(create: bool = False) -> Path:
     else:
         base = Path(paths.get_data_dir()) / "config"
         for c in LOCAL_CANDIDATE_PATHS:
+            # ``dictionary.yaml`` in the per-user config dir is the common
+            # dictionary, not the personal one; never misresolve it as local.
+            if c.name == "dictionary.yaml":
+                continue
             p = base / c.name
             if p.exists():
                 return p.resolve()

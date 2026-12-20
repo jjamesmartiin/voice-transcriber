@@ -273,6 +273,9 @@ class StreamingMicroBatcher:
         self._live_text = ''
         self._live_index = -1
         self._live_turns = []
+        # Outgoing boundary flag of the last non-empty chunk folded into the
+        # live text; it describes the boundary *before* the next non-empty chunk.
+        self._live_pending_forced = False
 
         # Configure thresholds based on mode
         if self.mode == 'always' or self.mode == '1' or self.mode == 'true':
@@ -313,6 +316,7 @@ class StreamingMicroBatcher:
         self._live_text = ''
         self._live_index = -1
         self._live_turns = []
+        self._live_pending_forced = False
         if self.speaker_tracker is not None:
             self.speaker_tracker.reset()
         self.running = True
@@ -380,13 +384,14 @@ class StreamingMicroBatcher:
         self._live_index = chunk_index
         if not text:
             return None
+        incoming_forced = bool(getattr(self, "_live_pending_forced", False))
 
         if spk_label is not None and spk_id is not None:
             # Live speaker tracking branch: group consecutive chunks by speaker
             if not self._live_turns:
                 self._live_turns.append({'spk_id': spk_id, 'spk_label': spk_label, 'text': text.strip()})
             elif self._live_turns[-1]['spk_id'] == spk_id:
-                sep = SOFT_SEGMENT_SENTINEL if is_forced else " "
+                sep = SOFT_SEGMENT_SENTINEL if incoming_forced else " "
                 self._live_turns[-1]['text'] = deduplicate_text_overlap(
                     self._live_turns[-1]['text'], text, has_speech_overlap=has_overlap, separator=sep
                 )
@@ -409,15 +414,17 @@ class StreamingMicroBatcher:
                 if body:
                     lines.append(f"[{lbl}] {body}")
             self._live_text = "\n".join(lines)
+            self._live_pending_forced = bool(is_forced)
             return self._live_text
 
         if not self._live_text:
             self._live_text = text.strip()
         else:
-            separator = SOFT_SEGMENT_SENTINEL if is_forced else SEGMENT_SENTINEL
+            separator = SOFT_SEGMENT_SENTINEL if incoming_forced else SEGMENT_SENTINEL
             self._live_text = deduplicate_text_overlap(
                 self._live_text, text, has_speech_overlap=has_overlap, separator=separator
             )
+        self._live_pending_forced = bool(is_forced)
         return self._live_text
 
     def _worker_loop(self):
@@ -554,15 +561,15 @@ class StreamingMicroBatcher:
         # Trim dead silence from trailing tail chunk so the ASR decoder never sees room silence
         if is_tail:
             full_chunk = trim_trailing_silence(full_chunk, sample_rate=self.sample_rate)
-            # If previous chunks have already been transcribed and the remaining tail after
-            # silence trimming is sub-utterance length (< 0.55s), it is trailing room breath
-            # / mic-release residue. Skip dispatching to prevent trailing phantom hallucinations.
-            if self.next_chunk_idx > 0 and len(full_chunk) < int(0.55 * self.sample_rate):
-                # Sub-utterance tail after a real chunk: this is mic-release residue
-                # and the ASR reliably hallucinates a word on it (measured on the
-                # 154-clip eval: "...assign" -> "...assign sign", "encoders." ->
-                # "encoders. Peace"). Drop it. Keeping it cost exact-match and
-                # accented WER, so this is deliberate, not an oversight.
+            # Drop trailing room breath / mic-release residue, but never a real
+            # final word: a 0.25s "yes" after a pause is shorter than the old
+            # fixed 0.55s cutoff and was silently lost. Silence-only audio (or
+            # implausibly short residue <120ms) is still skipped to suppress
+            # trailing phantom hallucinations.
+            if self.next_chunk_idx > 0 and (
+                len(full_chunk) < int(0.12 * self.sample_rate)
+                or not has_speech_activity(full_chunk)
+            ):
                 self.audio_buffer = []
                 self.total_samples = 0
                 return
@@ -641,6 +648,7 @@ class StreamingMicroBatcher:
             self.transcribed_chunks.sort(key=lambda x: x[0])
 
             raw_full = ''
+            pending_forced = False
             for item in self.transcribed_chunks:
                 if len(item) >= 4:
                     _, t, has_overlap, is_forced = item[:4]
@@ -656,12 +664,13 @@ class StreamingMicroBatcher:
                 # A boundary is only meaningful when there is already text to
                 # separate, and only when the cut was clean (see dedup above).
                 if raw_full:
-                    separator = SOFT_SEGMENT_SENTINEL if is_forced else SEGMENT_SENTINEL
+                    separator = SOFT_SEGMENT_SENTINEL if pending_forced else SEGMENT_SENTINEL
                 else:
                     separator = " "
                 raw_full = deduplicate_text_overlap(
                     raw_full, t, has_speech_overlap=has_overlap, separator=separator
                 )
+                pending_forced = bool(is_forced)
 
             # A sentinel counts as whitespace here, so a stray full stop that
             # starts a new chunk still attaches to the sentence before it.

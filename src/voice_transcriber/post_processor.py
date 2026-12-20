@@ -2450,9 +2450,13 @@ def load_merged_dictionaries() -> tuple[dict[str, str], list[dict[str, Any]]]:
             repo_root / "config" / "dictionary.local.yaml",
             repo_root / "config" / "dictionary.user.yaml",
         ]
-    local_candidates.append(
-        Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "vt" / "dictionary.yaml"
-    )
+    try:
+        from voice_transcriber import paths
+        local_candidates.append(Path(paths.get_data_dir()) / "dictionary.yaml")
+    except Exception:
+        # Without the data-dir resolver, skip this legacy fallback rather than
+        # reading a CWD-relative path (an empty XDG_DATA_HOME used to do that).
+        pass
     for c in local_candidates:
         if c.exists():
             f_map, f_rules = _parse_file(c)
@@ -3042,6 +3046,25 @@ def get_cleanup_mode() -> str:
     return _CLEANUP_MODE
 
 
+_LANGUAGE = "en"
+
+
+def normalize_language(value) -> str:
+    """Canonical primary language subtag (``en-US`` -> ``en``)."""
+    text = str(value or "en").strip().lower().replace("_", "-")
+    return text.split("-", 1)[0] or "en"
+
+
+def set_language(value) -> str:
+    global _LANGUAGE
+    _LANGUAGE = normalize_language(value)
+    return _LANGUAGE
+
+
+def get_language() -> str:
+    return _LANGUAGE
+
+
 def _removes_noise() -> bool:
     """False only in "off": may the pass delete anything at all."""
     return _CLEANUP_MODE != "off"
@@ -3115,6 +3138,7 @@ def get_formatter_settings() -> dict:
 # without teaching ``apply_settings_from_config`` to publish it fails that test,
 # instead of the setting silently reaching only one of the two ``t2`` paths.
 CONFIG_MIRRORED_SETTERS = (
+    ("language", set_language),
     ("number_mode", set_number_digits_mode),
     ("serial_collapse", set_serial_collapse),
     ("spell_command", set_spell_command),
@@ -3133,6 +3157,7 @@ CONFIG_MIRRORED_SETTERS = (
 
 def apply_settings_from_config(
     *,
+    language=None,
     number_mode=None,
     serial_collapse=None,
     spell_command=None,
@@ -3161,6 +3186,8 @@ def apply_settings_from_config(
     reset path deliberately omits, so ``dictionary=None`` (and
     ``dictionary_file=None``) leaves it untouched rather than clearing it.
     """
+    if language is not None:
+        set_language(language)
     if number_mode is not None:
         set_number_digits_mode(number_mode)
     if serial_collapse is not None:
@@ -3276,13 +3303,13 @@ def normalize_clock_spacing(text: str) -> str:
     return _CLOCK_AMPM_REGEX.sub(r"\1 \2", text)
 
 
-def clean_speech_transcription(
+def _clean_speech_transcription_impl(
     text: str,
     skip_slm: bool = False,
     punctuation_mode: str | None = None,
     is_intermediate: bool = False,
     structure_mode: str | None = None,
-    cleanup_mode: str | None = None,
+    language: str | None = None,
 ) -> str:
     """
     Cleans raw speech transcription text of ASR artifacts, false sentence breaks,
@@ -3298,10 +3325,8 @@ def clean_speech_transcription(
     # First use: auto-detect and load the dictionary now rather than at import.
     _auto_load_dictionary_if_needed()
 
-    # The argument wins over the module global, so a caller can pin the mode for a
-    # single utterance the way the tests do.
-    if cleanup_mode is not None:
-        set_cleanup_mode(cleanup_mode)
+    eff_language = normalize_language(language if language is not None else _LANGUAGE)
+    english = eff_language == "en"
 
     # 0. Microphone-pause boundaries from the micro-batcher, resolved before any
     #    other rule sees the text (a pause is the strongest boundary cue we have).
@@ -3317,14 +3342,14 @@ def clean_speech_transcription(
     # 0. Verbal self-corrections ("Tuesday, no sorry, Wednesday" -> "Wednesday").
     #    "full" only: dropping retracted words is a rewrite of what was said, so
     #    "artifacts" leaves it verbatim.
-    if _resolves_corrections():
+    if english and _resolves_corrections():
         new_cleaned = process_verbal_retractions(cleaned, cleaned_lower)
         if new_cleaned is not cleaned:
             cleaned = new_cleaned
             cleaned_lower = cleaned.lower()
 
     # 0a. Hesitation filler ("uh", "um") is noise, not a correction.
-    if _removes_noise() and ("um" in cleaned_lower or "uh" in cleaned_lower or "ah" in cleaned_lower or
+    if english and _removes_noise() and ("um" in cleaned_lower or "uh" in cleaned_lower or "ah" in cleaned_lower or
         " er" in cleaned_lower or "er " in cleaned_lower or cleaned_lower.startswith("er") or cleaned_lower.endswith("er")):
         if FILLER_WORDS_REGEX.search(cleaned):
             cleaned = FILLER_WORDS_REGEX.sub(" ", cleaned)
@@ -3333,24 +3358,24 @@ def clean_speech_transcription(
     # 0b. Recover the "AI" acronym from common ASR mis-hearings ("a eyes" -> "AI").
     #     Gated like its neighbours: it deletes the "a", so "off" must leave the
     #     words exactly as they were spoken.
-    if _removes_noise() and "eyes" in cleaned_lower:
+    if english and _removes_noise() and "eyes" in cleaned_lower:
         cleaned = AI_MISHEARINGS_REGEX.sub("AI", cleaned)
         cleaned_lower = cleaned.lower()
 
     # 0c. Scrub stray microphone click / onset consonant clipping before words ("t needs" -> "needs")
-    if _removes_noise() and (cleaned_lower.startswith("t ") or cleaned_lower.startswith("'t ")):
+    if english and _removes_noise() and (cleaned_lower.startswith("t ") or cleaned_lower.startswith("'t ")):
         cleaned = LEADING_STRAY_T_REGEX.sub(r"\1", cleaned)
         cleaned_lower = cleaned.lower()
 
     # 0d. Recover phonetic mis-hearings of "addressing" ("needs a. dressing" / "needs a dressing" -> "needs addressing").
     #     Gated like 0b: it drops the "a", so "off" leaves the words alone.
-    if _removes_noise() and "dressing" in cleaned_lower:
+    if english and _removes_noise() and "dressing" in cleaned_lower:
         cleaned = ADDRESSING_MISHEARINGS_REGEX.sub(r"\1 addressing", cleaned)
         cleaned_lower = cleaned.lower()
 
     # 0. Optional vLLM / SLM rewrite pass. Its contract is retraction + filler
     #    removal, so it belongs to "full": no mode may rewrite words otherwise.
-    if not skip_slm and _resolves_corrections() and os.environ.get("VT_ENABLE_SLM", "0") == "1":
+    if english and not skip_slm and _resolves_corrections() and os.environ.get("VT_ENABLE_SLM", "0") == "1":
         # Imported here, not at module scope: the SLM client is the only HTTP
         # client in this package, and post_processor must stay import-safe
         # offline (tests/shared/test_offline_import.py).
@@ -3359,12 +3384,12 @@ def clean_speech_transcription(
         cleaned_lower = cleaned.lower()
 
     # 1. Hallucination and trailing muttering stripping
-    if _removes_noise() and ("watching" in cleaned_lower or "subtitles" in cleaned_lower or "subscribe" in cleaned_lower or "==" in cleaned_lower):
+    if english and _removes_noise() and ("watching" in cleaned_lower or "subtitles" in cleaned_lower or "subscribe" in cleaned_lower or "==" in cleaned_lower):
         for pat in HALLUCINATION_PATTERNS:
             cleaned = pat.sub("", cleaned)
         cleaned_lower = cleaned.lower()
 
-    if _removes_noise() and ("oop" in cleaned_lower or "whoop" in cleaned_lower or "never" in cleaned_lower):
+    if english and _removes_noise() and ("oop" in cleaned_lower or "whoop" in cleaned_lower or "never" in cleaned_lower):
         if cleaned_lower.rstrip(" .?!,;:").endswith(("oops", "whoops", "oopsy", "whoopsy", "oop", "opps", "nevermind", "never mind")):
             def _drop_muttering(m):
                 # A real sentence end stays ("deploy. never mind" -> "deploy."); a
@@ -3381,7 +3406,7 @@ def clean_speech_transcription(
             cleaned = STANDALONE_MUTTERINGS_REGEX.sub("", cleaned)
             cleaned_lower = cleaned.lower()
 
-    if _removes_noise() and len(cleaned) <= 40:
+    if english and _removes_noise() and len(cleaned) <= 40:
         stripped_h = cleaned.strip(" .?!").lower()
         if stripped_h in ("you", "bye", "thank you", "thanks", "subtitles", "shh", "shhh", "ptl"):
             return ""
@@ -3391,19 +3416,19 @@ def clean_speech_transcription(
         return ""
 
     # 2 & 3. Deduplicate repeated words across punctuation & direct filler stutters
-    has_punct_cand, has_direct = _check_stutters(cleaned_lower) if _removes_noise() else (False, False)
+    has_punct_cand, has_direct = _check_stutters(cleaned_lower) if (english and _removes_noise()) else (False, False)
     if has_punct_cand and any(p in cleaned for p in ".-"):
         cleaned = STUTTER_PUNCT_REGEX.sub(_collapse_stutter_punct, cleaned)
     if has_direct:
         cleaned = STUTTER_DIRECT_REGEX.sub(r"\1", cleaned)
-    if _removes_noise() and "to" in cleaned_lower and ("into" in cleaned_lower or "onto" in cleaned_lower or "in to" in cleaned_lower or "on to" in cleaned_lower):
+    if english and _removes_noise() and "to" in cleaned_lower and ("into" in cleaned_lower or "onto" in cleaned_lower or "in to" in cleaned_lower or "on to" in cleaned_lower):
         cleaned = PREPOSITION_COMPOUND_STUTTER_REGEX.sub(lambda m: "into" if "into" in m.group(0).lower() else "onto", cleaned)
 
     # 4-9. Sentence boundary & clause linking fixes
     if any(p in cleaned for p in ".?!"):
         cleaned = PERIOD_NO_SPACE_REGEX.sub(_normalize_period_no_space, cleaned)
 
-    if MID_SENTENCE_BOUNDARY_REGEX.search(cleaned):
+    if english and MID_SENTENCE_BOUNDARY_REGEX.search(cleaned):
         has_period = "." in cleaned
 
         # 4. Fix isolated single-word discourse markers (e.g. "So. I am" -> "So, I am", "Yeah. Revert" -> "Yeah, revert")
@@ -3458,23 +3483,27 @@ def clean_speech_transcription(
 
     # 10b. Convert spoken number words to digits ("twenty five" -> "25", phone digit strings, ...)
     _num_mode = _effective_number_mode()
-    cleaned = convert_number_words_to_digits(cleaned, cleaned_lower, mode=_num_mode)
+    if english:
+        cleaned = convert_number_words_to_digits(cleaned, cleaned_lower, mode=_num_mode)
 
     # 10c. Spell out ordinal digits & small standalone cardinals ("the 5th item" -> "the fifth item")
-    cleaned = expand_digits_to_words(cleaned, mode=_num_mode)
+    if english:
+        cleaned = expand_digits_to_words(cleaned, mode=_num_mode)
 
     # 10d. Normalize spoken dates so the day is always an ordinal numeral ("October twentieth" -> "October 20th")
-    cleaned = format_dates(cleaned, mode=_num_mode)
+    if english:
+        cleaned = format_dates(cleaned, mode=_num_mode)
 
     # 11. Normalize standalone I and contractions
-    if "i" in cleaned:
+    if english and "i" in cleaned:
         if " i " in cleaned or cleaned.startswith("i ") or cleaned.endswith(" i") or STANDALONE_I_REGEX.search(cleaned):
             cleaned = STANDALONE_I_REGEX.sub("I", cleaned)
         if "i'" in cleaned:
             cleaned = CONTRACTION_I_REGEX.sub(r"I\1", cleaned)
 
     # 12. Normalize mid-sentence random capitalizations
-    cleaned = normalize_mid_sentence_casing(cleaned)
+    if english:
+        cleaned = normalize_mid_sentence_casing(cleaned)
 
     # 13c. Apply legacy homophone repair patterns if configured
     if HOMOPHONE_REPAIR_PATTERNS:
@@ -3498,21 +3527,24 @@ def clean_speech_transcription(
             logger.debug("dictionary -> (%r, %r)", _before, cleaned)
 
     # 13f. Clean spoken Unix file paths and subnet notation
-    if "slash" in cleaned_lower or " dot " in cleaned_lower:
+    if english and ("slash" in cleaned_lower or " dot " in cleaned_lower):
         cleaned = clean_spoken_paths(cleaned)
 
     # 13g. Process verbal spell commands ("spell C A T" -> "CAT")
-    cleaned = process_spell_commands(cleaned)
+    if english:
+        cleaned = process_spell_commands(cleaned)
 
     # 13h. Process serial numbers, model codes, and NATO phonetic strings ("X K 9 4 J" -> "XK94J")
-    cleaned = process_serial_numbers(cleaned)
+    if english:
+        cleaned = process_serial_numbers(cleaned)
 
     # 13h2. Process spoken dashes in model codes and hostnames ("LAP dash V" -> "LAP-V")
-    if "dash" in cleaned_lower or "hyphen" in cleaned_lower:
+    if english and ("dash" in cleaned_lower or "hyphen" in cleaned_lower):
         cleaned = process_spoken_dashes(cleaned)
 
     # 13i. Convert spoken quotation marks ("he said quote hello unquote" -> 'he said "hello"')
-    cleaned = process_spoken_quotes(cleaned)
+    if english:
+        cleaned = process_spoken_quotes(cleaned)
 
     cleaned = cleaned.strip()
     if not cleaned or not cleaned.strip(".,!?;: \t\n\r"):
@@ -3544,7 +3576,8 @@ def clean_speech_transcription(
     #      sit *after* the formatter, or it never sees what the model produced;
     #      it is unconditional so the formatter-off path is covered too. Not gated
     #      by cleanup_mode: this is how text *looks*, not which words survive.
-    cleaned = normalize_clock_spacing(cleaned)
+    if english:
+        cleaned = normalize_clock_spacing(cleaned)
 
     # 15. Structured output: spoken lists become bullets, spoken layout cues
     #     become breaks. Runs before the punctuation preset, which preserves
@@ -3557,3 +3590,30 @@ def clean_speech_transcription(
         cleaned = apply_punctuation_mode(cleaned, mode=punctuation_mode)
 
     return cleaned
+
+
+def clean_speech_transcription(
+    text: str,
+    skip_slm: bool = False,
+    punctuation_mode: str | None = None,
+    is_intermediate: bool = False,
+    structure_mode: str | None = None,
+    cleanup_mode: str | None = None,
+    language: str | None = None,
+) -> str:
+    """Clean a transcript with a per-call cleanup mode without leaking state."""
+    global _CLEANUP_MODE
+    previous_cleanup = _CLEANUP_MODE
+    if cleanup_mode is not None:
+        _CLEANUP_MODE = normalize_cleanup_mode(cleanup_mode)
+    try:
+        return _clean_speech_transcription_impl(
+            text,
+            skip_slm=skip_slm,
+            punctuation_mode=punctuation_mode,
+            is_intermediate=is_intermediate,
+            structure_mode=structure_mode,
+            language=language,
+        )
+    finally:
+        _CLEANUP_MODE = previous_cleanup

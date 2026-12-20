@@ -5,28 +5,20 @@ name: release
 # - Windows: standalone directory bundle zip (VoiceTranscriber-windows-x86_64.zip)
 #            and a single-file installer (VoiceTranscriber-windows-x86_64-setup.exe)
 # - any platform: REQUIREMENTS.txt, naming the bundles this build resolves
-# - SHA256SUMS.txt, one digest per attached binary (written by `sha256sum` in the
-#   `checksums` job, after both builds, so it can cover both platforms at once)
+# - SHA256SUMS.txt, one digest per attached binary
 #
-# Nothing is attached until the `gate-tests` job has run the shared test tier
-# (`tests/shared` + `tests/linux`): a tag used to publish binaries that no test
-# had ever executed against it.
+# Safety properties:
+# - Every checkout targets the tag being released (not the dispatch branch).
+# - The tag must match voice_transcriber.__version__ before anything is built.
+# - All three model-free test tiers must pass before a draft release is created.
+# - Assets are uploaded to a DRAFT release; the checksum job verifies the complete
+#   set, and only the final `publish` job flips the release public. A failed build
+#   therefore leaves a private draft, never a partial public release.
+# - A release that is already public is never overwritten.
 #
-# A release carries the app runtime only: no model weights and no config. GitHub
-# attaches the source archive (zip/tar.gz) to every tag itself, so CI does not
-# build one. There is no macOS artifact yet — see docs/TODO.md.
-#
-# No secrets or tokens are used anywhere in this workflow. Model weights and the
-# pinned llama-server are NOT fetched in CI: they live in the shared
-# PREREQUISITES release, addressed by content (revision / upstream pin), and the
-# application installs them on first run or loads them from a local models/
-# directory.
-# REQUIREMENTS.txt is generated here from the registries that the client itself
-# reads, so it cannot drift from what a build actually fetches.
-#
-# Trigger: push a tag like v1.3.0 -> the AppImage, the Windows ZIP and
-# REQUIREMENTS.txt are built and attached.
-# Manual trigger: workflow_dispatch -> specify target tag.
+# A release carries the app runtime only: no model weights and no config. Model
+# weights and the pinned llama-server live in the shared PREREQUISITES release.
+# No model weights are fetched in CI.
 
 on:
   push:
@@ -34,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag to attach assets to (e.g. v1.3.0). Required: it is not inferred, or a manual run would attach an unreleased build to whatever tag was typed."
+        description: "Release tag to build and attach assets to (e.g. v1.5.1). Must match the app version in the checked-out tag."
         required: true
         type: string
       build:
@@ -46,15 +38,30 @@ permissions:
   contents: write
 
 jobs:
-  # The gate both builds depend on. A tag push (`v*`) skips nothing now that
-  # ci.yml also triggers on tags, but a published release must not be able to
-  # depend on that: this runs the shared tier in the release workflow itself, so
-  # a red test stops the tag before any binary is attached.
   gate-tests:
-    name: "Gate: shared + Linux tests"
+    name: "Gate: shared + Linux tests and tag/version check"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
+        with:
+          ref: ${{ github.event.inputs.tag_name || github.ref }}
+
+      - name: Validate tag matches the app version
+        env:
+          TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          sys.path.insert(0, "src")
+          import voice_transcriber
+          tag = os.environ["TAG"]
+          if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+              sys.exit(f"release tag {tag!r} is not vMAJOR.MINOR.PATCH")
+          expected = f"v{voice_transcriber.__version__}"
+          if tag != expected:
+              sys.exit(f"release tag {tag!r} does not match package version {expected!r}")
+          print(f"tag {tag} matches package version")
+          PY
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@2cb76beab460be7e44442c7ebdcbc30b638416df # v23
@@ -62,13 +69,91 @@ jobs:
       - name: Run shared + Linux tests
         run: nix develop --command python -m pytest tests/shared tests/linux -q
 
+  gate-tests-windows:
+    name: "Gate: shared + Windows tests"
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
+        with:
+          ref: ${{ github.event.inputs.tag_name || github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@3892123fbe74688ccc83ec7c465dc688359e5199 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest numpy soundfile sounddevice pyyaml pyperclip pynput keyboard rich psutil scipy
+
+      - name: Run shared + Windows tests
+        env:
+          VT_PLATFORM: windows
+          PYTHONPATH: src
+        run: python -m pytest tests/shared tests/windows -q
+
+  gate-tests-macos:
+    name: "Gate: shared + macOS tests"
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
+        with:
+          ref: ${{ github.event.inputs.tag_name || github.ref }}
+
+      - name: Install PortAudio
+        run: brew install portaudio
+
+      - name: Set up Python
+        uses: actions/setup-python@3892123fbe74688ccc83ec7c465dc688359e5199 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest numpy soundfile sounddevice pyyaml pyperclip pynput rich psutil scipy
+
+      - name: Run shared + macOS tests
+        env:
+          PYTHONPATH: src
+        run: python -m pytest tests/shared tests/macos -q
+
+  create-draft:
+    name: Create draft release
+    runs-on: ubuntu-latest
+    needs: [gate-tests, gate-tests-windows, gate-tests-macos]
+    if: github.event_name == 'push' || github.event.inputs.build == 'true'
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Ensure a private draft exists for the tag
+        env:
+          TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+            if [ "$draft" != "true" ]; then
+              echo "::error::Release $TAG is already public; refusing to overwrite immutable assets."
+              exit 1
+            fi
+            echo "Reusing existing draft release $TAG"
+          else
+            gh release create "$TAG" --draft --title "Voice Transcriber $TAG" --notes "Release $TAG"
+          fi
+
   appimage:
     name: Build portable Linux AppImage + REQUIREMENTS.txt
     runs-on: ubuntu-latest
-    needs: gate-tests
+    needs: [gate-tests, gate-tests-windows, gate-tests-macos, create-draft]
     if: github.event_name == 'push' || github.event.inputs.build == 'true'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
+        with:
+          ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@2cb76beab460be7e44442c7ebdcbc30b638416df # v23
@@ -78,40 +163,40 @@ jobs:
           nix bundle --bundler github:ralismark/nix-appimage/7946addbc0d97e358a6d7aefe5e82310f0fe6b18 \
             --extra-experimental-features "nix-command flakes" \
             ".#default"
-          # Name the asset by architecture. Only x86_64-linux is built today
-          # (see docs/TODO.md); the arch suffix lets a future aarch64 job attach to
-          # the same release without colliding.
           appimage="$(ls -1 *.AppImage | head -n1)"
           mv "$appimage" vt-x86_64.AppImage
           ls -lh vt-x86_64.AppImage
 
-      # The bundles a build resolves live in two code paths, not in this
-      # workflow, so the manifest is generated from them rather than restated.
+      - name: Smoke-test the AppImage entry point
+        run: |
+          ./vt-x86_64.AppImage --appimage-extract-and-run help --json > help.json
+          python3 - <<'PY'
+          import json
+          data = json.load(open("help.json", encoding="utf-8"))
+          assert data.get("ok") is True, data
+          assert "status" in data.get("verbs", {}), "verb catalogue is incomplete"
+          print("AppImage help smoke test passed")
+          PY
+
       - name: Generate REQUIREMENTS.txt (the bundles this build resolves)
         run: |
-          python3 scripts/write_release_requirements.py \
-            --tag "${{ github.event.inputs.tag_name || github.ref_name }}" \
-            --out REQUIREMENTS.txt
+          python3 scripts/write_release_requirements.py --tag "$TAG" --out REQUIREMENTS.txt
           cat REQUIREMENTS.txt
 
-      - name: Upload AppImage and REQUIREMENTS.txt to release
-        uses: softprops/action-gh-release@b5a645e6d7f681d09866ab86ba7918b222989555 # v2
-        with:
-          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
-          files: |
-            ./vt-*.AppImage
-            ./REQUIREMENTS.txt
-          fail_on_unmatched_files: true
+      - name: Upload AppImage and REQUIREMENTS.txt to the draft release
+        run: gh release upload "$TAG" ./vt-x86_64.AppImage ./REQUIREMENTS.txt --clobber
 
   windows-exe:
     name: Build standalone Windows EXE
     runs-on: windows-latest
-    needs: gate-tests
-    # Same gate as the AppImage job: without it, `build: false` still built and
-    # attached a Windows bundle to the release.
+    needs: [gate-tests, gate-tests-windows, gate-tests-macos, create-draft]
     if: github.event_name == 'push' || github.event.inputs.build == 'true'
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
+        with:
+          ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@3892123fbe74688ccc83ec7c465dc688359e5199 # v5
@@ -125,8 +210,7 @@ jobs:
           pip install -r platforms/windows/requirements-dev.txt
 
       - name: Build standalone Windows bundle
-        run: |
-          python platforms/windows/build_offline.py --no-model
+        run: python platforms/windows/build_offline.py --no-model
 
       - name: Package Windows ZIP
         shell: pwsh
@@ -134,11 +218,6 @@ jobs:
           Compress-Archive -Path dist/VoiceTranscriber -DestinationPath VoiceTranscriber-windows-x86_64.zip
           Get-Item VoiceTranscriber-windows-x86_64.zip | Select-Object Name, Length
 
-      # One .exe to download instead of a zip to extract by hand. Inno Setup is
-      # preinstalled on this image; ISCC.exe is not always on PATH, hence the
-      # explicit fallback, and a hard failure rather than a release with no
-      # installer. See platforms/windows/installer.iss for why this is an
-      # installer and not `PyInstaller --onefile`.
       - name: Build single-file installer (Inno Setup)
         shell: pwsh
         run: |
@@ -150,46 +229,58 @@ jobs:
           & $iscc "/DAppVersion=$version" 'platforms\windows\installer.iss'
           Get-Item dist/installer/*-setup.exe | Select-Object Name, Length
 
-      - name: Upload Windows assets to release
-        uses: softprops/action-gh-release@b5a645e6d7f681d09866ab86ba7918b222989555 # v2
-        with:
-          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
-          files: |
-            ./VoiceTranscriber-windows-x86_64.zip
-            ./dist/installer/*-setup.exe
-          fail_on_unmatched_files: true
+      - name: Upload Windows assets to the draft release
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
+        run: |
+          gh release upload "$env:TAG" ./VoiceTranscriber-windows-x86_64.zip ./dist/installer/VoiceTranscriber-windows-x86_64-setup.exe --clobber
 
-  # A digest file has to cover every attached binary, and those are built on two
-  # different runners, so this runs after both and reads them back off the
-  # release. `needs:` is what orders it; the download is intra-GitHub, and the
-  # `gh` CLI is preinstalled on the ubuntu image (no new action).
   checksums:
     name: SHA256SUMS.txt over the attached binaries
     runs-on: ubuntu-latest
     needs: [appimage, windows-exe]
+    if: github.event_name == 'push' || github.event.inputs.build == 'true'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
     steps:
-      - name: Download the attached binaries
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Download the draft binaries
         run: |
           mkdir -p assets
-          gh release download "${{ github.event.inputs.tag_name || github.ref_name }}" \
+          gh release download "$TAG" \
             --pattern 'vt-*.AppImage' \
             --pattern 'VoiceTranscriber-windows-x86_64.zip' \
             --pattern 'VoiceTranscriber-windows-x86_64-setup.exe' \
             --dir assets
           ls -l assets
 
-      - name: Write SHA256SUMS.txt
+      - name: Write and verify SHA256SUMS.txt
         run: |
           cd assets
           sha256sum vt-*.AppImage VoiceTranscriber-windows-x86_64.zip \
             VoiceTranscriber-windows-x86_64-setup.exe > ../SHA256SUMS.txt
-          cat ../SHA256SUMS.txt
+          sha256sum -c ../SHA256SUMS.txt
+          cd ..
+          cat SHA256SUMS.txt
 
-      - name: Upload SHA256SUMS.txt to release
-        uses: softprops/action-gh-release@b5a645e6d7f681d09866ab86ba7918b222989555 # v2
-        with:
-          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
-          files: ./SHA256SUMS.txt
-          fail_on_unmatched_files: true
+      - name: Upload SHA256SUMS.txt to the draft release
+        run: gh release upload "$TAG" ./SHA256SUMS.txt --clobber
+
+  publish:
+    name: Publish the verified release
+    runs-on: ubuntu-latest
+    needs: [checksums]
+    if: github.event_name == 'push' || github.event.inputs.build == 'true'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
+    steps:
+      - name: Flip the draft to public
+        run: |
+          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+          if [ "$draft" != "true" ]; then
+            echo "::error::Release $TAG is no longer a draft; refusing to publish."
+            exit 1
+          fi
+          gh release edit "$TAG" --draft=false

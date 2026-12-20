@@ -441,6 +441,7 @@ def _notify(stage, pct, text):
             _status_handler(stage, int(pct), text)
         except Exception:
             pass
+        return
     print(text, flush=True)
 
 
@@ -479,9 +480,6 @@ def _models_dir_for(spec):
             ]:
                 if os.path.isdir(cand) and is_model_complete(spec.name, cand):
                     return cand
-        exe_models = os.path.join(exe_dir, "models", subdir)
-        if os.path.isdir(exe_models) or os.access(exe_dir, os.W_OK):
-            return exe_models
     root = find_repo_root()
     repo_dir = os.path.join(root, "models", subdir) if root else None
     per_user = _per_user_model_dir(subdir)
@@ -659,6 +657,33 @@ def is_model_complete(name, directory=None):
     return _recorded_revision(directory) in (None, spec.revision)
 
 
+def verify_model_digests(name, directory=None):
+    """Hash every required file and return a list of problems (empty == valid)."""
+    spec = get_spec(name)
+    directory = directory or models_dir(name)
+    problems = []
+    if not os.path.isdir(directory):
+        return [f"directory does not exist: {directory}"]
+    for fname in spec.required_local:
+        path = os.path.join(directory, fname)
+        if not os.path.isfile(path):
+            problems.append(f"missing {fname}")
+            continue
+        expected = spec.digests.get(fname)
+        if not expected:
+            continue
+        try:
+            got = _sha256_file(path)
+        except OSError as exc:
+            problems.append(f"cannot read {fname}: {exc}")
+            continue
+        if got != expected:
+            problems.append(
+                f"{fname} sha256 mismatch (expected {expected[:12]}…, got {got[:12]}…)"
+            )
+    return problems
+
+
 def is_local_model_complete(directory=None):
     """Deprecated alias for ``is_model_complete("cohere", directory)``."""
     return is_model_complete("cohere", directory)
@@ -764,7 +789,8 @@ def _fetch_part_manifest(base_url, prefix):
                 break
             print(f"Manifest attempt {attempt}/3 for {sums_url} failed: {e}", flush=True)
             time.sleep(2 * attempt)
-        except (urllib.error.URLError, OSError, socket.timeout) as e:
+        except (urllib.error.URLError, OSError, socket.timeout,
+                http.client.HTTPException) as e:
             last_err = e
             print(f"Manifest attempt {attempt}/3 for {sums_url} failed: {e}", flush=True)
             time.sleep(2 * attempt)
@@ -1329,11 +1355,15 @@ if __name__ == "__main__":
 
     target = args.dest or models_dir(args.model)
     if args.verify_only:
-        if is_model_complete(args.model, target):
-            print(f"✓ {spec.name.capitalize()} model at {target} is complete and valid.")
+        problems = verify_model_digests(args.model, target)
+        if not problems:
+            print(f"✓ {spec.name.capitalize()} model at {target} is complete and verified.")
             sys.exit(0)
         else:
-            print(f"✕ {spec.name.capitalize()} model at {target} is missing or incomplete.")
+            print(
+                f"✕ {spec.name.capitalize()} model at {target} failed verification: "
+                + "; ".join(problems[:5])
+            )
             sys.exit(1)
 
     if args.source:

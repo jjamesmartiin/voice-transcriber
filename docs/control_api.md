@@ -31,8 +31,9 @@ python src/main.py help        # every verb
 Under Nix the verbs pass through the wrapper: `nix run . -- status`.
 
 Running `python src/main.py` with **no verb** still launches the app. That is
-deliberate: a bare invocation is the normal case, and any leading `-` is treated
-as "not a control verb" so future flags stay safe.
+deliberate: a bare invocation is the normal case. `--help`/`-h` and
+`--version`/`-V` are answered locally without launching the engine; other
+leading-`-` arguments remain available for future app flags.
 
 ### CLI options
 
@@ -41,6 +42,7 @@ as "not a control verb" so future flags stay safe.
 | `--json` | Print the raw JSON reply instead of the human summary |
 | `--socket PATH` | Target a specific instance (default: the per-user socket) |
 | `-h`, `--help` | Print the CLI help plus the verb catalogue |
+| `-V`, `--version` | Print the app version and exit (local, no engine needed) |
 
 ### Exit codes
 
@@ -73,7 +75,11 @@ as "not a control verb" so future flags stay safe.
 Only one engine instance should run per user session. The per-user control socket,
 audio capture devices, hotkey hooks, and configuration file are shared resources owned
 by a single active engine. Running multiple instances concurrently can race on configuration
-persistence.
+persistence. The launcher enforces this on Windows with a named mutex and on
+POSIX with an advisory lock beside the control socket, so a second launch exits
+cleanly instead of duplicating global hotkeys or audio capture. Set
+`VT_SINGLE_INSTANCE_DISABLED=1` only when deliberately running isolated
+instances with different `VT_CONTROL_SOCKET` paths.
 
 The engine prefers `AF_UNIX`: the socket is addressed by a path, so filesystem
 permissions (`0600`) are the whole access-control story and nothing is exposed
@@ -187,9 +193,9 @@ Failures carry `error` instead of state:
 {"ok": false, "cmd": "output", "error": "output needs a value"}
 ```
 
-`state` is one of `READY`, `RECORDING`, `PROCESSING` (and `UNKNOWN` before the
-frontend reports in). `PROCESSING` covers both "transcribing" and the initial
-model load.
+`state` is one of `READY`, `RECORDING`, `PROCESSING`, `REWRITING`, `MEETING`,
+`CONFIG` (and `UNKNOWN` before the frontend reports in). `PROCESSING` covers
+both "transcribing" and the initial model load.
 
 ### Dictation stats
 
@@ -232,11 +238,15 @@ regardless of the console's encoding.
 
 ## Verbs
 
-`start`, `stop`, `toggle`, `wait`, `status`, `mics`, `set-mic`, `rescan-mics`,
-`settings`,
-`mic`, `theme`, `output`, `numbers`, `punctuation`, `structure`, `cleanup`, `trailing-space`,
-`auto-punctuate`, `serial`, `spell`, `middle-click`, `hotkey`, `mute`, `reset-defaults`,
-`reset-terminal`, `ping`, `doctor`, `help`, `formatter-download`, `quit`.
+`start`, `stop`, `toggle`, `status`, `wait`, `mics`, `set-mic`, `rescan-mics`,
+`settings`, `mic`, `theme`, `output`, `command-mode`, `numbers`, `punctuation`,
+`structure`, `cleanup`, `meeting`, `meeting-spill`, `diarization`,
+`diarization-speakers`, `diarization-model`, `meeting-output`, `meeting-format`,
+`speakers`, `meeting-start`, `meeting-stop`, `formatter`, `formatter-model`,
+`formatter-style`, `formatter-context`, `formatter-download`,
+`trailing-space`, `auto-punctuate`, `serial`, `spell`, `wpm`, `middle-click`,
+`hotkey`, `mute`, `reset-defaults`, `reset-terminal`, `ping`, `help`, `doctor`,
+`quit`.
 
 Get this catalogue programmatically — it is the machine-readable source of truth
 (see [For LLM agents](#for-llm-agents)). `help --json` is served locally, so it
@@ -294,6 +304,7 @@ phrase matching, `argv` actions with no shell). See
 | `meeting-spill` | `minutes` (1–240) | In-memory spill threshold |
 | `meeting-format` | `text`, `json`, `markdown` (omit to cycle) | Transcript form |
 | `meeting-output` | `folder` | Where transcripts are written |
+| `speakers` | ordered names (comma-separated string or list) | Speaker-name metadata applied to the next rendered transcript (not saved to config) |
 
 `meeting-start` is deliberately unbounded by default — a multi-hour workshop is
 what the mode is for, and a default ceiling would silently truncate exactly that
@@ -571,7 +582,7 @@ The API is designed to be driven without reading the source.
 | :--- | :--- |
 | Is it running? | `python src/main.py ping --json` |
 | What is it doing? | `python src/main.py status --json` |
-| How much time have I saved? | `python src/main.py status` (the `lifetime_time_saved` field; Linux/macOS only — on native Windows use the badge) |
+| How much time have I saved? | `python src/main.py status` (the `lifetime_time_saved` field, on every platform) |
 | Dictate something | `start` → wait → `stop` → `wait --json` |
 | Change output | `python src/main.py output clipboard` |
 | Silence the cues | `python src/main.py mute off` |

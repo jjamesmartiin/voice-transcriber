@@ -18,12 +18,6 @@ import numpy as np
 from transformers import AutoProcessor, AutoModelForSpeechSeq2Seq
 
 try:
-    from post_processor import clean_speech_transcription
-except ImportError:
-    def clean_speech_transcription(text, skip_slm=True):
-        return text
-
-try:
     from model_download import cohere_models_dir, ensure_local_cohere, REVISION
 except Exception:
     cohere_models_dir = None
@@ -462,12 +456,12 @@ def preload_model(device="cpu"):
 
 from micro_batcher import has_speech_activity
 
-def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language="en"):
+def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None):
     # Guard against pure silence / background noise
     if audio_data is not None and not has_speech_activity(audio_data):
         return ""
 
-    eff_language = (language or os.environ.get("VT_LANGUAGE", "en")).strip().lower()
+    eff_language = str(language or os.environ.get("VT_LANGUAGE", "en") or "en").strip().lower()
     if eff_language not in SUPPORTED_LANGUAGES:
         logger.warning(
             "Language %r is not supported by Cohere Transcribe (%s). Defaulting to 'en'.",
@@ -514,8 +508,6 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
                 transcription = " ".join(results)
             else:
                 transcription = str(results)
-
-            transcription = clean_speech_transcription(transcription, skip_slm=True)
 
     except Exception as e:
         print(f"Transcription error: {e}")

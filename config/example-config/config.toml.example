@@ -32,7 +32,9 @@ middle_click_enabled = false
 #   - "full"                     : Standard full capitalization and terminal punctuation (periods, questions, commas)
 #   - "no_terminal_period"       : Full capitalization and internal punctuation, but omits the trailing period at the end
 #   - "no_punctuation"           : Strips all punctuation marks, preserving capitalization
-#   - "lowercase_no_punctuation" : Strips all punctuation and lowercases all words
+#   - "aesthetic_lowercase"      : All lowercase, keeps internal/expressive punctuation, no trailing period
+#   - "gen_z"                    : All lowercase with all punctuation stripped (legacy alias: lowercase_no_punctuation)
+# Default: "full"
 punctuation_mode = "full"
 
 # Spoken-list formatting: "off" (default, flat prose), "inline" (marker-only
@@ -41,8 +43,8 @@ punctuation_mode = "full"
 structure_mode = "off"
 
 # How much the post-processing pass may change the words: "off" (verbatim),
-# "artifacts" (drop filler/stutters/hallucinations only), or "full" (default;
-# also resolves self-corrections). Number/date formatting, the dictionary, casing
+# "artifacts" (default; drop filler/stutters/hallucinations only), or "full"
+# (also resolves self-corrections). Number/date formatting, the dictionary, casing
 # and punctuation are separate settings, not gated by this.
 cleanup_mode = "artifacts"
 
@@ -79,7 +81,8 @@ ui_theme = "auto"
 # The all-time total lives outside the config, in <data dir>/stats.json.
 typing_wpm = 40
 
-# Dictation language (the English post-processor expects "en")
+# Dictation language (English is the fully supported post-processing language;
+# non-English languages keep words verbatim and only use neutral formatting)
 language = "en"
 
 # ------------------------------------------------------------------------------

@@ -39,6 +39,14 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
   for POSIX; Windows keeps the loopback TCP fallback. See
   [`docs/TODO.md`](docs/TODO.md) for the remaining Windows note.
 
+- **Local CLI flags and KDE accent support.** `--help`/`-h` and
+  `--version`/`-V` are answered without launching the engine. `ui_theme: auto`
+  now also reads KDE Plasma's `kdeglobals` `AccentColor` (GNOME continues via
+  `gsettings`). The Python wheel now ships the compatibility shims and sound
+  assets, and adds `vt-dictionary` / `vt-command-controller` console scripts.
+- **Single-instance enforcement on Linux/macOS** via an advisory lock beside the
+  control socket, matching the existing Windows mutex.
+
 ### Fixed
 
 - **Reset to Defaults now persists `language` and `enable_slm`.** The resolved
@@ -63,6 +71,48 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 - **Remaining direct `sys.platform` branches moved behind the HAL**
   (`llama_server.py`, `transcribe_cohere.py`, `t2.py`), with an AST guard in
   `test_hal_contract.py` preventing new ones.
+- **Language config now reaches every ASR path** (previously the default
+  `language="en"` shadowed `VT_LANGUAGE`), and non-English transcripts no
+  longer have English filler/retraction/number rules applied. Cleanup-mode
+  overrides no longer leak globally between calls.
+- **Core lifecycle hardening:** recording start/stop is lock-protected and rolls
+  back on capture failure; model-load errors are surfaced after the ready event;
+  TUI quit performs explicit formatter/Bluetooth/stream cleanup before
+  `os._exit`; spawned `llama-server` is terminated/reaped on exit and timeout
+  (with an atexit backstop); quick-tap SLM no longer leaks a batcher thread.
+- **Speech pipeline fixes:** short final words after a pause are no longer
+  dropped by the micro-batcher; pause/forced boundary metadata is applied to the
+  correct chunk; ASR backends return raw text so cleanup/formatter runs once at
+  the consumer; the SLM sanitizer preserves decimals/domains/times/apostrophes
+  and rejects truncated responses; stereo diarization duration and speaker
+  exemplar contamination are fixed.
+- **Command controller no longer replays the previous command after an
+  empty/error capture** (capture sequence/outcome in status) and can see
+  captures that complete between polls.
+- **Device selection fixes:** `override_mode: secondary` and auto fallback keep
+  the selected device; rescan clears stale missing indices; index `0` is a
+  valid default-device fallback; meeting capture uses the configured mic; and
+  default-rate capture reports the true rate when scipy is unavailable.
+- **Control API validates catalogue choices/required values**, rejects invalid
+  values before mutating state, and resolves the no-XDG control socket fallback
+  deterministically in the per-user data dir instead of leaking random temp dirs.
+  `rescan-mics` is refused during a meeting capture.
+- **Security/state hygiene:** stats writes use `mkstemp` (no predictable symlink
+  target); macOS clipboard/typing subprocesses are timeout-bounded;
+  `reset_terminal` no longer `pkill`s other apps' `wl-copy`/`wl-paste`
+  processes; `TEMP`-based control/socket paths check ownership and mode.
+- **First-run/packaging/release:** prompt policy is set before model preload and
+  under the first-run window; `LOCALAPPDATA` is honored consistently; the Nix
+  wrapper no longer puts an empty CWD entry on `PYTHONPATH` and sets the
+  bundled `llama-server`; release workflow checks out the tag, verifies
+  tag==version, runs Linux/Windows/macOS gates, uploads to a private draft and
+  publishes only after checksum verification; `REQUIREMENTS.txt` lists hosted
+  bundle URLs and tag-pinned licence references.
+- **Explicit model verification now hashes required files** (`--verify-only`
+  cannot pass a truncated/corrupted file), Windows frozen installs download new
+  weights into `%LOCALAPPDATA%\vt` as documented, and packaged installs seed the
+  editable common dictionary from a bundled copy. The final SLM pass is now
+  wired into normal final delivery when enabled with `cleanup_mode: full`.
 
 ## [1.5.1] — 2026-11-29
 

@@ -102,9 +102,10 @@ python src/main.py help --json      # the machine-readable verb catalogue
 `help --json` is the source of truth for the verb surface — read it rather than
 trusting a list in a document. `tests/shared/test_control.py` shows the pattern.
 
-> This does not work on **native Windows**: stock CPython there has no
-> `socket.AF_UNIX`, so the engine never binds the control socket. Use the
-> terminal keys instead. Linux and macOS are unaffected.
+> Native Windows uses the same control API over a token-authenticated
+> `127.0.0.1` TCP endpoint (stock CPython has no `socket.AF_UNIX`). The verbs
+> are identical; see `docs/control_api.md#transport`. The ratatui frontend is
+> still Unix-only, so Windows uses the Rich TUI.
 
 ## Style
 

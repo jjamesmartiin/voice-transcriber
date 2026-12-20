@@ -143,6 +143,28 @@ def warm(backend: str | None = None, model: str | None = None) -> bool:
         return False
 
 
+def shutdown() -> None:
+    """Terminate any spawned backend process. Never raises.
+
+    Called from engine cleanup (the TUI quit path uses os._exit, which skips
+    atexit handlers) and safe to call when no backend was ever loaded.
+    """
+    modules = list(_loaded.values())
+    try:
+        default_module = load_backend()
+        if default_module is not None and default_module not in modules:
+            modules.append(default_module)
+    except Exception:
+        pass
+    for module in modules:
+        hook = getattr(module, "shutdown", None)
+        if callable(hook):
+            try:
+                hook()
+            except Exception:
+                logger.debug("formatter backend shutdown failed", exc_info=True)
+
+
 def may_run(cleanup_mode: str) -> bool:
     """False when deterministic cleanup is off.
 

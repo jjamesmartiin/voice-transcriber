@@ -111,6 +111,34 @@ class TestConfigGlobalsReachTheModule:
         assert os.environ["VT_LANGUAGE"] == "es"
 
 
+class TestLanguagePlumbing:
+    def test_transcribe2_uses_the_configured_language_when_none_given(self, monkeypatch):
+        import transcribe2
+
+        seen = {}
+
+        class FakeBackend:
+            @staticmethod
+            def transcribe_audio(**kwargs):
+                seen.update(kwargs)
+                return "text"
+
+        monkeypatch.setattr(transcribe2, "get_backend", lambda *a, **k: FakeBackend)
+        monkeypatch.setenv("VT_LANGUAGE", "de")
+        transcribe2.transcribe_audio(audio_data=[])
+        assert seen["language"] == "de"
+        transcribe2.transcribe_audio(audio_data=[], language="fr")
+        assert seen["language"] == "fr"
+
+    def test_non_english_cleanup_keeps_native_words(self):
+        import post_processor as pp
+
+        german = "Wir treffen uns um drei Uhr."
+        assert pp.clean_speech_transcription(
+            german, skip_slm=True, cleanup_mode="artifacts", language="de"
+        ) == german
+
+
 # ---------------------------------------------------------------------------
 # 2. reset_terminal must actually do its job.
 # ---------------------------------------------------------------------------
@@ -125,36 +153,45 @@ class TestResetTerminal:
 
         monkeypatch.delenv("VT_TUI_SOCKET", raising=False)
         monkeypatch.delenv("VT_TUI_BIN", raising=False)
-        # Never shell out or signal real processes from a test: `pkill wl-copy`
-        # would disturb the developer's actual clipboard.
         ran = []
         monkeypatch.setattr(os, "system", lambda cmd: ran.append(cmd))
         monkeypatch.setattr(subprocess, "run", lambda *a, **k: ran.append(a))
 
         t2.reset_terminal()
 
-        assert "reset" in ran, "reset_terminal did not reach the reset command"
+        assert any(call and call[0] == ["reset"] for call in ran), (
+            "reset_terminal did not reach the reset command"
+        )
 
     def test_inside_the_tui_it_leaves_the_terminal_alone(self, monkeypatch):
-        """The TUI owns raw mode, so `reset` would fight it — but the stuck
-        clipboard processes are still reaped, which is the other half of the
-        feature and must not regress."""
+        """The TUI owns raw mode, so `reset_terminal` must not fight it."""
         import subprocess
 
         import t2
 
         monkeypatch.setenv("VT_TUI_SOCKET", "/tmp/vt-test.sock")
         ran = []
-        monkeypatch.setattr(os, "system", lambda cmd: ran.append(cmd))
         monkeypatch.setattr(subprocess, "run", lambda *a, **k: ran.append(a))
 
         t2.reset_terminal()
 
-        assert "reset" not in ran, "the TUI owns the terminal; do not reset it"
-        if sys.platform == "win32":
-            assert ran == [], "there is no wl-copy to reap on Windows"
-        else:
-            assert ran, "stuck clipboard processes should still be cleaned up"
+        assert ran == [], "reset_terminal must not kill or spawn unrelated processes in the TUI"
+
+    def test_it_never_shells_out_or_pkills_clipboard_owners(self, monkeypatch):
+        import subprocess
+        import t2
+
+        monkeypatch.delenv("VT_TUI_SOCKET", raising=False)
+        monkeypatch.delenv("VT_TUI_BIN", raising=False)
+        calls = []
+        monkeypatch.setattr(os, "system", lambda cmd: calls.append(cmd))
+        monkeypatch.setattr(subprocess, "run", lambda argv, **kw: calls.append(tuple(argv)))
+
+        t2.reset_terminal()
+
+        assert ("reset",) in calls
+        assert not any("pkill" in str(call) for call in calls)
+        assert "reset" not in calls
 
 
 # ---------------------------------------------------------------------------

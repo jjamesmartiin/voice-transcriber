@@ -1561,6 +1561,29 @@ def test_both_python_tuis_expose_meeting_output_settings():
     assert sent[-1]["meeting_output_format"] == "json"
 
 
+def test_closing_the_rich_settings_modal_without_changes_does_not_save(
+    tmp_path, monkeypatch
+):
+    """Esc/q is a cancel/no-op, not a settings edit.
+
+    It used to call save_audio_config unconditionally and return True, so the
+    first-ever settings open followed by Esc created config/config.yaml and
+    printed "Settings updated successfully!".
+    """
+    config = tmp_path / "config.yaml"
+    monkeypatch.setattr(t2, "CONFIG_FILE", config)
+    saves = []
+    monkeypatch.setattr(
+        t2, "save_audio_config",
+        lambda *a, **k: saves.append(True),
+    )
+    monkeypatch.setattr(t2, "_read_key", lambda: "ESC")
+
+    assert t2.select_settings_picker() is False
+    assert saves == []
+    assert not config.exists()
+
+
 def test_ratatui_speaker_and_output_commands_reach_callbacks():
     from tui_ratatui import RatatuiTui
 
@@ -1643,6 +1666,7 @@ def test_every_mirrored_setting_is_published_by_the_single_entry_point(monkeypat
         monkeypatch.setattr(pp, setter.__name__, make_spy(setter))
 
     pp.apply_settings_from_config(
+        language="en",
         number_mode="digits",
         serial_collapse=False,
         spell_command=False,

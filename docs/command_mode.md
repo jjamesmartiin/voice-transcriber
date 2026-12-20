@@ -20,13 +20,14 @@ mkdir -p "$(dirname "$(python src/command_controller.py path)")"
 cp config/example-config/commands.yaml.example "$(python src/command_controller.py path)"
 
 # 3. Test matching without touching the engine.
-python src/command_controller.py match "open browser" --commands config/commands.yaml
+python src/command_controller.py match "open browser"
 
 # 4. Start the controller with the engine running (dry run by default).
 python src/command_controller.py run
 
-# 5. Actually execute matched actions. Actions with confirm:true ask on a TTY;
-#    --yes approves all configured confirm:true actions non-interactively.
+# 5. Actually execute matched actions. Actions ask on a TTY by default
+#    (confirm: true); set confirm: false to opt out. --yes approves all
+#    configured confirm:true actions non-interactively.
 python src/command_controller.py run --execute
 
 # Useful flags: --once (exit after one capture), --socket PATH, --poll SECONDS,
@@ -55,7 +56,7 @@ commands:
 | **Exact allowlist match** | Transcripts are normalised (lowercase, punctuation to spaces, whitespace collapsed) and must equal a configured `phrase`/`phrases` entry exactly. No fuzzy matching, substring matching, regex, or transcript interpolation. |
 | **No shell** | Each action is an `argv` list (never a string) run with `shell=False`. Shell metacharacters stay literal arguments. |
 | **Dry run by default** | `run` only reports the action unless `--execute` is passed. |
-| **Confirmation** | `confirm: true` (default) requires a TTY `y`/`yes` answer, or explicit `--yes`; otherwise the action is refused rather than hanging. Set `confirm: false` only for actions you trust unattended. |
+| **Confirmation** | Every action defaults to `confirm: true`, requiring a TTY `y`/`yes` answer or explicit `--yes`; otherwise it is refused rather than hanging. Set `confirm: false` only for actions you trust unattended. |
 | **Bounded** | Each action has a timeout (default 30s) and optional `cwd` (relative paths resolve from the config file's directory). Failures are reported, never raised as crashes. |
 | **Engine stays non-injecting** | The controller turns `command-mode on` before listening and restores the previous setting on exit. It ignores any capture already in flight when it starts, and exits if command mode is turned off externally. |
 | **No hidden config** | Missing/malformed allowlists fail loudly (exit 2) with a message naming the file; no defaults execute anything. |

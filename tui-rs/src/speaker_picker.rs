@@ -3,8 +3,8 @@
 //! The speakers map is transcript **metadata**, not app config, so it is edited
 //! from the meeting screen's `s` key rather than from the settings modal — see
 //! `docs/meeting_mode.md`. The list is ordered: entry 1 names speaker 1, entry 2
-//! names speaker 2, and a slot left unnamed falls back to `Speaker N` when the
-//! transcript is rendered.
+//! names speaker 2, and speakers past the end of the list fall back to
+//! `Speaker N` when the transcript is rendered.
 //!
 //! The Python engine stays authoritative: this modal edits a local copy and
 //! sends `set_speakers` with the whole ordered list on every change, and the
@@ -277,7 +277,7 @@ pub fn render_speaker_picker(frame: &mut Frame, state: &SpeakerPickerState, app:
 
     frame.render_widget(
         Paragraph::new(Line::from(vec![Span::styled(
-            " Names apply in order; a slot left unnamed stays 'Speaker N'.",
+            " Names apply in order; shorter lists keep 'Speaker N' for the rest.",
             Style::default().add_modifier(Modifier::DIM),
         )])),
         chunks[0],
@@ -351,9 +351,7 @@ pub fn render_speaker_picker(frame: &mut Frame, state: &SpeakerPickerState, app:
         Paragraph::new(Line::from(vec![
             Span::styled(" [J/K] ", Style::default().fg(Color::Cyan)),
             Span::styled("Reorder   ", Style::default().add_modifier(Modifier::DIM)),
-            Span::styled("[s/Esc] ", Style::default().fg(Color::Green)),
-            Span::styled("Save   ", Style::default().add_modifier(Modifier::DIM)),
-            Span::styled("[q] ", Style::default().fg(Color::Red)),
+            Span::styled("[s/Esc/q] ", Style::default().fg(Color::Green)),
             Span::styled("Close", Style::default().add_modifier(Modifier::DIM)),
         ])),
         chunks[3],
@@ -368,7 +366,9 @@ pub fn render_speaker_picker(frame: &mut Frame, state: &SpeakerPickerState, app:
 
         let title = match mode {
             InputMode::New => " New speaker name ".to_string(),
-            InputMode::Rename(idx) => format!(" Rename speaker {} ", idx + 1),
+            InputMode::Rename(idx) => {
+                format!(" Rename speaker {} (blank removes) ", idx + 1)
+            }
         };
         let p_block = Block::default()
             .borders(Borders::ALL)
@@ -422,7 +422,7 @@ pub fn render_speaker_picker(frame: &mut Frame, state: &SpeakerPickerState, app:
         frame.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(" [Enter] ", Style::default().fg(Color::Green)),
-                Span::styled("Save   ", Style::default().add_modifier(Modifier::DIM)),
+                Span::styled("Apply   ", Style::default().add_modifier(Modifier::DIM)),
                 Span::styled("[Esc] ", Style::default().fg(Color::Red)),
                 Span::styled("Cancel", Style::default().add_modifier(Modifier::DIM)),
             ])),

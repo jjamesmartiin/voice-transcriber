@@ -121,6 +121,27 @@ def test_turn_duration():
     assert diarize.Turn(start=1.5, end=4.0, speaker=0).duration == 2.5
 
 
+def test_stereo_input_is_measured_after_mono_conversion(monkeypatch):
+    import numpy as np
+
+    calls = []
+
+    class FakeBackend:
+        @staticmethod
+        def available():
+            return True
+
+        @staticmethod
+        def diarize(audio, sample_rate, **kwargs):
+            calls.append((audio.shape, sample_rate))
+            return [diarize.Turn(0.0, 1.0, 0)]
+
+    monkeypatch.setattr(diarize, "load_backend", lambda *a, **k: FakeBackend)
+    out = diarize.diarize(np.zeros((2, 16000), dtype=np.float32), 16000)
+    assert len(out) == 1
+    assert calls and calls[0][0] == (16000,)
+
+
 def test_turn_speaker_is_zero_based():
     """0-based in the data, because rendering decides the human label."""
     turns = diarize.diarize(_fake_audio(6), 16000, backend="fake", num_speakers=2)

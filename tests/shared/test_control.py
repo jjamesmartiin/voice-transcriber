@@ -175,6 +175,50 @@ class TestDispatch:
         )
         assert engine.calls[0][1]["value"] == "Priya, Sam"
 
+    @pytest.mark.parametrize("verb", [
+        name for name, spec in control.VERBS.items()
+        if spec.get("choices") and name != "hotkey"
+    ])
+    def test_invalid_choice_is_rejected_before_the_engine(self, verb):
+        engine = _FakeEngine()
+        reply = _router(engine).dispatch(json.dumps({"cmd": verb, "value": "bogus"}))
+        assert reply["ok"] is False
+        assert "expects one of" in reply["error"]
+        assert engine.calls == []
+
+    @pytest.mark.parametrize("verb", [
+        name for name, spec in control.VERBS.items() if spec.get("required")
+    ])
+    def test_required_value_is_enforced_before_the_engine(self, verb):
+        engine = _FakeEngine()
+        reply = _router(engine).dispatch(json.dumps({"cmd": verb}))
+        assert reply["ok"] is False
+        assert "needs a value" in reply["error"]
+        assert engine.calls == []
+
+    def test_documented_state_aliases_still_reach_the_engine(self):
+        engine = _FakeEngine()
+        for alias in ("true", "false", "1", "0", "yes", "no"):
+            reply = _router(engine).dispatch(
+                json.dumps({"cmd": "spell", "value": alias})
+            )
+            assert reply["ok"] is True, alias
+
+    def test_punctuation_aliases_still_reach_the_engine(self):
+        engine = _FakeEngine()
+        reply = _router(engine).dispatch(
+            json.dumps({"cmd": "punctuation", "value": "casual"})
+        )
+        assert reply["ok"] is True
+
+    def test_invalid_hotkey_action_is_rejected(self):
+        engine = _FakeEngine()
+        reply = _router(engine).dispatch(
+            json.dumps({"cmd": "hotkey", "value": "explode everything"})
+        )
+        assert reply["ok"] is False
+        assert engine.calls == []
+
 
 # ---------------------------------------------------------------------------
 # The opt-in meeting ceiling (VT_MEETING_MAX_SECONDS)
@@ -550,6 +594,26 @@ class TestSocketPathLength:
         tests would start failing with a misleading 'start() is False' again."""
         assert len(str(sock_path).encode()) <= 103
 
+    def test_an_insecure_temp_fallback_is_deterministic_and_uses_data_dir(
+        self, monkeypatch, tmp_path
+    ):
+        """Clients derive the same path as the server, with no mkdtemp."""
+        monkeypatch.delenv(control.CONTROL_SOCKET_ENV, raising=False)
+        monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+        tmp = tmp_path / "tmp"
+        tmp.mkdir()
+        insecure = tmp / f"vt-{control._user_identifier()}"
+        insecure.mkdir(mode=0o755)
+        monkeypatch.setattr(control.tempfile, "gettempdir", lambda: str(tmp))
+
+        first = control.default_socket_path()
+        second = control.default_socket_path()
+        expected_base = tmp_path / "data" / "vt" / "run"
+        assert first == second
+        assert Path(first).parent == expected_base
+        assert Path(first).exists() is False
+
 
 class TestTransportSelection:
     """Which transport this host serves over, and why.
@@ -816,6 +880,26 @@ class TestCli:
         out = capsys.readouterr().out
         for verb in control.VERBS:
             assert verb in out
+
+    @pytest.mark.parametrize("flag", ["-h", "--help"])
+    def test_dash_help_is_answered_locally(self, flag, capsys):
+        with pytest.raises(SystemExit) as exc:
+            control.run_cli([flag])
+        assert exc.value.code == 0
+        out = capsys.readouterr().out
+        assert "usage:" in out
+        assert "status" in out
+
+    @pytest.mark.parametrize("flag", ["-V", "--version"])
+    def test_version_flag_reports_the_app_version(self, flag, capsys):
+        import voice_transcriber
+
+        with pytest.raises(SystemExit) as exc:
+            control.run_cli([flag])
+        assert exc.value.code == 0
+        assert capsys.readouterr().out.strip() == (
+            f"Voice Transcriber {voice_transcriber.__version__}"
+        )
 
     def test_hotkey_keys_prints_the_catalogue(self, capsys):
         """`vt hotkey keys` is documented as the human-readable key list.
@@ -1390,6 +1474,46 @@ class TestOneEngineOneSocket:
             assert control.send_command("status", socket_path=str(sock_path))["ok"] is True
         finally:
             server.stop()
+
+
+@requires_af_unix
+class TestPosixSingleInstanceLock:
+    """A second POSIX launch must not start alongside the first engine."""
+
+    @pytest.fixture(autouse=True)
+    def clean_lock(self):
+        control.release_instance_lock()
+        yield
+        control.release_instance_lock()
+
+    def test_a_held_lock_refuses_a_second_start(self, tmp_path):
+        path = str(tmp_path / "vt.sock")
+        assert control.acquire_instance_lock(path) is True
+        assert control.acquire_instance_lock(path) is True  # same process is idempotent
+        control.release_instance_lock()
+        assert control.acquire_instance_lock(path) is True
+
+    def test_a_contended_lock_is_refused(self, tmp_path, monkeypatch):
+        import sys
+        import types
+
+        path = str(tmp_path / "vt.sock")
+
+        def busy_flock(fd, operation):
+            raise BlockingIOError("held by another process")
+
+        fake_fcntl = types.SimpleNamespace(
+            LOCK_EX=2, LOCK_NB=4, flock=busy_flock
+        )
+        monkeypatch.setitem(sys.modules, "fcntl", fake_fcntl)
+        control.release_instance_lock()
+        assert control.acquire_instance_lock(path) is False
+        assert control._INSTANCE_LOCK_FD is None
+
+    def test_the_disabled_escape_hatch_allows_startup(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("VT_SINGLE_INSTANCE_DISABLED", "1")
+        assert control.acquire_instance_lock(str(tmp_path / "vt.sock")) is True
+        assert control._INSTANCE_LOCK_FD is None
 
 
 def test_the_value_cap_cannot_be_bypassed_through_an_alias():

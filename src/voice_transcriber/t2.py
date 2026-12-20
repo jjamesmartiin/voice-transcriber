@@ -118,7 +118,11 @@ def get_data_dir():
     elif os.name == 'posix':
         data_dir = Path.home() / '.local' / 'share' / 'vt'
     else:
-        data_dir = Path.home() / 'AppData' / 'Local' / 'vt'
+        # Honor a redirected LOCALAPPDATA (managed Windows accounts, profile
+        # moves); Path.home()/AppData/Local is only the fallback.
+        local_appdata = (os.environ.get('LOCALAPPDATA') or '').strip()
+        base = Path(local_appdata) if local_appdata else Path.home() / 'AppData' / 'Local'
+        data_dir = base / 'vt'
 
     try:
         data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -555,8 +559,18 @@ def _reselect_input_device(devices=None):
         if idx is not None:
             INPUT_DEVICE_INDEX = idx
             set_default_input_device(idx)
-    elif INPUT_DEVICE_INDEX is not None and INPUT_DEVICE_INDEX >= len(devices):
-        INPUT_DEVICE_INDEX = None
+        else:
+            # The named mic is gone. Keeping the old positional index can point
+            # at a different microphone after a hotplug; clear it so the capture
+            # path falls back to the system default instead of recording wrong.
+            INPUT_DEVICE_INDEX = None
+    elif INPUT_DEVICE_INDEX is not None:
+        valid = {
+            dev.get("index") for dev in devices
+            if isinstance(dev, dict) and isinstance(dev.get("index"), int)
+        }
+        if valid and INPUT_DEVICE_INDEX not in valid:
+            INPUT_DEVICE_INDEX = None
 
     if INPUT_DEVICE_INDEX != before:
         logger.info(f"Microphone selection re-resolved: index {before} -> {INPUT_DEVICE_INDEX}")
@@ -916,20 +930,19 @@ def check_microphone_health():
     return (len(issues) == 0), issues
 
 def reset_terminal():
-    """Reset terminal settings and clipboard processes if they become wonky"""
+    """Reset terminal settings if they become wonky.
+
+    Never kills clipboard processes by name: ``wl-copy`` owns the user's
+    clipboard selection and may belong to another application. Clipboard helpers
+    spawned by this app already have bounded lifetimes and clean themselves up.
+    """
     try:
-        import os
         import subprocess
         is_windows = _is_windows()
         # Only run external 'reset' command when NOT running inside vt-tui (which owns raw mode)
         if not is_windows and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
-            os.system('reset')
-
-        # Kill stuck clipboard processes (Wayland)
-        if not is_windows:
             try:
-                subprocess.run(['pkill', 'wl-copy'], stderr=subprocess.DEVNULL)
-                subprocess.run(['pkill', 'wl-paste'], stderr=subprocess.DEVNULL)
+                subprocess.run(["reset"], check=False, timeout=2.0)
             except Exception:
                 pass
 
@@ -1405,49 +1418,40 @@ def load_audio_config(file_path=None):
 
             UI_THEME = config.get('ui_theme', 'auto')
 
-            # If we have an override, try that first
+            # Resolve the configured name according to the active policy. A
+            # saved index is only a fallback: indices are positions and shift on
+            # every hotplug, so following the name is the safe identity.
+            saved_index = config.get('input_device_index')
+            selected_name = None
+            INPUT_DEVICE_INDEX = None
             if OVERRIDE_MODE == 'primary' and PRIMARY_DEVICE_NAME:
-                idx = find_device_index(PRIMARY_DEVICE_NAME)
-                if idx is not None:
-                    INPUT_DEVICE_INDEX = idx
-                    logger.info(f"[Override] Using primary device: {PRIMARY_DEVICE_NAME} (index {idx})")
-                else:
-                    logger.warning(f"[Override] Primary device not found: {PRIMARY_DEVICE_NAME}")
+                desired = [(PRIMARY_DEVICE_NAME, "[Override] primary")]
             elif OVERRIDE_MODE == 'secondary' and SECONDARY_DEVICE_NAME:
-                idx = find_device_index(SECONDARY_DEVICE_NAME)
+                desired = [(SECONDARY_DEVICE_NAME, "[Override] secondary")]
+            else:
+                desired = [
+                    (PRIMARY_DEVICE_NAME, "primary"),
+                    (SECONDARY_DEVICE_NAME, "secondary"),
+                ]
+            for wanted_name, label in desired:
+                if not wanted_name:
+                    continue
+                if selected_name is not None:
+                    break
+                idx = find_device_index(wanted_name)
                 if idx is not None:
                     INPUT_DEVICE_INDEX = idx
-                    logger.info(f"[Override] Using secondary device: {SECONDARY_DEVICE_NAME} (index {idx})")
-                else:
-                    logger.warning(f"[Override] Secondary device not found: {SECONDARY_DEVICE_NAME}")
+                    selected_name = wanted_name
+                    logger.info("Using %s audio device: %s (index %d)", label, wanted_name, idx)
+                elif OVERRIDE_MODE in ('primary', 'secondary'):
+                    logger.warning("%s device not found: %s", label, wanted_name)
 
-            # If no override or override failed, try the standard auto logic
-            if INPUT_DEVICE_INDEX is None:
-                # Attempt to find primary
-                idx = find_device_index(PRIMARY_DEVICE_NAME)
-                if idx is not None:
-                    INPUT_DEVICE_INDEX = idx
-                    logger.info(f"Using primary audio device: {PRIMARY_DEVICE_NAME} (index {idx})")
-                else:
-                    # Attempt to find secondary
-                    idx = find_device_index(SECONDARY_DEVICE_NAME)
-                    if idx is not None:
-                        INPUT_DEVICE_INDEX = idx
-                        logger.info(f"Using secondary audio device: {SECONDARY_DEVICE_NAME} (index {idx})")
-                    else:
-                        # Fallback to index if names fail (for backward compatibility or if names are not set)
-                        INPUT_DEVICE_INDEX = config.get('input_device_index')
-                        if INPUT_DEVICE_INDEX is not None:
-                            try:
-                                d = sd.query_devices(INPUT_DEVICE_INDEX)
-                                if d.get('max_input_channels', 0) > 0:
-                                    logger.info(f"Falling back to saved device index {INPUT_DEVICE_INDEX}: {d['name']}")
-                                else:
-                                    INPUT_DEVICE_INDEX = None
-                            except Exception:
-                                INPUT_DEVICE_INDEX = None
+            # Auto mode (and configs without names) falls back to the saved index
+            # when no configured name resolves.
+            if selected_name is None and saved_index is not None and OVERRIDE_MODE == 'auto':
+                INPUT_DEVICE_INDEX = saved_index
 
-            # Double check that the selected INPUT_DEVICE_INDEX actually exists and is valid
+            # Double check that the selected INPUT_DEVICE_INDEX exists and can capture.
             if INPUT_DEVICE_INDEX is not None:
                 try:
                     with silence_stderr():
@@ -1457,22 +1461,31 @@ def load_audio_config(file_path=None):
                 except Exception:
                     INPUT_DEVICE_INDEX = None
 
-            # ...and that the index still means the device the config named.
-            # Following the number after a hotplug is how a user ends up
-            # recording the wrong microphone with no error to show for it.
-            if PRIMARY_DEVICE_NAME and not input_index_matches_name(
-                    INPUT_DEVICE_INDEX, PRIMARY_DEVICE_NAME):
-                resolved = find_device_index(PRIMARY_DEVICE_NAME)
+            # ...and if a name was resolved, verify the index still points at it.
+            if (selected_name and INPUT_DEVICE_INDEX is not None
+                    and not input_index_matches_name(INPUT_DEVICE_INDEX, selected_name)):
+                resolved = find_device_index(selected_name)
+                if resolved is None and OVERRIDE_MODE == 'auto':
+                    other_name = (
+                        SECONDARY_DEVICE_NAME
+                        if selected_name == PRIMARY_DEVICE_NAME
+                        else PRIMARY_DEVICE_NAME
+                    )
+                    if other_name:
+                        alt = find_device_index(other_name)
+                        if alt is not None:
+                            selected_name = other_name
+                            resolved = alt
                 if resolved is None:
                     logger.warning(
                         "Microphone %r is no longer at index %s and could not be "
                         "found by name; falling back to the system default",
-                        PRIMARY_DEVICE_NAME, INPUT_DEVICE_INDEX,
+                        selected_name, INPUT_DEVICE_INDEX,
                     )
                 else:
                     logger.warning(
                         "Microphone %r is no longer at index %s; using index %s",
-                        PRIMARY_DEVICE_NAME, INPUT_DEVICE_INDEX, resolved,
+                        selected_name, INPUT_DEVICE_INDEX, resolved,
                     )
                 INPUT_DEVICE_INDEX = resolved
 
@@ -1504,6 +1517,7 @@ def load_audio_config(file_path=None):
         try:
             from post_processor import apply_settings_from_config
             apply_settings_from_config(
+                language=LANGUAGE,
                 number_mode=NUMBER_MODE,
                 serial_collapse=SERIAL_COLLAPSE,
                 spell_command=SPELL_COMMAND,
@@ -1675,6 +1689,7 @@ def reset_to_defaults() -> dict:
     # not passed: reset leaves the custom dictionary untouched.
     from post_processor import apply_settings_from_config
     apply_settings_from_config(
+        language=LANGUAGE,
         number_mode=NUMBER_MODE,
         serial_collapse=SERIAL_COLLAPSE,
         spell_command=SPELL_COMMAND,
@@ -3235,7 +3250,10 @@ def select_microphone_picker():
             padding=(0, 1),
         )
 
-        tip = Text.from_markup("  [yellow]🎙 Live Monitor:[/yellow] [dim]Speak or hold Alt+Shift to preview audio levels in real time[/dim]\n")
+        tip = Text.from_markup(
+            "  [yellow]🎙 Tip:[/yellow] [dim]Prefer the default/pipewire device; "
+            "use Rescan after plugging in a microphone (live meters are in the ratatui UI)[/dim]\n"
+        )
 
         footer = Text.from_markup(
             "  [cyan][↑/↓][/cyan] Navigate   [cyan][Type][/cyan] Search   [green][Enter][/green] Select   [yellow][Ctrl+R][/yellow] Rescan   [red][Esc][/red] Cancel"
@@ -3441,6 +3459,23 @@ def select_settings_picker():
     selected_idx = 0
 
     current_menu = "main"
+
+    def _settings_snapshot():
+        """The values this modal can change, for detecting a no-op close."""
+        return (
+            INPUT_DEVICE_INDEX, PRIMARY_DEVICE_NAME, SECONDARY_DEVICE_NAME,
+            OVERRIDE_MODE, MODEL_BACKEND, IS_MUTED, SOUND_THEME, AUTO_TYPE,
+            OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE,
+            NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM,
+            PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, FORMATTER,
+            FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, MEETING,
+            MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS,
+            DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT,
+            MIDDLE_CLICK_ENABLED, KEEP_BLUETOOTH_HANDSFREE, UI_THEME,
+            tuple((b.keys, b.action) for b in keybinds.parse_binds(HOTKEY_BINDS)),
+        )
+
+    initial_settings = _settings_snapshot()
 
     MAIN_SETTINGS_DEFS = [
         {
@@ -3872,9 +3907,11 @@ def select_settings_picker():
                 query = ""
                 selected_idx = 3 if prev == "formatter" else 4
                 continue
-            save_audio_config()
+            changed = _settings_snapshot() != initial_settings
+            if changed:
+                save_audio_config()
             console.clear()
-            return True
+            return changed
         elif key in ('q', 'Q') and not query:
             if current_menu != "main":
                 prev = current_menu
@@ -3882,9 +3919,11 @@ def select_settings_picker():
                 query = ""
                 selected_idx = 3 if prev == "formatter" else 4
                 continue
-            save_audio_config()
+            changed = _settings_snapshot() != initial_settings
+            if changed:
+                save_audio_config()
             console.clear()
-            return True
+            return changed
         elif key == 'BACKSPACE' and not query and current_menu != "main":
             prev = current_menu
             current_menu = "main"
@@ -4025,14 +4064,14 @@ def select_speaker_editor():
     This is deliberately NOT part of the settings modal. A speaker name is
     transcript **metadata** for one meeting, not an app setting, so it gets its
     own action on the meeting screen (the ``s`` key). The list order is the
-    speaker order the transcript uses: entry 1 names speaker 1, and so on. There
-    is no "Speaker 1/2" concept in the UI - it is just names; the renderer falls
-    back to a readable ``Speaker N`` for any slot left unnamed.
+    speaker order the transcript uses: entry 1 names speaker 1, and so on.
+    Speakers beyond the end of the list keep the readable ``Speaker N`` fallback.
 
     Keys: up/down (or ``k``/``j``) move, Enter renames, ``a`` adds, ``d``
-    deletes, ``J``/``K`` reorder, ``s``/Esc saves, ``q``/Ctrl+C cancels. Changes are applied to the
-    engine as they are made, so the map stays live even if this is closed with
-    ``q``. Returns True when names were changed, False otherwise.
+    deletes, ``J``/``K`` reorder, and ``s``/Esc/``q``/Ctrl+C close. Clearing a
+    name removes that slot and shifts later names up. Changes are applied live,
+    so closing never rolls them back. Returns True when names were changed,
+    False otherwise.
     """
     from rich.console import Console
     from rich.table import Table
@@ -4063,8 +4102,7 @@ def select_speaker_editor():
         footer = (
             "  [cyan][↑/↓][/cyan] Select   [green][Enter][/green] Rename   "
             "[green][a][/green] Add   [red][d][/red] Delete   "
-            "[cyan][J/K][/cyan] Reorder   [green][s/Esc][/green] Save   "
-            "[red][q][/red] Cancel"
+            "[cyan][J/K][/cyan] Reorder   [green][s/Esc/q][/green] Close"
         )
         console.print(Panel(
             table,
@@ -4076,7 +4114,8 @@ def select_speaker_editor():
         ))
         console.print(
             "[dim]Names apply in order: the first name labels the first speaker. "
-            "Leave a slot out to keep the default 'Speaker N' label.[/dim]"
+            "Clearing a name deletes that slot and shifts later names up; "
+            "speakers past the end keep the default 'Speaker N' label.[/dim]"
         )
 
         key = _read_key()
@@ -4501,7 +4540,11 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
                 print(f"{RATE}Hz failed on '{device_info['name']}', trying default {default_rate}Hz (resampling to 16000Hz)...")
                 frames = perform_recording(INPUT_DEVICE_INDEX, default_rate)
                 if frames is not None:
-                    ACTUAL_RATE = 16000
+                    try:
+                        import scipy.signal  # noqa: F401
+                        ACTUAL_RATE = 16000
+                    except ImportError:
+                        ACTUAL_RATE = default_rate
         except Exception:
             pass
 
@@ -4546,7 +4589,9 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
     if frames is None:
         try:
             with silence_stderr():
-                default_idx = find_device_index('default') or find_device_index('pipewire')
+                default_idx = find_device_index('default')
+                if default_idx is None:
+                    default_idx = find_device_index('pipewire')
             if default_idx is not None and default_idx != INPUT_DEVICE_INDEX:
                 print(f"Device failed. Attempting fallback to system default (index {default_idx})...")
                 frames = perform_recording(default_idx, RATE)

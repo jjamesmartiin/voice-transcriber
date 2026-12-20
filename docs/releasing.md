@@ -29,10 +29,10 @@ git add -A && git commit -m "release: v1.3.1"
 git tag v1.3.1
 git push github main --tags        # remote 'github' == git@github.com:jjamesmartiin/voice-transcriber.git
 
-# 4. Wait for the `release` workflow to finish. Nothing is built until its
-#    `gate-tests` job has run `tests/shared` + `tests/linux`; it then creates the
-#    Release and attaches vt-x86_64.AppImage, the Windows zip, the setup.exe,
-#    REQUIREMENTS.txt and SHA256SUMS.txt. Watch it, or poll the release object:
+# 4. Wait for the `release` workflow to finish. Nothing is built until the Linux,
+#    Windows and macOS test gates pass and the tag matches __version__; assets
+#    upload to a private draft, checksums are verified, and the final job makes
+#    the release public. Watch it, or poll the release object:
 nix develop --command gh release view v1.3.1
 
 # 5. NOTHING TO DO FOR THE WEIGHTS OR THE llama-server BUNDLE. Each lives in
@@ -78,11 +78,12 @@ python -m pytest tests/shared/test_version_consistency.py
 
 `.github/workflows/release.yml` triggers on any pushed tag matching `v*`:
 
-0. **Gate (`ubuntu-latest`)**: job `gate-tests` runs `nix develop --command python -m pytest tests/shared tests/linux -q`. Both build jobs declare `needs: gate-tests`, so a red test on the tag stops the run before anything is attached — no binary reaches a release that the shared tier did not pass against it. `ci.yml` also triggers on `v*` tags now (a `branches:` filter does not match a tag push), so the tag has a full three-OS matrix behind it as well; the gate exists because a release must not depend on another workflow having been triggered.
-1. **Linux AppImage job (`ubuntu-latest`)**: installs Nix, runs `nix bundle --bundler github:ralismark/nix-appimage .#default` → `vt-x86_64.AppImage`, then generates `REQUIREMENTS.txt` and attaches both.
-2. **Windows Standalone ZIP job (`windows-latest`)**: installs dependencies, executes `platforms/windows/build_offline.py --no-model`, zips `dist/VoiceTranscriber` → `VoiceTranscriber-windows-x86_64.zip`, then compiles `platforms/windows/installer.iss` with the preinstalled `ISCC.exe` → `VoiceTranscriber-windows-x86_64-setup.exe` (the same bundle, as one downloadable file; see the installer notes below).
-3. `softprops/action-gh-release@v3` attaches the assets to the GitHub Release with `fail_on_unmatched_files: true`.
-4. **Checksum job (`ubuntu-latest`)**: job `checksums` has `needs: [appimage, windows-exe]`. It `gh release download`s the three just-attached binaries, runs `sha256sum` over them into `SHA256SUMS.txt`, and attaches that file with the same pinned `softprops/action-gh-release`. It is a separate job rather than a step in a build job because the binaries are built on two different runners: only a job that can see all of them can write one digest file covering them. No new action is added — `gh` and `sha256sum` are preinstalled on the image.
+0. **Gates**: `gate-tests` (Linux Nix shared+Linux tests plus tag/version validation), `gate-tests-windows`, and `gate-tests-macos` all check out the tag ref. Every build job depends on all three gates; a red test or mismatched tag stops before any asset is uploaded. All checkouts use the release tag ref, so a manual `workflow_dispatch` builds the tag it names rather than the dispatch branch.
+1. **Draft (`ubuntu-latest`)**: `create-draft` creates (or reuses) a **draft** GitHub Release and fails if the tag is already public.
+2. **Linux AppImage job (`ubuntu-latest`)**: installs Nix, runs the pinned `nix bundle` → `vt-x86_64.AppImage`, smoke-tests `help --json` with `--appimage-extract-and-run`, generates `REQUIREMENTS.txt`, and uploads both with `gh release upload` to the draft.
+3. **Windows Standalone ZIP job (`windows-latest`)**: installs dependencies, executes `platforms/windows/build_offline.py --no-model`, zips `dist/VoiceTranscriber` → `VoiceTranscriber-windows-x86_64.zip`, compiles `platforms/windows/installer.iss` with the preinstalled `ISCC.exe` → `VoiceTranscriber-windows-x86_64-setup.exe`, and uploads both to the draft.
+4. **Checksum job (`ubuntu-latest`)**: `checksums` needs `[appimage, windows-exe]`, downloads the three binaries from the draft, writes `SHA256SUMS.txt`, verifies it with `sha256sum -c`, and uploads it to the draft.
+5. **Publish job (`ubuntu-latest`)**: `publish` needs `[checksums]` and only then flips the draft public (`gh release edit --draft=false`). A failed build or checksum job leaves a private draft, never a partial public release.
 
 A release carries the **app runtime only** — no weights, no config, no source
 archive: GitHub attaches `Source code (zip)`/`(tar.gz)` to every tag by itself, so
@@ -234,7 +235,7 @@ NOTICE are bundled into the tar by the script and the license text lives at
 `config/licenses/Cohere-Apache-2.0.txt` (git-tracked).
 
 **Bumping the revision is a one-file change.** `REVISION` and
-`SAFETENSORS_SHA256` live only in `src/model_download.py`.
+`SAFETENSORS_SHA256` live only in `src/voice_transcriber/model_download.py`.
 `scripts/prepare_model_release.py` and `src/transcribe_cohere.py` import them
 (previously all three held their own copy, which could drift silently), and
 `tests/shared/test_model_download.py::test_model_revision_lives_only_in_model_download`
@@ -458,8 +459,8 @@ which is why publishing a bundle precedes a release that fetches it ("Release
 ordering" below).
 
 `release.yml` builds the AppImage on `ubuntu-latest` and the Windows ZIP on
-`windows-latest`, each with `fail_on_unmatched_files: true`, so a build that
-produces nothing fails the job instead of publishing a release with no asset.
+`windows-latest`; `gh release upload` fails if an expected file is missing, and
+the checksum/publish jobs only run after both builds succeed.
 Only `x86_64` is built — `aarch64-linux` and macOS packaging are open (see
 TODO.md); the asset names carry the architecture so a future arm build can attach
 to the same release.
@@ -662,11 +663,9 @@ nix develop --command env PYTHONPATH=src \
   untracked is excluded from `nix build` / `nix run`, shipping a build whose
   `main.py` imports a module that is not there. `git add` before building.
 - **`result/` is stale until rebuilt** — it symlinks to the last `nix build`.
-- **The release object does not exist until CI creates it.** `gh release upload`
-  against a tag with no Release object fails; wait for the workflow. (If you
-  genuinely need to get ahead of it, `gh release create v1.2.0 --verify-tag
-  --notes "..."` first — CI's `softprops` step will then attach the AppImage to
-  the existing release rather than creating a second one.)
+- **The release object is created as a draft by CI.** Wait for the workflow's
+  `publish` job before announcing a release; a failed job leaves a private draft
+  that can be deleted or re-run. CI refuses to overwrite a public release.
 - **`config/config.yaml` is a real user config** (untracked). Manual commands
   must not clobber it; restore anything you change.
 - **Don't `pkill -f "src/main.py"`** — the pattern matches the shell running the

@@ -551,7 +551,7 @@ class MeetingPipeline:
             return self._post_processor(text)
         from voice_transcriber import post_processor
 
-        return post_processor.clean_speech_transcription(text, skip_slm=True)
+        return post_processor.clean_speech_transcription(text, skip_slm=False)
 
     def _should_label(self, turns: list) -> bool:
         if self._label_override is not None:

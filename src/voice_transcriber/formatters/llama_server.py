@@ -51,6 +51,7 @@ records the remaining Windows note.
 
 from __future__ import annotations
 
+import atexit
 import json
 import ipaddress
 import logging
@@ -163,6 +164,9 @@ class BackendUnavailable(RuntimeError):
 _state: dict[str, Any] = {"proc": None, "url": None, "attached": False,
                           "spawn_failed_at": 0.0, "socket_dir": None}
 _lock = threading.Lock()
+#: Set by shutdown() so an in-progress spawn health loop can abandon quickly
+#: instead of holding _lock for up to SPAWN_TIMEOUT_S while cleanup waits.
+_spawn_cancel = threading.Event()
 
 #: Last few lines the server wrote to stderr, kept so a startup failure can be
 #: explained. A bounded deque rather than reading the pipe after the fact,
@@ -194,6 +198,7 @@ def _drain(proc: subprocess.Popen) -> None:
 def reset() -> None:
     """Terminate any spawned server and forget all state. For tests."""
     shutdown()
+    _spawn_cancel.clear()
     with _lock:
         _state.update({"proc": None, "url": None, "attached": False,
                        "spawn_failed_at": 0.0, "socket_dir": None})
@@ -1196,6 +1201,26 @@ def _health_ok(url: str, timeout: float = 1.0) -> bool:
         return False
 
 
+def _stop_process(proc) -> None:
+    """Terminate and reap one child, never leaving a zombie behind."""
+    if proc is None:
+        return
+    try:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+    except Exception:
+        logger.debug("could not terminate llama-server", exc_info=True)
+    try:
+        proc.kill()
+        proc.wait(timeout=5)
+    except Exception:
+        logger.debug("could not reap llama-server", exc_info=True)
+
+
 def _terminate() -> None:
     """Kill a spawned server. Never touches an attached one."""
     proc = _state.get("proc")
@@ -1203,22 +1228,14 @@ def _terminate() -> None:
     _state["proc"] = None
     _state["url"] = None
     _state["socket_dir"] = None
-    if proc is not None:
-        try:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
-        except Exception:
-            logger.debug("could not terminate llama-server", exc_info=True)
+    _stop_process(proc)
     if socket_dir:
         shutil.rmtree(socket_dir, ignore_errors=True)
 
 
 def shutdown() -> None:
     """Terminate the spawned server, if any. Safe to call at any time."""
+    _spawn_cancel.set()
     with _lock:
         _terminate()
 
@@ -1243,6 +1260,7 @@ def _ensure_server(model: str | None = None) -> str:
         return url
 
     with _lock:
+        _spawn_cancel.clear()
         if _state.get("proc") is not None and _state.get("url"):
             if _state["proc"].poll() is None:
                 return _state["url"]
@@ -1292,6 +1310,11 @@ def _ensure_server(model: str | None = None) -> str:
         spawned_at = time.monotonic()
         deadline = spawned_at + SPAWN_TIMEOUT_S
         while time.monotonic() < deadline:
+            if _spawn_cancel.is_set():
+                _stop_process(proc)
+                if spawn_dir:
+                    shutil.rmtree(spawn_dir, ignore_errors=True)
+                raise BackendUnavailable("llama-server startup was cancelled")
             if proc.poll() is not None:
                 tail = "\n".join(_stderr_tail)
                 if spawn_dir:
@@ -1315,8 +1338,7 @@ def _ensure_server(model: str | None = None) -> str:
                 return url
             time.sleep(_HEALTH_POLL_S)
 
-        _terminate()
-        proc.kill()
+        _stop_process(proc)
         if spawn_dir:
             shutil.rmtree(spawn_dir, ignore_errors=True)
         _state["spawn_failed_at"] = time.monotonic()
@@ -1342,6 +1364,9 @@ def warm() -> None:
     except Exception:
         logger.debug("unexpected failure while warming the formatter server",
                      exc_info=True)
+
+
+atexit.register(shutdown)
 
 
 def describe() -> dict[str, Any]:

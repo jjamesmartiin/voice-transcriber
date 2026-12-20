@@ -130,12 +130,14 @@ def run():
 
         def runner():
             md.set_status_handler(on_status)
+            md.set_prompt_allowed(False)
             try:
                 job["result"] = work()
             except Exception as exc:  # surfaced in a dialog, never a traceback
                 job["error"] = exc
             finally:
                 md.set_status_handler(None)
+                md.set_prompt_allowed(None)
                 progress.update(pct=100, text="Done.")
 
         job["thread"] = threading.Thread(target=runner, name="vt-setup-window",

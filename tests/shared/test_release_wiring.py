@@ -22,6 +22,7 @@ RELEASE_WORKFLOW = WORKFLOWS / "release.yml"
 RELEASING_DOC = REPO_ROOT / "docs" / "releasing.md"
 
 GATE_JOB = "gate-tests"
+GATE_JOBS = ("gate-tests", "gate-tests-windows", "gate-tests-macos")
 BUILD_JOBS = ("appimage", "windows-exe")
 SHARED_TIER = "python -m pytest tests/shared tests/linux -q"
 
@@ -64,8 +65,36 @@ class TestReleaseIsGated:
             needs = jobs[job].get("needs") or []
             if isinstance(needs, str):
                 needs = [needs]
-            assert GATE_JOB in needs, (
-                f"{job} can attach binaries without {GATE_JOB} passing")
+            for gate in GATE_JOBS:
+                assert gate in needs, (
+                    f"{job} can attach binaries without {gate} passing")
+
+    def test_every_checkout_uses_the_release_tag_ref(self):
+        jobs = _load(RELEASE_WORKFLOW)["jobs"]
+        for job_name, job in jobs.items():
+            for step in job.get("steps", []):
+                if str(step.get("uses", "")).startswith("actions/checkout@"):
+                    ref = str(step.get("with", {}).get("ref", ""))
+                    assert "github.event.inputs.tag_name" in ref, (
+                        f"{job_name} checks out the dispatch branch, not the tag")
+
+    def test_the_gate_verifies_tag_matches_package_version(self):
+        jobs = _load(RELEASE_WORKFLOW)["jobs"]
+        text = yaml.safe_dump(jobs[GATE_JOB])
+        assert "voice_transcriber.__version__" in text
+        assert "Validate tag matches the app version" in text
+
+    def test_assets_are_uploaded_to_a_draft_and_published_only_after_checksums(self):
+        jobs = _load(RELEASE_WORKFLOW)["jobs"]
+        draft = jobs.get("create-draft") or {}
+        assert draft, "no draft-release job"
+        assert "--draft" in yaml.safe_dump(draft)
+        publish = jobs.get("publish") or {}
+        needs = publish.get("needs") or []
+        if isinstance(needs, str):
+            needs = [needs]
+        assert "checksums" in needs, "publish can happen before checksums are uploaded"
+        assert "--draft=false" in yaml.safe_dump(publish)
 
 
 class TestReleaseIsChecksummed:
@@ -83,14 +112,14 @@ class TestReleaseIsChecksummed:
 
     def test_the_checksum_file_is_uploaded_as_a_release_asset(self):
         jobs = _load(RELEASE_WORKFLOW)["jobs"]
-        uploads = [
-            s for s in jobs["checksums"]["steps"]
-            if str(s.get("uses", "")).startswith("softprops/action-gh-release")
+        scans = [
+            str(s.get("run", "")) for s in jobs["checksums"]["steps"]
         ]
+        uploads = [r for r in scans if "gh release upload" in r]
         assert uploads, "SHA256SUMS.txt is written but never attached"
-        files = uploads[-1]["with"]["files"]
-        assert "SHA256SUMS.txt" in files
-        assert uploads[-1]["with"].get("fail_on_unmatched_files") is True
+        assert "SHA256SUMS.txt" in uploads[-1]
+        assert "sha256sum -c" in " ".join(scans), (
+            "checksums are never verified before publishing")
 
     def test_every_action_stays_pinned_to_a_full_sha(self):
         """No floating tags and no unpinned new action can sneak in."""

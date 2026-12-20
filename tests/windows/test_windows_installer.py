@@ -98,8 +98,8 @@ class TestReleaseWiring:
         assert "installer.iss" in workflow
         assert "ISCC.exe" in workflow
         assert "Inno Setup 6.3+" in workflow  # fails loudly if ISCC is missing
-        assert "./dist/installer/*-setup.exe" in workflow
-        assert "fail_on_unmatched_files: true" in workflow
+        assert "./dist/installer/VoiceTranscriber-windows-x86_64-setup.exe" in workflow
+        assert "gh release upload" in workflow
 
     def test_the_asset_name_and_installer_output_agree(self):
         """A rename on one side only would publish nothing, or publish under a
@@ -145,5 +145,4 @@ class TestPEVersionMetadata:
         assert "New-SelfSignedCertificate" in text
         assert "Set-AuthenticodeSignature" in text
         assert "Cert:\\CurrentUser\\Root" in text
-
 

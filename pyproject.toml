@@ -9,6 +9,7 @@ description = "Real-time voice dictation with streaming VAD, Cohere ASR backend,
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
+keywords = ["dictation", "speech-to-text", "offline", "asr", "linux", "wayland"]
 authors = [
     {name = "James Martin"}
 ]
@@ -67,19 +68,38 @@ eval = [
     "datasets",
     "gtts",          # eval/build_eval.py synthesises the "technical" slice with it
 ]
-gui = [
-    "tkinter",
-]
 
 [project.scripts]
 vt = "voice_transcriber.main:cli"
+vt-dictionary = "voice_transcriber.dictionary:main"
+vt-command-controller = "voice_transcriber.command_controller:main"
+
+[project.urls]
+Homepage = "https://github.com/jjamesmartiin/voice-transcriber"
+Repository = "https://github.com/jjamesmartiin/voice-transcriber"
+Issues = "https://github.com/jjamesmartiin/voice-transcriber/issues"
+Changelog = "https://github.com/jjamesmartiin/voice-transcriber/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
+# The source tree uses the compatibility shims in src/ as bare top-level
+# imports (``import t2``, ``import hal``); ship them in wheels too so a clean
+# non-editable install works the same as a checkout.
+py-modules = [
+    "accent", "audio_state", "command_controller", "console_text", "control",
+    "diarize", "dictionary", "doctor", "formatter", "hal", "hotkeys",
+    "keybinds", "logging_setup", "main", "meeting", "meeting_pipeline",
+    "micro_batcher", "model_download", "notifications", "paths",
+    "post_processor", "setup_window", "slm_client", "stats", "t2",
+    "transcribe2", "transcribe_cohere", "tui", "tui_ratatui",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["voice_transcriber*"]
+
+[tool.setuptools.package-data]
+voice_transcriber = ["sounds/*.mp3", "data/*.yaml"]
 
 # ---------------------------------------------------------------------------
 # Linting

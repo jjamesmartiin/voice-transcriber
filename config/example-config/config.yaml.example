@@ -71,15 +71,15 @@ auto_type_auto_punctuate: false
 # Mode Preset (Formatting & Capitalization Style)
 # Controls grammar rules, casing, and punctuation styles for output.
 # Selectable at runtime via 'Mode Preset' in the settings modal [s/S/,].
-# Available Presets:
-#   - "default"             : Standard capitalization, grammar, and full punctuation with terminal period.
-#   - "casual"              : Standard capitalization and internal commas, but omits the trailing period.
-#   - "autocorrect"         : Phone-style capitalization (sentence starts and capital 'I'), with all punctuation stripped.
+# Available Presets (canonical ids; old switcher names remain aliases):
+#   - "full"                : Standard capitalization, grammar, and full punctuation with terminal period.
+#   - "no_terminal_period"  : Standard capitalization and internal commas, but omits the trailing period.
+#   - "no_punctuation"      : Phone-style capitalization (sentence starts and capital 'I'), with all punctuation stripped.
 #   - "aesthetic_lowercase" : All lowercase (even 'i'), but internal/expressive punctuation kept (no trailing period).
 #   - "gen_z"               : Pure Gen Z mode: all lowercase, zero punctuation, zero grammar enforcement.
-# (Backwards-compatible aliases: punctuation_mode: "full" | "no_terminal_period" | "no_punctuation" | "lowercase_no_punctuation")
-# Default: "default"
-preset: "default"
+# (Backwards-compatible aliases: default, casual, autocorrect, lowercase_no_punctuation)
+# Default: "full"
+punctuation_mode: "full"
 
 # ------------------------------------------------------------------------------
 # List Formatting (Structured Output)
@@ -183,8 +183,9 @@ meeting_output_format: "text"
 # `python src/main.py formatter <off|on>`.
 #   - "off" : the shipped default; the dictation path is byte-identical to a
 #             build without this feature.
-#   - "on"  : rewrite locally. Needs the formatter model (a separate ~462 MiB
-#             download, prompted for on first use) and uses no network at run time.
+#   - "on"  : rewrite locally. Needs the formatter model (~462 MiB, installed
+#             with `formatter-download` — no stdin prompt under a TUI) and uses
+#             no network at run time.
 # Requires a model download, so this ships off. It is also skipped, whatever
 # this is set to, when cleanup_mode is "off": that mode promises nothing is
 # deleted and the formatter's whole job is deleting fillers and false starts.
@@ -318,7 +319,7 @@ sound_theme: "proximity"
 # UI Color Theme
 # Accent color for the terminal UI (the ratatui frontend and the Rich fallback).
 # Available Options:
-#   - "auto"      : Follow the desktop's accent color (GNOME today), else the
+#   - "auto"      : Follow the desktop's accent color (GNOME/KDE), else the
 #                   terminal heuristic, else green
 #   - "green" | "cyan" | "blue" | "magenta" | "yellow" | "red" | "white"
 # Default: "auto"

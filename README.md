@@ -166,11 +166,11 @@ for the platform you are targeting.
 | **CPU** | `x86_64` or `arm64`. Inference is **CPU-only** — no GPU is required or used. |
 | **RAM / Memory** | **8 GB minimum (16 GB recommended)**. Default model consumes ~4.7 GiB resident memory (RSS). |
 | **Disk (running from source)** | ~4 GB for the Cohere weights (`model.safetensors` is 3.9 GB) plus ~1.5 GB for the Python environment. Budget ~10–12 GB during first-time archive decompression and extraction. |
-| **Disk (standalone Windows EXE)** | ~6 GB — the bundle carries its own Python, PyTorch, and the full 3.9 GB model. |
+| **Disk (standalone Windows release)** | ~1.1 GB for the model-free app bundle, plus ~4 GB after the first-run weights download (~6 GB total). A locally built weights-bundled EXE is ~6–7 GB. |
 | **Network** | ~2.8 GB download on **first launch only**, for the compressed model weights. Fully offline afterwards. Set `VT_AUTO_DOWNLOAD_MODEL=0` to skip the download and supply weights yourself. |
 | **Model weights** | Auto-installed on first run, or provided via `VT_MODEL_DIR` / a local `models/cohere/`. The download is split-xz and needs ~2.8 GB down / ~4 GB on disk. |
-| **Optional on-device formatter** | Off by default. Needs a `llama-server` binary and ~462 MiB for the S1-mini Q4 GGUF. The first-use prompt (or the `formatter-download` verb) fetches a pinned, SHA-256-verified `llama-server` into the app's data dir, and the weights from GitHub Releases (the shared `PREREQUISITES` release). Bring your own backend with `VT_FORMATTER_BINARY`, attach to a running one with `VT_FORMATTER_SERVER_URL`, or supply weights locally via `models/formatter/`. The pinned backend is Windows x64, and needs the executable **and** its DLLs plus the Microsoft VC++ Redistributable. |
-| **Optional meeting mode (diarization)** | Off by default. Needs ~40 MB for the two sherpa-onnx graphs (pyannote segmentation + 3D-Speaker VoxCeleb English). Auto-installed from GitHub Releases (the shared `PREREQUISITES` release), or supply weights locally via `models/diarization/`. |
+| **Optional on-device formatter** | Off by default. Needs a `llama-server` binary and ~462 MiB for the S1-mini Q4 GGUF. Under a full-screen TUI the first use reports the model/size and waits for the explicit `formatter-download` verb (a standalone CLI invocation may prompt); the fetch installs the pinned, SHA-256-verified backend (Windows x64) and weights from the shared `PREREQUISITES` release. The Nix/AppImage build bundles `llama-server`; elsewhere bring your own with `VT_FORMATTER_BINARY`, attach with `VT_FORMATTER_SERVER_URL`, or supply weights locally via `models/formatter/`. The Windows backend needs its DLLs plus the Microsoft VC++ Redistributable. |
+| **Optional meeting mode (diarization)** | Off by default. Needs ~40 MB for the two sherpa-onnx graphs (pyannote segmentation + 3D-Speaker VoxCeleb English). The registry declares the bundle, but there is **no in-app download verb yet**: install it offline with `python src/voice_transcriber/model_download.py --model diarization --from <bundle> --dest <dir>` (or place the files under `models/diarization/`). Without the graphs, `diarization: on` safely produces one speaker. |
 | **Audio** | A working microphone exposed as the system default input device. |
 | **Python** | **3.10+** — only needed to run from source or to build. The Nix package and the Windows EXE bundle their own interpreter. |
 
@@ -199,7 +199,7 @@ for the platform you are targeting.
 | **Microphone** | Windows Settings → Privacy & security → Microphone → allow **microphone access** and **let desktop apps access your microphone**. |
 | **Path length** | Keep the checkout at a short path (e.g. `C:\voice-transcriber`) or enable `LongPathsEnabled`, otherwise `pip` fails with `[WinError 206]`. `scripts\setup.bat` offers to enable it via one UAC prompt. |
 | **Admin** | Not normally required. Only the optional long-path registry change prompts for elevation. |
-| **Frontend** | The Rich (Python) frontend is the default on native Windows; the ratatui TUI is opt-in via `VT_TUI_BIN`. |
+| **Frontend** | The Rich (Python) frontend is the only frontend on stock native Windows CPython (no `socket.AF_UNIX`; the Rust crate is Unix-only). |
 
 ### macOS (Darwin)
 
@@ -235,7 +235,9 @@ bundled ALSA has no `/usr/share/alsa/alsa.conf`).
 **Alternative: the AppImage — no Nix, no Python, no setup.** Grab
 `vt-x86_64.AppImage` from the [releases page](https://github.com/jjamesmartiin/voice-transcriber/releases),
 `chmod +x` it, and run it. It bundles Python, PyTorch and the clipboard tools,
-so it works on any glibc **x86_64** distro. The weights are **not** bundled: it
+so it works on glibc **x86_64** distros where unprivileged user namespaces are
+allowed (some Ubuntu 24.04+ hosts restrict them via AppArmor; see the AppImage
+note below). The weights are **not** bundled: it
 downloads them on first run, or reads a `model-bundle/` directory placed next to
 the `.AppImage` (or set `VT_MODEL_SOURCE_DIR`) for a fully offline install.
 
@@ -252,6 +254,10 @@ chmod +x vt-x86_64.AppImage
 >   (udev rule). **Typing:** `ydotool` on Wayland or `xdotool` on X11.
 > - **GPU:** the bundle is **CPU-only**; CUDA needs host drivers and a
 >   CUDA-enabled build (run from source / Nix).
+> - **Ubuntu 24.04+ / AppArmor user namespaces:** the pinned AppImage runtime
+>   creates a user namespace; where `kernel.apparmor_restrict_unprivileged_userns=1`
+>   blocks that, launch fails before the app starts. Use `nix run .` or the
+>   source install on those hosts until the bundler is replaced.
 > - **NixOS:** the bundled ALSA cannot find a config file (there is no
 >   `/usr/share/alsa/alsa.conf`), so PortAudio fails to initialise. Point it at
 >   the host copy — `ALSA_CONFIG_PATH=/nix/store/...-alsa-lib-*/share/alsa/alsa.conf`,
@@ -319,7 +325,7 @@ scripts\run.bat doctor --fix      # Windows (no PipeWire: reported as unchecked,
 | :--- | :--- |
 | **Your bound chords** (hold) — default **`Alt+Shift`** | **Push-to-Talk.** Hold while speaking; release to transcribe and paste/type into the active window. Any number of chords can be bound, including remapped and single keys (`f13`); see [Push-to-talk bindings](#push-to-talk-bindings). |
 | **`Space`** (tap while holding a bound chord) | **Hands-Free Latch.** Release the keys and keep speaking; tap your chord again when finished. |
-| **Middle-click** (hold) | **Mouse Push-to-Talk.** A press is buffered for a ~250 ms hold delay: releasing before it leaves the click a normal middle click, holding past it starts recording and the release stops it. On Linux a tap under ~100 ms is replayed untouched; a longer hold is swallowed so no primary-selection paste leaks. |
+| **Middle-click** (hold) | **Mouse Push-to-Talk (opt-in; default off).** A press is buffered for a ~250 ms hold delay: releasing before it leaves the click a normal middle click, holding past it starts recording and the release stops it. On Linux a tap under ~100 ms is replayed untouched; a longer hold is swallowed so no primary-selection paste leaks. Enable it in Settings → Hotkey: Mouse (PTT). |
 | **Left+right click** (within ~50 ms) | **Enter.** While mouse mode is on, a near-simultaneous left+right click is swallowed and replayed as one `Enter` keystroke. |
 | **`Ctrl`** (held at release) | **Clipboard override.** Forces clipboard output for this utterance even when auto-type is enabled. |
 | **`Space`** / **`Enter`** (in terminal) | **Start / stop recording.** Tap to start, tap again to stop — hands-free once started. |
@@ -338,6 +344,12 @@ same actions with the [Control API](#control-api).
 > finish. Or tap `Space` in the terminal to start and tap it again to stop. While
 > holding your chord, tapping `Space` *latches* the recording: let go of both
 > keys and keep talking, then tap your chord again to finish.
+
+While a **meeting capture** is active, the meeting screen owns a scoped key map:
+`Space`/`Enter` start/stop the meeting, `s`/`S` opens the speaker-name editor,
+and `q`/`Esc`/`Ctrl+C` quit (which cancels an in-progress finalize). `,` and
+`r` are intentionally unbound there; see
+[`docs/meeting_mode.md`](docs/meeting_mode.md).
 
 ### Push-to-talk bindings
 
@@ -419,6 +431,8 @@ python src/main.py output type_fast
 python src/main.py mute
 python src/main.py help          # every verb
 python src/main.py help --json   # machine-readable verb catalogue
+python src/main.py --version     # app version (also -V)
+python src/main.py --help        # usage and verb summary
 ```
 
 Running `python src/main.py` with no verb still launches the app. Add `--json`
@@ -464,11 +478,12 @@ than guessing).
 **Voice command controller.** For hands-free control, the engine's
 `command-mode on` capture never types or copies; the bundled controller client
 matches exact allowlisted phrases from a YAML file to `argv` actions (no shell,
-dry-run by default, confirmation for actions you mark confirmable):
+dry-run by default, confirmation by default — set `confirm: false` to opt an
+action out):
 
 ```bash
 python src/command_controller.py path
-python src/command_controller.py match "open browser" --commands config/commands.yaml
+python src/command_controller.py match "open browser"
 python src/command_controller.py run --execute
 ```
 
@@ -501,7 +516,7 @@ divider per transcription.</sub>
 Both frontends share the same visual layout and keyboard model — `s`/`S`/`,`
 for settings, `Space`/`Enter` to record — with the microphone and theme
 sub-pickers reached from inside the settings modal:
-- **Interactive Modal Pickers**: `⚙️ Settings & Configuration`, `🎤 Microphone Input Device`, and `🎨 Select UI Color Theme` overlays with real-time search filtering, arrow/Tab navigation, and in-place toggling. The microphone picker shows a **live level for every visible device at once** — one capture stream per row — so you can see which mic is actually hearing you instead of selecting one and hoping. Streams follow the visible rows, so the search box also narrows what is monitored.
+- **Interactive Modal Pickers**: `⚙️ Settings & Configuration`, `🎤 Microphone Input Device`, and `🎨 Select UI Color Theme` overlays with real-time search filtering, arrow/Tab navigation, and in-place toggling. In the ratatui picker (the default on Linux/macOS), the microphone list shows a **live level for every visible device at once** — one capture stream per row — so you can see which mic is actually hearing you instead of selecting one and hoping. Streams follow the visible rows, so the search box also narrows what is monitored. The Rich picker (used on native Windows or with `VT_TUI=rich`) lists/search/rescans devices without level meters.
 - **Inline CLI Prompt Stream**: Responsive status prompt line with active mic, model, sound, output mode, trailing space, punctuation, numbers, and mouse hold badges.
 - **Clean Word-Wrapped Transcriptions**: Direct terminal scrollback with timing metadata dividers and zero border interference for 100% clean copy-paste.
 - **Persistent Time-Saved Counter**: every transcription divider carries a `⚡ saved: +14s (session: 2m 15s · total: 1h 20m)` badge — the time dictation saved versus typing, the running session total, and an **all-time total that survives restarts**. The estimate uses the `typing_wpm` setting.
@@ -666,9 +681,11 @@ next to the weights recording the upstream repo, revision and sha256.
 
 ### Offline by design
 
-The weights are the *only* thing the app ever fetches, and it fetches them once,
-from a **GitHub release asset** (not the Hugging Face Hub), verifying every byte
-by SHA-256. After that first install, the whole pipeline is local:
+The required ASR weights are the only thing fetched automatically, once, from a
+**GitHub release asset** (not the Hugging Face Hub), with every byte verified by
+SHA-256. Optional formatter/diarization bundles and the pinned `llama-server`
+are fetched only when you explicitly request/install them. After installation,
+the whole pipeline is local:
 
 * **ASR** loads the snapshot from disk with `local_files_only=True` — no runtime
   `huggingface.co` call and no HF token.
@@ -727,7 +744,7 @@ feature.
 | :--- | :--- | :--- |
 | `meeting` | `off`, `on` | `off` |
 | `meeting_spill_minutes` | 1–240 | `10` |
-| `meeting_output_dir` | path | `meetings` (repo-local, gitignored) |
+| `meeting_output_dir` | path | `meetings` (repo-local in a checkout; `<data-dir>/meetings/` in a packaged install) |
 | `meeting_output_format` | `text`, `json`, `markdown` | `text` |
 | `diarization` | `off`, `on` | `off` |
 | `diarization_speakers` | `auto`, `2`–`8` | `auto` |
@@ -738,7 +755,7 @@ Start and stop a capture with `python src/main.py meeting-start` / `meeting-stop
 `diarization: on`, the pass labels each turn with its speaker (`Speaker 1`,
 `Speaker 2`, …); `off` never loads the model and produces a single-speaker
 transcript. `diarization_speakers` is only a hint. All three diarization keys are
-on the settings modal in both Python frontends and in the config file.
+on the settings modal in both frontends and in the config file.
 
 **Speaker names** are transcript metadata, not configuration: they are an ordered
 list you edit live on the meeting screen, or set without a TUI with
@@ -747,15 +764,17 @@ the end of the list fall back to the readable `Speaker N` label). The map is rea
 when the document is written, so a rename applies to the finished transcript;
 `status` reports it as `speakers`.
 
-Meeting transcripts land in a repo-local, gitignored `<repo>/meetings/` by
-default; an absolute `meeting_output_dir` is used as-is, and
+Meeting transcripts land in a repo-local, gitignored `<repo>/meetings/` in a
+checkout (and `<data-dir>/meetings/` in a packaged install) by default; an
+absolute `meeting_output_dir` is used as-is, and
 `VT_MEETING_OUTPUT_DIR` always wins. See
 [`docs/meeting_mode.md`](docs/meeting_mode.md).
 
 > **Diarization needs the two sherpa-onnx graphs**, which are a registered
-> bundle but have no in-app download path yet — place them under the model
-> directory (see [Model Weights](#model-weights--offline-operation)). Without
-> them, `diarization: on` degrades to one speaker rather than failing.
+> bundle but have no in-app download verb yet — install them offline or place
+> them under the model directory (see
+> [Model Weights](#model-weights--offline-operation)). Without them,
+> `diarization: on` degrades to one speaker rather than failing.
 
 ---
 
@@ -767,8 +786,10 @@ default; an absolute `meeting_output_dir` is used as-is, and
 | **Windows (offline EXE)** | `scripts\build.bat` (or `powershell -ExecutionPolicy Bypass -File .\platforms\windows\build.ps1`) | `dist/VoiceTranscriber/` (PyInstaller `--onedir`, bundles the model) |
 | **Windows (model-free)** | `scripts\build.bat --no-model` | `dist/VoiceTranscriber/` (~1.1 GB; weights installed on first run) |
 
-The Windows build is self-contained (~6 GB: Python + PyTorch + the 3.9 GB Cohere
-model) and needs no Python install on the target machine. See
+The release Windows installer/ZIP ships a model-free self-contained app (~1.1 GB;
+the Cohere weights download on first run), while a local build can bundle the
+~3.9 GB model for a ~6–7 GB offline bundle. Neither needs Python on the target
+machine. See
 [`platforms/windows/plan-to-compile.md`](platforms/windows/plan-to-compile.md).
 
 > **Airgapped / offline installs (any OS).** The app and the weights ship
@@ -846,7 +867,7 @@ Supported options:
   layout, and the blank lines are applied on the clipboard path — with auto-type on the text
   stays one paragraph, because a newline is an Enter keypress in whatever window has focus.
 - `sound_theme`: audio cue pack — `proximity` (default), `pop`, `chime`, or `silent`.
-- `ui_theme`: `auto` (default: follow your desktop's accent color — GNOME's `accent-color` today — falling back to the terminal heuristic and then green) or one of `green`, `cyan`, `blue`, `magenta`, `yellow`, `red`, `white`. `VT_UI_THEME` overrides it per session.
+- `ui_theme`: `auto` (default: follow your desktop's accent color — GNOME 47+'s `accent-color` or KDE Plasma's `kdeglobals` `AccentColor` — falling back to the terminal heuristic and then green) or one of `green`, `cyan`, `blue`, `magenta`, `yellow`, `red`, `white`. `VT_UI_THEME` overrides it per session.
 - `typing_wpm`: words-per-minute typing baseline used for the `⚡ saved` estimate (default `40`; preset cycling lives in the `wpm` control verb).
 - `dictionary`: key-value map of custom phrase replacements (see `config/dictionary.yaml`).
 - `dictionary_file`: path to an external YAML/JSON dictionary; takes precedence over the inline `dictionary` map.
@@ -944,7 +965,7 @@ Voice Transcriber automatically layers two dictionaries at runtime with zero lat
    - Shipped with the repository for shared developer tools, cloud infrastructure, and open-source packages (`kubectl`, `NixOS`, `systemctl`, `GitHub`, `0xDEADBEEF`, `UART`, etc.).
 2. **Personal / Local Dictionary (`config/dictionary.local.yaml`)**:
    - **Gitignored** (`.gitignore`).
-   - Private to your machine. Used for personal system hostnames (`home-jamesm5`), family/coworker names, client names, private project codenames, or personal addresses.
+   - Private to your machine. Used for personal system hostnames (`workstation-1`), family/coworker names, client names, private project codenames, or personal addresses.
    - Simply copy `config/dictionary.local.yaml` to transfer your personal vocabulary between computers!
 
 Local definitions take precedence over common definitions if there is an overlap.
@@ -955,7 +976,7 @@ You can add, list, remove, or test dictionary entries directly from the terminal
 
 ```bash
 # Add to your personal dictionary (default, gitignored)
-python src/dictionary.py add "home dash james m5" "home-jamesm5"
+python src/dictionary.py add "work station one" "workstation-1"
 python src/dictionary.py add "john doe" "John Doe"
 
 # Add to the common dictionary (tracked in git)
@@ -963,8 +984,8 @@ python src/dictionary.py add --common "cube ctl" "kubectl"
 python src/dictionary.py add --common "deep seq" "Deepseek"
 
 # Test how a sentence is transformed by the combined dictionaries
-python src/dictionary.py test "i deployed on home dash james m5 using cube ctl"
-# Output: "I deployed on home-jamesm5 using kubectl."
+python src/dictionary.py test "i deployed on work station one using cube ctl"
+# Output: "I deployed on workstation-1 using kubectl."
 
 # List current dictionary entries (shows [common] vs [local] tags)
 python src/dictionary.py list
@@ -975,7 +996,7 @@ python src/dictionary.py list --local
 python src/dictionary.py path
 
 # Remove an entry
-python src/dictionary.py remove "home dash james m5"
+python src/dictionary.py remove "work station one"
 ```
 
 ### Manual YAML Editing
@@ -1070,6 +1091,64 @@ widen `triggers_before` instead.
 no trace in a normal log; turn it on for a session while you add or tune a rule.
 
 ---
+
+## Privacy, Files & Uninstall
+
+Voice Transcriber has no accounts, telemetry, analytics, crash reporting or
+update check. Network access happens only for (a) the one-time required ASR
+weights download on first run, unless `VT_AUTO_DOWNLOAD_MODEL=0`, and (b)
+explicit optional downloads such as `formatter-download` or a manually invoked
+diarization bundle install. `VT_FORMATTER_ALLOW_REMOTE` and
+`VT_VLLM_ALLOW_REMOTE` are deliberate opt-ins for remote endpoints; by default
+local services stay on loopback or a private `AF_UNIX` socket.
+
+Everything created on disk lives under the per-user data directory
+(`$XDG_DATA_HOME/vt`, `~/.local/share/vt`, or `%LOCALAPPDATA%\vt`) unless you
+run from a checkout or override a path:
+
+| File / directory | Contents | Remove to reset |
+| :--- | :--- | :--- |
+| `models/` | ASR weights plus optional formatter/diarization models and `SOURCE.json` | re-downloads on next launch |
+| `audio_device_config.json` or `<repo>/config/config.yaml` | settings | settings reset to shipped defaults |
+| `config/dictionary*.yaml` (or `<repo>/config/`) | personal/common dictionaries | personal vocabulary |
+| `stats.json` | lifetime words/time totals | all-time badge totals |
+| `vt.log` (+ up to 3 rotated logs) | diagnostics, `0600` on POSIX | logs |
+| `meetings/` | meeting transcript artifacts | saved meeting transcripts |
+
+**Log privacy:** the default log level is `WARNING`, which does not record
+transcripts. Setting `VT_LOG_LEVEL=DEBUG` *does* log dictated text (and copied
+text) into `vt.log` for troubleshooting; turn it back off afterward and delete
+the log if it contains sensitive speech. Clipboard contents are managed by the
+committed desktop tools (`wl-copy`, `xclip`, `pbcopy`, Win32 clipboard); meeting
+captures spill to a temporary file only above the configured threshold and the
+temporary file is deleted on every finish/failure path.
+
+**Uninstall:** remove the app itself with your install method
+(`nix profile remove`, delete `vt-x86_64.AppImage`, uninstall from *Apps &
+features* on Windows, or delete the checkout/venv), then delete the data
+directory above if you also want to remove weights, settings, stats, logs and
+transcripts. On Windows the uninstaller intentionally leaves
+`%LOCALAPPDATA%\vt` and any hand-placed `models\` directory untouched.
+
+## Accessibility
+
+The app is categorized as an accessibility utility and is designed to be usable
+without a mouse:
+
+- **Terminal operation:** `Space`/`Enter` start and stop dictation, `s`/`S`/`,`
+  opens settings (there is deliberately no global settings hotkey), `r` resets
+  the terminal/bridge, and `q`/`Esc`/`Ctrl+C` quits. While holding a
+  push-to-talk chord, tapping `Space` latches hands-free recording.
+- **Mouse push-to-talk is opt-in** (off by default), so keyboard-only users are
+  not forced into a pointer gesture.
+- **Color is never the only cue:** state badges and labels carry text (`[ON]`,
+  `[OFF]`, `[ACTIVE]`, `[HELD]`), and `ui_theme` supports a high-contrast choice
+  of green/cyan/blue/magenta/yellow/red/white or `auto`.
+- **Known gaps:** the Rust/Rich TUIs use an alternate screen/full-screen modals
+  whose behavior depends on the terminal's screen-reader support; there are no
+  spoken state announcements yet. On Wayland, global hotkeys and synthetic
+  typing require kernel input access (`input` group, `/dev/uinput`) or
+  `ydotool`; document these requirements in your deployment.
 
 ## License
 

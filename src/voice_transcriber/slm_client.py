@@ -56,13 +56,18 @@ def _sanitize_slm_output(input_text: str, output_text: str) -> str:
     if "'" in clean_output:
         clean_output = re.sub(r"(?<!\w)'(?=\w)|(?<=\w)'(?!\w)|(?<=[.,;:!?])'(?=\s|$)", '', clean_output)
     if '‘' in clean_output or '’' in clean_output:
-        clean_output = re.sub(r"[‘’]", '', clean_output)
+        # Preserve curly apostrophes inside words ("it’s" -> "it's"), removing
+        # only quotation marks that sit at word boundaries.
+        clean_output = re.sub(r"(?<!\w)[‘’]|[‘’](?!\w)", '', clean_output)
+        clean_output = clean_output.replace("’", "'").replace("‘", "'")
     # Remove markdown artifacts (code fences, backticks, bold/italic markers)
     if '`' in clean_output or '*' in clean_output or '_' in clean_output or '#' in clean_output:
         clean_output = re.sub(r'`{1,3}|\*\*|\*|__|#{1,6}\s?', '', clean_output)
 
-    # Normalize spacing after punctuation and stray punctuation sequences
-    clean_output = re.sub(r'([,.!?;:])([a-zA-Z0-9])', r'\1 \2', clean_output)
+    # Normalize spacing after sentence punctuation without mangling decimals
+    # (2.5), domains (example.com), times (10:30), or thousands separators.
+    clean_output = re.sub(r'([,!?;])([a-zA-Z])', r'\1 \2', clean_output)
+    clean_output = re.sub(r'\.([A-Z][a-z])', r'. \1', clean_output)
     clean_output = re.sub(r'([.!?])\s*[.,;:]+', r'\1', clean_output)
     clean_output = re.sub(r'\s+([,.;:])', r'\1', clean_output)
     clean_output = re.sub(r'([,.;:])\s*([,.;:])', r'\1', clean_output)
@@ -172,6 +177,18 @@ def _has_valid_word_overlap(original: str, candidate: str, min_overlap: float = 
     overlap_ratio = len(clean_orig.intersection(cand_words)) / float(len(clean_orig))
     return overlap_ratio >= min_overlap
 
+
+def _is_truncated_rewrite(original: str, candidate: str) -> bool:
+    """Reject a candidate that is only a prefix/mostly the start of a long input."""
+    orig_words = [
+        w for w in re.findall(r"\b\w+\b", original.lower())
+        if w not in {"um", "uh", "like", "so", "yeah", "actually", "scratch", "that"}
+    ]
+    if len(orig_words) < 10:
+        return False
+    cand_words = re.findall(r"\b\w+\b", candidate.lower())
+    return len(cand_words) < int(len(orig_words) * 0.5)
+
 def _is_valid_speech_rewrite(original: str, candidate: str) -> bool:
     """Guardrail to reject LLM refusal meta-chatter, text explosions, or hallucinated rewrites."""
     if not candidate:
@@ -181,6 +198,8 @@ def _is_valid_speech_rewrite(original: str, candidate: str) -> bool:
         if ref in cand_lower:
             return False
     if len(candidate) > len(original) * 2.5 + 40:
+        return False
+    if _is_truncated_rewrite(original, candidate):
         return False
     if not _has_valid_word_overlap(original, candidate):
         return False
@@ -271,7 +290,7 @@ def process_slm_llm_rewrite(text: str, timeout_sec: float = None) -> str:
             }
         ],
         "temperature": 0.0,
-        "max_tokens": 150
+        "max_tokens": max(150, len(text.split()) * 2 + 64)
     }
 
     t0 = time.time()
@@ -284,7 +303,11 @@ def process_slm_llm_rewrite(text: str, timeout_sec: float = None) -> str:
         with _VLLM_OPENER.open(req, timeout=timeout_sec) as response:
             res_data = json.loads(response.read().decode('utf-8'))
             _SLM_OFFLINE_STREAK = 0
-            clean_output = _sanitize_slm_output(text, res_data['choices'][0]['message']['content'])
+            choice = res_data['choices'][0]
+            if choice.get('finish_reason') == 'length':
+                print("⚠️ [vLLM SLM Pass] Response truncated (finish_reason=length): Using ASR text")
+                return text
+            clean_output = _sanitize_slm_output(text, choice['message']['content'])
             elapsed_ms = (time.time() - t0) * 1000
 
             # Apply guardrail: reject refusal meta-chatter, text explosions, or word-overlap failures

@@ -343,6 +343,7 @@ class TestDataDirSelection:
         monkeypatch.setenv("HOME", str(home))
         monkeypatch.setenv("USERPROFILE", str(home))
         monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+        monkeypatch.delenv("LOCALAPPDATA", raising=False)
         return home
 
     def _pretend_platform(self, monkeypatch, name):
@@ -356,6 +357,19 @@ class TestDataDirSelection:
         home = self._isolate_home(monkeypatch, tmp_path)
         self._pretend_platform(monkeypatch, "nt")
         assert t2.get_data_dir() == home / "AppData" / "Local" / "vt"
+
+    def test_windows_honors_redirected_localappdata(self, monkeypatch, tmp_path):
+        import t2
+        from voice_transcriber import paths
+
+        self._isolate_home(monkeypatch, tmp_path)
+        redirected = tmp_path / "redirected-local"
+        monkeypatch.setenv("LOCALAPPDATA", str(redirected))
+        self._pretend_platform(monkeypatch, "nt")
+        monkeypatch.setattr(paths, "os", types.SimpleNamespace(
+            name="nt", environ=os.environ, path=os.path))
+        assert t2.get_data_dir() == redirected / "vt"
+        assert paths._data_dir() == str(redirected / "vt")
 
     def test_posix_uses_xdg_local_share(self, monkeypatch, tmp_path):
         import t2

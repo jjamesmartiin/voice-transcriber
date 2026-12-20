@@ -378,6 +378,7 @@ class MacOSHotkeyManager(BaseHotkeyManager):
                 subprocess.run(
                     ["osascript", "-e", 'tell application "System Events" to keystroke "v" using command down'],
                     check=False,
+                    timeout=2.0,
                 )
                 return True
             except Exception:

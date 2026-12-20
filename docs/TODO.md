@@ -14,6 +14,39 @@ got: ...
 
 # Known limitations and verification log
 
+## Open findings from the 2026-12-20 follow-up audit
+
+- [ ] **AppImage runtime and Ubuntu 24.04+ user namespaces.** The pinned
+  `nix-appimage` bundler's `userns-chroot` AppRun needs unprivileged user
+  namespaces; hosts with `kernel.apparmor_restrict_unprivileged_userns=1`
+  reject it before `vt` starts. The release job now smoke-tests `help --json`
+  under `--appimage-extract-and-run`; replacing the bundler runtime or shipping
+  an AppArmor profile is still open.
+- [ ] **Model downloads are retried per part, not resumed.** `_http_get` still
+  restarts a part from zero after a dropped connection (3 attempts) and the
+  downloader uses a proxy-free opener; add range-resume staging and an explicit
+  proxy opt-in if needed for restricted networks.
+- [ ] **Packaged common dictionary/licence notices.** Nix/AppImage and Windows
+  release builds do not seed `config/dictionary.yaml` or copy the `llama-server`
+  licence notices next to a runtime-fetched binary; wheel installs also do not
+  carry the repo `config/` assets. Package or seed them from a bundled copy.
+- [ ] **Meeting capture sample-rate fallback.** Meeting capture now uses the
+  configured microphone, but still opens at 16 kHz only; add a default-rate
+  fallback with resampling like dictation. The batch pipeline also still cuts
+  at fixed 35 s points rather than a nearby energy trough.
+- [ ] **Normal-dictation SLM pass.** `enable_slm` currently drives the
+  quick-tap retro-polish path; a normal dictation with `cleanup_mode: full`
+  does not invoke the SLM because callers pass `skip_slm=True`. Decide whether
+  to wire it into final delivery or document/rename the quick-tap behavior.
+- [ ] **Rust settings modal recording gate/action feedback.** The Rust modal can
+  still open while recording and Reset rows optimistically show `[DONE]` before
+  the engine accepts; align with the Rich modal's locked-while-recording rule
+  and surface engine errors inline.
+- [ ] **ASR/capture errors still collapse to empty transcripts.** Backends log
+  exceptions and return `""`; dictation reports "no speech" and a failed
+  meeting capture can finish as an empty transcript. Propagate a typed error
+  outcome through the batcher/meeting pipeline instead.
+
 This is the project's engineering log, kept in the open rather than in a private
 notebook. It records two things: **what is verified on which platform** (and,
 just as importantly, what is *not*), and the open gaps with the evidence behind
@@ -284,7 +317,7 @@ Open waves (each ends in a green run of every tier):
 
 - [x] **The Meeting Capture settings row said "Capturing" while the finalize ran — fixed 2026-12-19.** The engine keeps the TUI state at `MEETING` for the whole lifecycle (deliberately, so dictation's `wait`/settle logic is not confused by it), and now also sends an optional `phase` (`recording`/`processing`) on the `state` wire message. `RatatuiTui.update_state` and the Rust `Wire::State`/`App` carry it (`meeting_phase`), and the Rust settings picker shows `Finishing · N%` / `[BUSY]` during finalize while the Rich row already reads the live session status. Pinned by Rust tests in `settings_picker.rs`/`app.rs` and the Python wire test in `test_tui.py`.
 
-- [ ] **`auto` can only read GNOME's accent.** The probe is `gsettings get org.gnome.desktop.interface accent-color` (GNOME 47+), mapped onto the nearest palette entry by `accent.ACCENT_TO_THEME`. KDE keeps `AccentColor` in `kdeglobals` as an RGB triplet rather than a colour name, and Windows/macOS have their own colour APIs, so on those desktops `auto` still falls through to the terminal heuristic and then green. KDE is the cheap one to add and needs an RGB->palette nearest match; the judgement call is the threshold, not the plumbing, which is why it was not guessed at. **Verified on GNOME only** (the accent read here was `red`): the chain and the mapping are pinned by `tests/shared/test_accent.py`, but no Windows/macOS host was available, and a desktop whose accent changes while the app runs keeps the colour it started with (the probe is cached -- it spawns a process).
+- [ ] **`auto` can read GNOME and KDE, but Windows/macOS accents remain uncovered.** GNOME 47+'s `gsettings` accent name maps through `accent.ACCENT_TO_THEME`; KDE Plasma's `[General] AccentColor` in `kdeglobals` (RGB triplet or `#rrggbb`, optional alpha) maps to the nearest palette anchor. Windows/macOS have their own colour APIs and still fall through to the terminal heuristic and then green. **Verified on GNOME in this checkout and by hermetic KDE fixture tests** in `tests/shared/test_accent.py`; no live KDE session, Windows or macOS host was available, and a desktop whose accent changes while the app runs keeps the colour it started with (the probe is cached).
 
 - [x] **Release ordering for the pinned llama-server bundle.** The runtime fetches the shared `PREREQUISITES` release, whose llama-server assets do not exist until `scripts/publish_llama_server_bundle.sh` has run. Publish the bundle (archive first, its manifest last) **before** the app release that consumes `pin.bundle_url(REPO_SLUG)`. A 404 there is a release-engineering failure, not something to paper over: there is deliberately no upstream fallback, because one trust path keeps our digest, our `SHA256SUMS` and our `config/licenses/` notices attached to the copy users actually run. Pinned by a test that our release URL is not upstream's. **Published and verified 2026-11-29:** the `PREREQUISITES` release carries `llama-b11429-bin-win-cpu-x64.zip` and its `.SHA256SUMS`, matching `llama_server_bundle.PIN_TAG`/`ASSET_NAME` character-for-character, so the ordering constraint is satisfied and a pending app release can consume it.
 

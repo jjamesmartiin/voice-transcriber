@@ -308,15 +308,26 @@ class TestTailAndOverlapDispatch(unittest.TestCase):
     def _quiet(self, seconds):
         return np.full(int(self.SR * seconds), 0.0005, dtype=np.float32)
 
-    def test_short_tail_is_dropped_to_suppress_trailing_hallucinations(self):
-        # Deliberate: sub-utterance tails are mic-release residue that ASR
-        # hallucinates words on. Verified on the 154-clip eval set (eval/README.md).
+    def test_short_spoken_tail_is_kept(self):
+        # A short final word after a pause ("yes"/"okay") is real speech and
+        # must reach ASR; only silence or mic-release residue is dropped.
         b = self._make_batcher()
-        b.audio_buffer = [self._speech(0.4)]
+        b.audio_buffer = [self._quiet(0.25), self._speech(0.25)]
         b.total_samples = len(b.audio_buffer[0])
         b.next_chunk_idx = 1  # a chunk was already dispatched
         b._dispatch_current_chunk(keep_overlap=False, is_tail=True)
-        self.assertTrue(b.chunk_queue.empty(), "sub-utterance tail must be dropped")
+        self.assertFalse(b.chunk_queue.empty(), "short spoken tail must not be lost")
+        _idx, audio, is_tail, _is_forced, _has_overlap = b.chunk_queue.get_nowait()
+        self.assertTrue(is_tail)
+        self.assertGreater(len(audio), 0)
+
+    def test_implausibly_short_residue_is_dropped(self):
+        b = self._make_batcher()
+        b.audio_buffer = [self._speech(0.05)]
+        b.total_samples = len(b.audio_buffer[0])
+        b.next_chunk_idx = 1
+        b._dispatch_current_chunk(keep_overlap=False, is_tail=True)
+        self.assertTrue(b.chunk_queue.empty(), "tiny mic-release residue must be dropped")
 
     def test_short_silent_tail_is_dropped(self):
         b = self._make_batcher()
@@ -384,6 +395,17 @@ class TestLiveTranscript(unittest.TestCase):
         self.assertEqual(batcher.current_text(), 'second')
         self.assertIsNone(batcher._advance_live_text(2, '', True, False))
         self.assertEqual(batcher.current_text(), 'second')
+
+    def test_boundaries_use_the_previous_chunks_outgoing_cut(self):
+        from post_processor import SEGMENT_SENTINEL, SOFT_SEGMENT_SENTINEL
+
+        batcher = self._fresh()
+        batcher._advance_live_text(0, 'one', False, False)   # clean cut after 0
+        raw = batcher._advance_live_text(1, 'two', False, True)  # forced cut after 1
+        self.assertIn(SEGMENT_SENTINEL, raw)
+        self.assertNotIn(SOFT_SEGMENT_SENTINEL, raw)
+        raw = batcher._advance_live_text(2, 'three', False, False)
+        self.assertIn(SOFT_SEGMENT_SENTINEL, raw)
 
     def test_on_text_fires_per_transcribed_chunk_with_clean_text(self):
         published = []

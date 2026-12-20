@@ -1,0 +1,432 @@
+# Voice Transcriber — Custom Word & Technical Phrase Dictionary
+# Automatically compiled into a ~0.005 ms high-speed Trie regex in post_processor.py.
+# Matches case-insensitively and replaces with exact target casing/formatting.
+
+dictionary:
+  # AI / Models
+  deepseq: Deepseek
+  deep seq: Deepseek
+  deep seek: Deepseek
+
+  # Pi Coding Agent (ASR tends to hear "pi" as "pie")
+  pie coding agent: pi coding agent
+  pie coding: pi coding
+  pie agent: pi agent
+  pie cli: pi cli
+
+  # Nix / NixOS
+  nixos: NixOS
+  nix os: NixOS
+  nixos rebuild: nixos-rebuild
+  nixos-rebuild: nixos-rebuild
+  nix os rebuild: nixos-rebuild
+  # ASR renders the spoken "nixos rebuild" as a possessive; "nixo's"/"nix's" are
+  # not English, so a flat rewrite cannot steal a real phrase. "nix shell" is
+  # deliberately absent: that IS the modern CLI's name, not a mishearing.
+  nixo's rebuild: nixos-rebuild
+  nix's rebuild: nixos-rebuild
+  configuration dot nix: configuration.nix
+  configuration.nix: configuration.nix
+  flake dot nix: flake.nix
+  flake.nix: flake.nix
+
+  # Linux & System Administration
+  system ctl: systemctl
+  systemctl: systemctl
+  journal ctl: journalctl
+  journalctl: journalctl
+  systemd: systemd
+
+  # DevOps, Cloud & CI/CD
+  c pipeline: CI pipeline
+  ci pipeline: CI pipeline
+  gitlab: GitLab
+  git lab: GitLab
+  github: GitHub
+  git hub: GitHub
+  git-hub: GitHub
+  get hub: GitHub
+  gitea: Gitea
+  git ea: Gitea
+  git tea: Gitea
+  kubernetes: Kubernetes
+  k8s: Kubernetes
+  docker: Docker
+  ansible: Ansible
+  terraform: Terraform
+
+  # Databases & Mail & Infrastructure
+  mysql: MySQL
+  my sql: MySQL
+  postgresql: PostgreSQL
+  postgres: Postgres
+  veeam: Veeam
+  redis: Redis
+  postfix: Postfix
+  dovecot: Dovecot
+  dovecott: Dovecot
+  spam assassin: SpamAssassin
+  spamassassin: SpamAssassin
+
+  # Hardware, Electronics & Embedded
+  altium: Altium
+  pcb: PCB
+  plc: PLC
+  uart: UART
+  spi: SPI
+  i2c: I2C
+  i two c: I2C
+  i squared c: I2C
+  gpio: GPIO
+  g p i o: GPIO
+  modbus: Modbus
+  pololu: Pololu
+  levoit: Levoit
+  lap-v102s-wus: LAP-V102S-WUS
+  lap dash v ten 2s dash wus: LAP-V102S-WUS
+  pura: Pura
+  pura diffuser: Pura diffuser
+  pyrrha diffuser: Pura diffuser
+  gpu: GPU
+  cpu: CPU
+  tpu: TPU
+  npu: NPU
+
+  # GPUs, Accelerators & Memory
+  vram: VRAM
+  v ram: VRAM
+  v-ram: VRAM
+  vrams: VRAM
+  eram: VRAM
+  e ram: VRAM
+  e-ram: VRAM
+  erams: VRAM
+  iram: VRAM
+  i ram: VRAM
+  i-ram: VRAM
+  ee ram: VRAM
+  ee-ram: VRAM
+  nvram: NVRAM
+  nv ram: NVRAM
+  dram: DRAM
+  d ram: DRAM
+  sram: SRAM
+  s ram: SRAM
+  3060 ti: 3060 Ti
+  3070 ti: 3070 Ti
+  3080 ti: 3080 Ti
+  3090 ti: 3090 Ti
+  4060 ti: 4060 Ti
+  4070 ti: 4070 Ti
+  4070 ti super: 4070 Ti SUPER
+  4080 super: 4080 SUPER
+  4070 super: 4070 SUPER
+  gddr: GDDR
+  gddr6: GDDR6
+  gddr6x: GDDR6X
+  gddr7: GDDR7
+  hbm: HBM
+  hbm3: HBM3
+  hbm3e: HBM3e
+  rtx: RTX
+  gtx: GTX
+  cuda: CUDA
+  cudnn: cuDNN
+  cu dnn: cuDNN
+  tensorrt: TensorRT
+  tensor rt: TensorRT
+  rocm: ROCm
+  r o c m: ROCm
+
+  # GPU Models & ASR Number Repairs (e.g. "one thirty ninety" heard as decimal 130.90)
+  "130.90": "one 3090"
+  "130.9": "one 3090"
+  "130.80": "one 3080"
+  "130.8": "one 3080"
+  "130.70": "one 3070"
+  "130.7": "one 3070"
+  "130.60": "one 3060"
+  "130.6": "one 3060"
+  "140.90": "one 4090"
+  "140.9": "one 4090"
+  "140.80": "one 4080"
+  "140.8": "one 4080"
+  "140.70": "one 4070"
+  "140.7": "one 4070"
+  "140.60": "one 4060"
+  "140.6": "one 4060"
+  "150.90": "one 5090"
+  "150.9": "one 5090"
+  "150.80": "one 5080"
+  "150.8": "one 5080"
+  "150.70": "one 5070"
+  "150.7": "one 5070"
+  "150.60": "one 5060"
+  "150.6": "one 5060"
+  "120.80": "one 2080"
+  "120.8": "one 2080"
+  "120.70": "one 2070"
+  "120.7": "one 2070"
+  "120.60": "one 2060"
+  "120.6": "one 2060"
+
+  # Networking & Protocols
+  vlan: VLAN
+  ldap: LDAP
+  dhcp: DHCP
+  dns: DNS
+  vpn: VPN
+  tls: TLS
+  ssh: SSH
+  s s h: SSH
+  https: HTTPS
+  imap: IMAP
+  tcp: TCP
+
+  # System Architecture & Code Conventions
+  wsl: WSL
+  x86 64: x86_64
+  x 86 64: x86_64
+  x86_64: x86_64
+  hexadecimal deadbef: "0xDEADBEEF"
+  hexadecimal deadbeef: "0xDEADBEEF"
+  deadbeef: "0xDEADBEEF"
+  0x dead beef: "0xDEADBEEF"
+  0xdeadbeef: "0xDEADBEEF"
+  3735928559: "0xDEADBEEF"
+
+  # Fast Speech ASR Subword Glue Repairs
+  maybepour: maybe pour
+
+  # Proper Nouns & Names
+  # Longer phrases match first in Trie: "Kyrie Irving" stays intact
+  kyrie irving: Kyrie Irving
+  kyrie irving's: Kyrie Irving's
+
+
+
+# ---------------------------------------------------------------------------
+# Contextual Disambiguation Rules
+# ---------------------------------------------------------------------------
+# Used when a spoken phrase sounds identical to an ordinary English phrase
+# (homophone) and requires surrounding context to decide whether to replace.
+# - target: Desired technical term / casing
+# - spoken: Phonetic collision phrases emitted by ASR
+# - triggers_before: Preceding developer/action verbs confirming technical context
+# - triggers_after: Following technical nouns confirming technical context
+# - guards: Everyday English words that cancel replacement (keeps normal speech)
+contextual_rules:
+  - target: Gitea
+    spoken:
+      - "get tea"
+      - "git tea"
+      - "git ea"
+    triggers_before:
+      - "push to"
+      - "pushed to"
+      - "push it to"
+      - "pull from"
+      - "clone from"
+      - "commit to"
+      - "repo on"
+      - "hosted on"
+      - "our"
+      - "self hosted"
+      - "self-hosted"
+      - "and"
+    triggers_after:
+      - "server"
+      - "instance"
+      - "repo"
+      - "repository"
+      - "remote"
+      - "url"
+      - "link"
+      - "webhook"
+      - "token"
+    guards:
+      - "cup of"
+      - "drink"
+      - "hot"
+      - "iced"
+      - "green"
+      - "black"
+      - "herbal"
+      - "some"
+      - "grab"
+      - "have"
+      - "want"
+      - "like to"
+      - "order"
+      - "with"
+      - "together"
+      - "cafe"
+
+  - target: GitHub
+    spoken:
+      - "get home"
+      - "get hub"
+    triggers_before:
+      - "push to"
+      - "pushed to"
+      - "push it to"
+      - "pull from"
+      - "clone from"
+      - "commit to"
+      - "repo on"
+      - "hosted on"
+    triggers_after:
+      - "and gitea"
+      - "and get tea"
+      - "and gitlab"
+      - "repo"
+      - "repository"
+      - "actions"
+      - "pull request"
+      - "pr"
+      - "issue"
+      - "release"
+    guards:
+      - "drive"
+      - "walk"
+      - "run"
+      - "time to"
+      - "need to"
+      - "heading"
+      - "safe"
+      - "dinner"
+      - "tonight"
+      - "before dark"
+      - "bike"
+      - "wheel"
+      - "bearing"
+
+  - target: UART
+    spoken:
+      - "you art"
+      - "u art"
+    triggers_before:
+      - "over"
+      - "via"
+      - "using"
+      - "connect to"
+    triggers_after:
+      - "port"
+      - "bus"
+      - "pins"
+      - "interface"
+      - "baud"
+      - "cable"
+      - "communication"
+      - "module"
+      - "bridge"
+      - "rx"
+      - "tx"
+    guards:
+      - "are you"
+      - "if you"
+      - "thank you"
+      - "you are an"
+      - "major"
+      - "student"
+      - "class"
+      - "museum"
+      - "gallery"
+
+  - target: Pura
+    spoken:
+      - "pyrrha"
+      - "pure a"
+    triggers_after:
+      - "diffuser"
+      - "diffusers"
+      - "fragrance"
+      - "fragrances"
+      - "smart diffuser"
+      - "refill"
+      - "refills"
+      - "scent"
+      - "scents"
+    guards:
+      - "greek"
+      - "myth"
+      - "deucalion"
+
+  # ---------------------------------------------------------------------------
+  # Nix. Measured against the real Cohere backend over 49 utterances: spoken
+  # "nix packages" surfaces as "nix packages" 8x and "nick's packages" 1x; it
+  # never surfaces as "next packages" (0/49), and honest "the next packages"
+  # never surfaces as anything nix-like (0/10). So "next packages" is not a
+  # spoken form here and is deliberately in no list below -- no rule can fire on
+  # it, which is a stronger guarantee than a guard. "nick's packages" IS a real
+  # person-name sentence, so THE GUARD IS THE POINT of the nixpkgs rule: it is
+  # only allowed to fire behind a verb that operates on a package *set*.
+  # ---------------------------------------------------------------------------
+  - target: nixpkgs
+    spoken:
+      - "nix packages"
+      - "nick's packages"
+      - "nix's packages"
+    triggers_before:
+      - "update"
+      - "updated"
+      - "bump"
+      - "bumped"
+      - "upgrade"
+      - "downgrade"
+      - "pin"
+      - "pinned"
+      - "patch"
+      - "patched"
+      - "switch"
+      - "rebase"
+      - "override"
+      - "track"
+    triggers_after:
+      - "revision"
+      - "rev"
+      - "fork"
+      - "tree"
+      - "overlay"
+      - "upstream"
+      - "unstable"
+      - "channel"
+      - "lock"
+      - "is pinned"
+      - "is behind"
+      - "checkout"
+    guards:
+      # delivery / person context. None of these words ever occurs in a
+      # sentence that is actually about a package set.
+      - "arrived"
+      - "arriving"
+      - "door"
+      - "parcel"
+      - "delivery"
+      - "neighbour"
+      - "neighbor"
+      - "amazon"
+      - "birthday"
+      - "christmas"
+
+  - target: nix flake
+    spoken:
+      - "nick's flake"
+      - "nix's flake"
+    triggers_after:
+      - "show"
+      - "check"
+      - "lock"
+      - "update"
+      - "build"
+      - "inputs"
+      - "metadata"
+      - "archive"
+      - "eval"
+    guards:
+      - "paint"
+      - "chocolate"
+      - "snow"
+      - "dandruff"
+
+

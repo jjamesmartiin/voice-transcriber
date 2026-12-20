@@ -53,6 +53,8 @@ def render(tag=None):
         lines += [
             f"  {spec.name} — {spec.display_name}",
             f"    manifest   {spec.asset_prefix}.SHA256SUMS",
+            f"    manifest_url {spec.release_base}/{spec.asset_prefix}.SHA256SUMS",
+            f"    release_base {spec.release_base}",
             f"    revision   {spec.revision}",
         ]
         for name, digest in sorted(spec.digests.items()):
@@ -68,8 +70,10 @@ def render(tag=None):
         "  llama-server — the optional formatter's backend",
         f"    asset      {llama.ASSET_NAME}",
         f"    manifest   {llama.MANIFEST_NAME}",
+        f"    bundle_url {llama.bundle_url(REPO_SLUG)}",
+        f"    manifest_url {llama.bundle_url(REPO_SLUG)}.SHA256SUMS",
         f"    sha256     {llama.ASSET_SHA256}",
-        f"    upstream   {llama.UPSTREAM_URL}",
+        f"    upstream   {llama.UPSTREAM_URL} (publisher provenance only; the app fetches bundle_url)",
         f"    note       fetched on demand by this build; needs on the host: "
         f"{', '.join(llama.RUNTIME_PREREQUISITES)}",
         "",
@@ -77,7 +81,7 @@ def render(tag=None):
         "prerequisite and is not redistributable with the app.",
         "",
         "Provenance and licence notices for every bundle:",
-        f"  https://github.com/{REPO_SLUG}/tree/main/config/licenses",
+        f"  https://github.com/{REPO_SLUG}/blob/{tag or 'main'}/config/licenses",
         "",
     ]
     return "\n".join(lines)

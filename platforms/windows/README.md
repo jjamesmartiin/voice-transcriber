@@ -239,7 +239,7 @@ one Setup.exe with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3+:
 
 ```powershell
 python platforms\windows\build_offline.py --no-model
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.4.1 platforms\windows\installer.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.5.1 platforms\windows\installer.iss
 # -> dist\installer\VoiceTranscriber-windows-x86_64-setup.exe
 ```
 
@@ -365,7 +365,7 @@ ERROR: Could not install packages due to an OSError: [WinError 206] The filename
 **Causes:**
 1. **Unsigned Binary + Mark of the Web:** The prebuilt Windows installer is open-source and not currently signed with an Authenticode certificate. Web browsers attach a Mark of the Web (`Zone.Identifier`) to downloads, triggering SmartScreen until cloud reputation is established or an Authenticode signature is present.
 2. **PyInstaller Bootloader Heuristics:** The prebuilt bundle is packaged with PyInstaller. Malware authors frequently use PyInstaller, so many AV engines use generic heuristics on unsigned PyInstaller stubs.
-3. **Behavioral Keylogger Heuristics:** Voice Transcriber's push-to-talk system registers a low-level global keyboard hook (`SetWindowsHookExW` via `pynput`) to detect push-to-talk chords (`Alt+Shift`) across all desktop applications, and uses `keybd_event` to inject transcribed text into the active window. In an automated EDR sandbox (such as FortiClient EMS), this behavior matches the signature of an input logger / keystroke injector.
+3. **Behavioral Keylogger Heuristics:** Voice Transcriber's push-to-talk system registers a low-level global keyboard hook (`SetWindowsHookExW` via `pynput`) to detect push-to-talk chords (`Alt+Shift`) across all desktop applications, and injects transcribed text with Win32 `SendInput` (`KEYEVENTF_UNICODE`; `keybd_event` is used only for virtual-key shortcuts). In an automated EDR sandbox (such as FortiClient EMS), this behavior matches the signature of an input logger / keystroke injector.
 
 **Fixes & Workarounds:**
 

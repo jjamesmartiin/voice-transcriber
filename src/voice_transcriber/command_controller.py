@@ -308,6 +308,16 @@ def run_command_controller(
             if status.get("command_mode") is False:
                 out("Command mode was turned off while waiting; stopping controller.")
                 return 1
+
+        # Newer engines publish a monotonically increasing capture sequence and
+        # outcome. Dispatch on that alone: `last_transcription` stays stale after
+        # an empty/error capture, so a READY transition used to replay the
+        # previous command, and a capture that started and finished between two
+        # polls was missed entirely. Older engines without the field keep the
+        # legacy state-transition fallback.
+        initial_seq = status.get("last_capture_seq")
+        use_sequence = isinstance(initial_seq, int) and not isinstance(initial_seq, bool)
+        last_seq = initial_seq if use_sequence else None
         prev_state = "READY"
         while True:
             sleep(poll_s)
@@ -317,7 +327,37 @@ def run_command_controller(
                     "use normal dictation output.")
                 return 1
             state = str(status.get("state") or "READY")
-            if prev_state in _ACTIVE_STATES and state == "READY":
+            seq = status.get("last_capture_seq")
+            seq_advanced = (
+                use_sequence
+                and isinstance(seq, int)
+                and not isinstance(seq, bool)
+                and seq != last_seq
+            )
+            if seq_advanced:
+                last_seq = seq
+                outcome = str(status.get("last_capture_outcome") or "")
+                transcript = str(status.get("last_transcription") or "").strip()
+                if outcome == "ok" and transcript:
+                    action = book.match(transcript)
+                    if action is None:
+                        out(f'No configured command matches: "{transcript}"')
+                    else:
+                        out(f'Transcript: "{transcript}"')
+                        execute_action(
+                            action,
+                            execute=execute,
+                            yes=yes,
+                            prompt=prompt,
+                            stdin_isatty=stdin_isatty,
+                            runner=runner,
+                            out=out,
+                        )
+                elif outcome in ("empty", "error"):
+                    out(f"Capture finished with no command ({outcome}).")
+                if once:
+                    return 0
+            elif not use_sequence and prev_state in _ACTIVE_STATES and state == "READY":
                 transcript = str(status.get("last_transcription") or "").strip()
                 if transcript:
                     action = book.match(transcript)

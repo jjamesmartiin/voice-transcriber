@@ -171,7 +171,16 @@
               cat > $out/bin/vt << EOF
               #!${pkgs.bash}/bin/bash
               export PATH="${pkgs.lib.makeBinPath runtimeDeps}:\$PATH"
-              export PYTHONPATH="$out/share/vt:\$PYTHONPATH"
+              if [ -n "\$PYTHONPATH" ]; then
+                export PYTHONPATH="$out/share/vt:\$PYTHONPATH"
+              else
+                export PYTHONPATH="$out/share/vt"
+              fi
+              # Use the llama-server bundled in this closure by default; an
+              # explicit user override (binary or attach URL) still wins.
+              if [ -z "\$VT_FORMATTER_BINARY" ] && [ -z "\$VT_FORMATTER_SERVER_URL" ]; then
+                export VT_FORMATTER_BINARY="${pkgs.llama-cpp}/bin/llama-server"
+              fi
               # The bundled ALSA config is an AppImage-only workaround: inside
               # its private /nix chroot, /etc/alsa/conf.d (symlinks into the
               # host store) does not resolve and ALSA aborts the whole load, so
@@ -306,7 +315,11 @@
             type = "app";
             program = "${pkgs.writeShellScriptBin "vt-test" ''
               export PATH="${pkgs.lib.makeBinPath runtimeDeps}:$PATH"
-              export PYTHONPATH=$PYTHONPATH:$(pwd):$(pwd)/src
+              if [ -n "$PYTHONPATH" ]; then
+                export PYTHONPATH="$PYTHONPATH:$(pwd):$(pwd)/src"
+              else
+                export PYTHONPATH="$(pwd):$(pwd)/src"
+              fi
               export OPENBLAS_NUM_THREADS=1
               export MKL_NUM_THREADS=1
               export PYTHONUNBUFFERED=1

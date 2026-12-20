@@ -45,12 +45,6 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-try:
-    from post_processor import clean_speech_transcription
-except ImportError:  # pragma: no cover - shim for standalone imports
-    def clean_speech_transcription(text, skip_slm=True):
-        return text
-
 # ---------------------------------------------------------------------------
 # Model layout
 # ---------------------------------------------------------------------------
@@ -338,7 +332,7 @@ except Exception:  # pragma: no cover - defensive
         return True
 
 
-def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language="en"):
+def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None):
     """Transcribe one clip/chunk and return its text.
 
     Accepts the same call shapes as the Cohere backend: a float32 ``audio_data``
@@ -377,7 +371,6 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
     try:
         result = _decode(recognizer, audio, sr)
         text = result.text or ""
-        text = clean_speech_transcription(text, skip_slm=True)
     except Exception as e:  # pragma: no cover - inference failure
         print(f"Parakeet transcription error: {e}")
         text = ""

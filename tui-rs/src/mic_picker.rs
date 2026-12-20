@@ -109,7 +109,7 @@ impl MicPickerState {
                 if let Some(&idx) = self.filtered_indices.get(self.selected_index) {
                     MicPickerAction::Select(idx)
                 } else {
-                    MicPickerAction::Cancel
+                    MicPickerAction::Continue
                 }
             }
             KeyCode::Char(' ') => {
@@ -450,8 +450,8 @@ pub fn render_mic_picker(frame: &mut Frame, state: &MicPickerState, app: &App) {
             let actual_idx = scroll + view_i;
             let is_selected = actual_idx == state.selected_index;
             let dev = &devices[opt_idx];
-            let is_active = dev.name.to_lowercase() == app.active_device.to_lowercase()
-                || (dev.is_active && app.active_device.is_empty());
+            let is_active = dev.is_active
+                || dev.name.to_lowercase() == app.active_device.to_lowercase();
 
             // Every visible row meters at once, so the user can see which device
             // is actually hearing them instead of guessing from the highlight.
@@ -486,7 +486,7 @@ pub fn render_mic_picker(frame: &mut Frame, state: &MicPickerState, app: &App) {
         Span::styled("Navigate   ", Style::default().add_modifier(Modifier::DIM)),
         Span::styled("[Enter/Space] ", Style::default().fg(Color::Green)),
         Span::styled("Select   ", Style::default().add_modifier(Modifier::DIM)),
-        Span::styled("[Ctrl+R] ", Style::default().fg(Color::Yellow)),
+        Span::styled("[r/F5] ", Style::default().fg(Color::Yellow)),
         Span::styled("Rescan   ", Style::default().add_modifier(Modifier::DIM)),
         Span::styled("[Type] ", Style::default().fg(Color::Cyan)),
         Span::styled("Filter   ", Style::default().add_modifier(Modifier::DIM)),
@@ -513,7 +513,12 @@ pub fn run_mic_picker(
     if let Some(pos) = app
         .audio_devices
         .iter()
-        .position(|d| d.name.to_lowercase() == app.active_device.to_lowercase())
+        .position(|d| d.is_active)
+        .or_else(|| {
+            app.audio_devices
+                .iter()
+                .position(|d| d.name.to_lowercase() == app.active_device.to_lowercase())
+        })
     {
         state.selected_index = pos;
     }

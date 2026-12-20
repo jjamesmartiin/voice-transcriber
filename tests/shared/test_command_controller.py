@@ -289,6 +289,50 @@ def test_controller_processes_one_capture_and_restores_command_mode(tmp_path):
     assert any("open browser" in line for line in lines)
 
 
+def test_controller_ignores_stale_transcript_without_a_new_capture_sequence(tmp_path):
+    """An empty/error capture must not replay the previous command.
+
+    `last_transcription` keeps its old value when the latest capture produces
+    nothing; only the capture sequence/outcome tells the controller a new
+    capture completed.
+    """
+    action_book = cc.load_commands(_write(tmp_path, _config(_entry(confirm=False))))
+    engine = FakeEngine([
+        {"state": "READY", "last_transcription": "open browser",
+         "last_capture_seq": 4, "last_capture_outcome": "ok"},
+        {"state": "RECORDING", "last_transcription": "open browser",
+         "last_capture_seq": 4, "last_capture_outcome": "ok"},
+        {"state": "READY", "last_transcription": "open browser",
+         "last_capture_seq": 5, "last_capture_outcome": "empty"},
+    ])
+    runner = FakeRunner()
+    lines, out = _collect()
+    code = cc.run_command_controller(
+        engine, action_book, execute=True, yes=False, once=True, poll_s=0.01,
+        out=out, runner=runner, sleep=lambda _: None,
+    )
+    assert code == 0
+    assert runner.calls == [], "stale last_transcription must not run an action"
+    assert any("no command" in line.lower() for line in lines)
+
+
+def test_controller_sees_a_fast_capture_between_polls(tmp_path):
+    """A capture that starts and finishes between polls still advances the seq."""
+    action_book = cc.load_commands(_write(tmp_path, _config(_entry(confirm=False))))
+    engine = FakeEngine([
+        {"state": "READY", "last_capture_seq": 1, "last_capture_outcome": "ok"},
+        {"state": "READY", "last_transcription": "open browser",
+         "last_capture_seq": 2, "last_capture_outcome": "ok"},
+    ])
+    runner = FakeRunner()
+    code = cc.run_command_controller(
+        engine, action_book, execute=True, yes=False, once=True, poll_s=0.01,
+        out=lambda line: None, runner=runner, sleep=lambda _: None,
+    )
+    assert code == 0
+    assert len(runner.calls) == 1
+
+
 def test_controller_waits_out_an_in_flight_capture_and_ignores_its_result(tmp_path):
     action_book = cc.load_commands(
         _write(tmp_path, _config(_entry(confirm=False, phrase="open browser")))

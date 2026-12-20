@@ -625,3 +625,23 @@ def test_a_contextual_rule_with_a_trigger_still_saves(tmp_path):
     )
     rules = dictionary.load_contextual_rules(target)
     assert rules and rules[0]["target"] == "Gitea"
+
+
+def test_bundled_dictionary_matches_the_tracked_common_dictionary():
+    """Packaged installs read the bundled copy; a drift would change their vocabulary."""
+    from pathlib import Path
+    import dictionary
+
+    repo = Path(__file__).resolve().parents[2]
+    bundled = Path(dictionary.__file__).resolve().parent / "data" / "dictionary.yaml"
+    assert bundled.read_bytes() == (repo / "config" / "dictionary.yaml").read_bytes()
+
+
+def test_packaged_install_seeds_the_common_dictionary(monkeypatch, tmp_path):
+    import dictionary
+
+    monkeypatch.setattr(dictionary, "find_repo_root", lambda: None)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    path = dictionary.get_common_dictionary_path()
+    assert path.exists()
+    assert "NixOS" in path.read_text(encoding="utf-8")

@@ -384,7 +384,12 @@ def cmd_run(args: list[str]) -> int:
         os.environ["VT_AUTO_DOWNLOAD_MODEL"] = "0"
     py = launch_python(venv_override)
     env = dict(os.environ)
-    env["PYTHONPATH"] = str(SRC_DIR) + os.pathsep + env.get("PYTHONPATH", "")
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        str(SRC_DIR) + os.pathsep + existing_pythonpath
+        if existing_pythonpath
+        else str(SRC_DIR)
+    )
     env.setdefault("PIP_DISABLE_PIP_VERSION_WARNING", "1")
     env.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     env.setdefault("PYTHONIOENCODING", "utf-8")

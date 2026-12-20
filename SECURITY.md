@@ -24,9 +24,9 @@ no account, and no telemetry. The threat model that matters is therefore local:
 
 | In scope | Notes |
 | :--- | :--- |
-| **The control socket** | A UNIX socket in `$XDG_RUNTIME_DIR`, owner-only (`0600`), that accepts newline-delimited JSON. Anything that lets another local user issue verbs, read transcripts, or take over the engine is a vulnerability. |
+| **The control endpoint** | A UNIX socket in `$XDG_RUNTIME_DIR`, owner-only (`0600`), or on native Windows a token-authenticated `127.0.0.1` TCP listener whose `0600` endpoint file carries host/port/token. Anything that lets another local user issue verbs, read transcripts, or take over the engine is a vulnerability. |
 | **Synthetic input on Linux** | The app reads `/dev/input/event*` and writes to `/dev/uinput`. A path that lets unprivileged code escalate through either is in scope. |
-| **Log and state files** | Transcripts and settings are written to the per-user data dir. World-readable logs or state are in scope. |
+| **Log and state files** | Settings, stats, meeting transcripts and logs are written under the per-user data dir (DEBUG logs contain dictated text). World-readable sensitive files are in scope. |
 | **The model download path** | Weights arrive over the network from a GitHub release. A missing or bypassable integrity check is in scope. |
 
 ## Out of scope
@@ -48,7 +48,9 @@ no account, and no telemetry. The threat model that matters is therefore local:
 - Requests that are malformed or hostile must never take the engine down; the
   server catches them per-connection. If you find one that does, that *is* a
   bug worth reporting.
-- On native Windows the control socket does not exist at all (stock CPython has
-  no `socket.AF_UNIX`), so there is no local API surface there.
+- Native Windows uses a token-authenticated loopback TCP control endpoint
+  instead of `AF_UNIX` (stock CPython does not expose `socket.AF_UNIX` there).
+  Its endpoint file is written `0600`; a world-readable endpoint file, a
+  non-loopback bind, or an authentication bypass is in scope.
 
 [advisory]: https://github.com/jjamesmartiin/voice-transcriber/security/advisories/new

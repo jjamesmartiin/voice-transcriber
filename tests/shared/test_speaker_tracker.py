@@ -160,6 +160,9 @@ def test_continuity_bonus_keeps_active_speaker_across_threshold_dip():
     assert first_id == 0
     assert second_id == 0, "continuity bonus was ignored when deciding to split"
     assert len(tracker.speakers) == 1
+    assert len(tracker.speakers[0]["exemplars"]) == 1, (
+        "a borderline match must not contaminate the speaker exemplars"
+    )
 
 
 def test_speaker_tracker_max_speakers_bound():

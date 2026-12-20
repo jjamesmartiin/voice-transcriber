@@ -198,7 +198,14 @@ class LiveSpeakerTracker:
             # Match existing speaker
             spk = next(s for s in self.speakers if s["id"] == best_spk_id)
             spk["count"] += 1
-            if dur_s >= 1.2 and len(spk["exemplars"]) < MAX_EXEMPLARS_PER_SPEAKER:
+            # Only add an exemplar when the raw similarity alone clears the
+            # threshold; a borderline chunk matched via the continuity bonus
+            # must not contaminate this speaker's voice profile.
+            if (
+                raw_sim >= self.threshold
+                and dur_s >= 1.2
+                and len(spk["exemplars"]) < MAX_EXEMPLARS_PER_SPEAKER
+            ):
                 spk["exemplars"].append(emb)
             self.last_speaker_id = best_spk_id
             return best_spk_id, self.format_label(best_spk_id), raw_sim

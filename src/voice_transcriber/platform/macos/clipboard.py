@@ -15,6 +15,9 @@ from ..base import BaseClipboardSink
 
 logger = logging.getLogger(__name__)
 
+CLIPBOARD_TIMEOUT_SEC = 2.0
+TYPING_TIMEOUT_FLOOR_SEC = 5.0
+
 
 def _escape_applescript_string(text: str) -> str:
     """Escape text for inclusion in an AppleScript double-quoted string literal."""
@@ -30,7 +33,10 @@ class MacOSClipboardSink(BaseClipboardSink):
         payload = text.encode("utf-8")
         if shutil.which("pbcopy"):
             try:
-                result = subprocess.run(["pbcopy"], input=payload, check=False)
+                result = subprocess.run(
+                    ["pbcopy"], input=payload, check=False,
+                    timeout=CLIPBOARD_TIMEOUT_SEC,
+                )
                 if result.returncode == 0:
                     return True
             except Exception as e:
@@ -56,6 +62,7 @@ class MacOSClipboardSink(BaseClipboardSink):
                     ["osascript", "-e", script],
                     capture_output=True,
                     check=False,
+                    timeout=max(TYPING_TIMEOUT_FLOOR_SEC, len(text) * 0.02),
                 )
                 if res.returncode == 0:
                     return True

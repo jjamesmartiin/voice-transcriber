@@ -1237,6 +1237,16 @@ def test_slm_output_sanitizer_exists_and_scrubs():
     assert slm._sanitize_slm_output("hi", "<cleaned_text>hi there.</cleaned_text>") == "hi there."
     assert slm._sanitize_slm_output("hi", '"hi there."') == "hi there."
     assert slm._sanitize_slm_output("hi", "<b>hi</b> there") == "hi there"
+    assert slm._sanitize_slm_output("version two point five", "version 2.5") == "version 2.5"
+    assert slm._sanitize_slm_output("example dot com", "example.com") == "example.com"
+    assert slm._sanitize_slm_output("ten thirty", "10:30") == "10:30"
+    assert slm._sanitize_slm_output("it is fine", "it’s fine") == "it's fine"
+
+
+def test_slm_guardrail_rejects_a_truncated_prefix():
+    long_input = " ".join(f"word{i}" for i in range(30))
+    truncated = " ".join(f"word{i}" for i in range(10))
+    assert slm._is_valid_speech_rewrite(long_input, truncated) is False
 
 
 # ---------------------------------------------------------------------------

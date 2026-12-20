@@ -35,6 +35,22 @@ def stats_file(tmp_path, monkeypatch):
 
 
 class TestPersistence:
+    def test_write_does_not_follow_a_planted_predictable_temp_symlink(
+        self, stats_file, tmp_path
+    ):
+        sentinel = tmp_path / "sentinel.txt"
+        sentinel.write_text("do not overwrite", encoding="utf-8")
+        planted = stats_file.with_name(f"{stats_file.name}.tmp{os.getpid()}")
+        try:
+            planted.symlink_to(sentinel)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlinks unavailable")
+
+        stats.record_transcription(1, 1.0)
+
+        assert sentinel.read_text(encoding="utf-8") == "do not overwrite"
+        assert json.loads(stats_file.read_text())["words"] == 1
+
     def test_missing_file_reads_as_zero_without_creating_it(self, stats_file):
         record = stats.snapshot()
         assert record["time_saved_sec"] == 0.0

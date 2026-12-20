@@ -53,20 +53,22 @@ Location, in priority order:
 
 ## What is local after the first install
 
-The model download is the **only** network access in the application. Once it has
-happened, every stage runs on the local machine:
+After the required ASR weights are installed, every stage runs on the local
+machine. Optional bundles (formatter weights, `llama-server`, diarization graphs)
+are fetched only when you explicitly request/install them:
 
 | Stage | How it stays local |
 | :--- | :--- |
 | **ASR** | Loads the installed snapshot with `local_files_only=True`; no `huggingface.co` call, no HF token. |
 | **Diarization** | `sherpa-onnx` reads the local ONNX graphs; VAD is energy-based, not a model. |
-| **Post-processing** | Local regex/rule engine (retractions, fillers, numbers, dates, casing, custom dictionary). Both optional model-backed passes refuse to leave the machine: the formatter talks to `127.0.0.1` only, and the LLM polish pass (off by default) requires loopback for `VT_VLLM_URL` unless `VT_VLLM_ALLOW_REMOTE`/`VT_FORMATTER_ALLOW_REMOTE` is set. |
+| **Post-processing** | Local regex/rule engine (retractions, fillers, numbers, dates, casing, custom dictionary). Both optional model-backed passes stay local by default: POSIX formatter spawn uses a private `AF_UNIX` socket in an owner-only `0700` directory (Windows spawn / attach use `127.0.0.1`), and the LLM polish pass (off by default) requires loopback for `VT_VLLM_URL`. Remote endpoints require `VT_VLLM_ALLOW_REMOTE` / `VT_FORMATTER_ALLOW_REMOTE`. |
 | **Control API** | `AF_UNIX` socket, or a token-authenticated `127.0.0.1` TCP socket on native Windows — never a network listener. |
 | **Settings / stats / logs / dictionaries** | Written under the per-user data dir, never into the read-only app bundle. |
 
 There is **no telemetry, analytics, crash reporting, phone-home or update
-check**. GitHub Releases is contacted only when you let it acquire the weights
-(and never at all once `VT_AUTO_DOWNLOAD_MODEL=0`).
+check**. GitHub Releases is contacted only when you let it acquire the ASR
+weights or explicitly install an optional bundle (and never automatically once
+`VT_AUTO_DOWNLOAD_MODEL=0`).
 
 ---
 
@@ -125,7 +127,7 @@ nothing:
 
 ```bash
 PYTHONPATH=src python -m voice_transcriber.model_download --from /media/usb/cohere-transcribe-bundle.zip
-PYTHONPATH=src python -m voice_transcriber.model_download --verify-only   # confirm the local copy
+PYTHONPATH=src python -m voice_transcriber.model_download --verify-only   # hash-verify the local copy
 ```
 
 ### 5. Verify (optional but recommended)
@@ -133,7 +135,7 @@ PYTHONPATH=src python -m voice_transcriber.model_download --verify-only   # conf
 * `SHA256SUMS` lists a digest per part; a mismatch aborts with **no partial
   install**.
 * The extracted `model.safetensors` is checked against the pinned
-  `SAFETENSORS_SHA256` in `src/model_download.py`.
+  `SAFETENSORS_SHA256` in `src/voice_transcriber/model_download.py`.
 * `SOURCE.json` records where the weights came from (`source_kind: "local"` for
   a bundle install), the revision, and the install time.
 
