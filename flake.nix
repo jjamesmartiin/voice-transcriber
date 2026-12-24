@@ -112,7 +112,7 @@
             psutil
             pyyaml
             rich
-          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput ]));
+          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput xlib ]));
 
           # ratatui frontend (Rust), built from the tui-rs/ crate.
           vt-tui = pkgs.rustPlatform.buildRustPackage {
@@ -171,7 +171,16 @@
               cat > $out/bin/vt << EOF
               #!${pkgs.bash}/bin/bash
               export PATH="${pkgs.lib.makeBinPath runtimeDeps}:\$PATH"
-              export PYTHONPATH="$out/share/vt:\$PYTHONPATH"
+              if [ -n "\$PYTHONPATH" ]; then
+                export PYTHONPATH="$out/share/vt:\$PYTHONPATH"
+              else
+                export PYTHONPATH="$out/share/vt"
+              fi
+              # Use the llama-server bundled in this closure by default; an
+              # explicit user override (binary or attach URL) still wins.
+              if [ -z "\$VT_FORMATTER_BINARY" ] && [ -z "\$VT_FORMATTER_SERVER_URL" ]; then
+                export VT_FORMATTER_BINARY="${pkgs.llama-cpp}/bin/llama-server"
+              fi
               # The bundled ALSA config is an AppImage-only workaround: inside
               # its private /nix chroot, /etc/alsa/conf.d (symlinks into the
               # host store) does not resolve and ALSA aborts the whole load, so
@@ -236,7 +245,7 @@
             psutil
             pyyaml
             rich
-          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput ]));
+          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput xlib ]));
 
           linuxRuntimeDeps = with pkgs; [
             xclip
@@ -306,14 +315,16 @@
             type = "app";
             program = "${pkgs.writeShellScriptBin "vt-test" ''
               export PATH="${pkgs.lib.makeBinPath runtimeDeps}:$PATH"
-              export PYTHONPATH=$PYTHONPATH:$(pwd):$(pwd)/src
+              if [ -n "$PYTHONPATH" ]; then
+                export PYTHONPATH="$PYTHONPATH:$(pwd):$(pwd)/src"
+              else
+                export PYTHONPATH="$(pwd):$(pwd)/src"
+              fi
               export OPENBLAS_NUM_THREADS=1
               export MKL_NUM_THREADS=1
               export PYTHONUNBUFFERED=1
               TIER=tests/linux
-              if [ -n "''${WSL_DISTRO_NAME:-}" ] || [ -e /mnt/wslg ]; then
-                TIER=tests/wsl
-              elif [ "$(uname)" = "Darwin" ]; then
+              if [ "$(uname)" = "Darwin" ]; then
                 TIER=tests/macos
               fi
               ${pythonEnv}/bin/python -m pytest tests/shared "$TIER" -n auto "$@"
@@ -406,7 +417,7 @@
             psutil
             pyyaml
             rich
-          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput ]));
+          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput xlib ]));
         in
         {
           default = pkgs.mkShell {

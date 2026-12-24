@@ -3,7 +3,7 @@
 
 ``voice_transcriber.keybinds`` is the single place that knows what ``alt+shift``,
 ``rightctrl+shift`` or ``f13`` mean on each OS. These tests pin that vocabulary,
-because three separate backends (evdev, pynput, and the WSL PowerShell bridge)
+because two separate backends (evdev and pynput)
 resolve the *same* names through the *same* tables -- if the tables drift, a
 user who rebinds gets three different keyboards.
 """
@@ -116,19 +116,6 @@ class TestPlatformTables:
         assert keybinds.VK_CODES["space"] == (0x20,)
         assert keybinds.EVDEV_CODES["esc"] == (1,)
         assert keybinds.EVDEV_CODES["q"] == (16,)
-
-    def test_vk_groups_never_flatten_a_bare_modifier(self):
-        """Grouping is what stops ``alt`` requiring both sides to be down."""
-        assert keybinds.vk_groups(keybinds.parse_bind("alt+shift")) == (
-            (0xA4, 0xA5),
-            (0xA0, 0xA1),
-        )
-        assert keybinds.encode_vk_binds(keybinds.parse_binds(None)) == "164,165;160,161"
-        assert keybinds.DEFAULT_VK_BINDS == "164,165;160,161"
-
-    def test_multi_bind_encoding_keeps_all_three_delimiters_distinct(self):
-        binds = keybinds.parse_binds(["alt+shift", "f13"])
-        assert keybinds.encode_vk_binds(binds) == "164,165;160,161|124"
 
 
 class TestBindMatching:

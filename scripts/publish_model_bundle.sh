@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Publish a model weights bundle for a revision pinned in src/model_download.py.
 #
-# RUN THIS ONLY WHEN A MODEL'S `revision` CHANGES. Weights are addressed by model
-# revision (tag `model-<name>-<rev12>`), not by app release, so dropping a new app
-# version requires running nothing at all — v1.2.1, v1.3.0, ... all resolve to the
-# same bundle. Not having to re-upload gigabytes per release is the whole point.
+# RUN THIS ONLY WHEN A MODEL'S `revision` CHANGES. All prerequisites live in one
+# shared release (see src/voice_transcriber/releases.py); assets are addressed
+# by content, not by app release, so dropping a new app version
+# requires running nothing at all — v1.2.1, v1.3.0, ... all resolve to the same
+# bundle. Not having to re-upload gigabytes per release is the whole point.
 #
 # The registry names every model this script can publish: `cohere` (~2.8 GB),
 # `formatter` (~462 MiB S1-mini GGUF) and `diarization` (~40 MB sherpa-onnx

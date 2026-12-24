@@ -1,24 +1,27 @@
 name: ci
 
-# Four-OS unit-test matrix, run on every push / PR.
+# Three-OS unit-test matrix, run on every branch push, tag push (`v*`) and PR.
 #
 # Each job sets up its platform, then runs the shared (cross-platform,
 # model-free) tier plus that platform's own tier:
 #   Linux   -> tests/shared + tests/linux
 #   macOS   -> tests/shared + tests/macos
 #   Windows -> tests/shared + tests/windows
-#   WSL     -> tests/shared + tests/wsl   (simulated: ubuntu + VT_PLATFORM=wsl)
 #
 # tests/e2e (real model / audio devices) is intentionally NOT run here. Run it
 # locally with the model present:
-#   ./scripts/test.sh e2e                 (Linux / WSL)
+#   ./scripts/test.sh e2e                 (Linux / macOS)
 #   .\scripts\test.ps1 e2e                (Windows)
 #   python tests/e2e/test_live_speaker_mic_loopback.py all   (needs a mic)
-# See the README "Testing" section and docs/agent_testing_workflow.md.
+# See docs/testing.md and docs/agent_testing_workflow.md.
 
 on:
   push:
     branches: ["**"]
+    # `branches:` alone does NOT match a tag push (GitHub needs an explicit
+    # `tags:` key), so a `git push --tags` used to fire release.yml with zero
+    # tests behind the binaries it attached. Tag pushes now run the same matrix.
+    tags: ["v*"]
   pull_request:
   # Re-triggering without a dummy commit. Needed for real: a run enqueued during
   # the 2026-11-11 GitHub Actions outage was left `queued` with no jobs forever -
@@ -26,6 +29,9 @@ on:
   # deleted (403) - so the only way to get a fresh matrix was a new push. This
   # makes that a button, or `gh workflow run ci.yml --ref main`.
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   unit-tests-linux:
@@ -93,18 +99,3 @@ jobs:
         env:
           PYTHONPATH: src
         run: python -m pytest tests/shared tests/macos -v --tb=short
-
-  unit-tests-wsl:
-    name: Unit tests (WSL)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
-
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@2cb76beab460be7e44442c7ebdcbc30b638416df # v23
-
-      - name: Run shared + WSL tests
-        env:
-          VT_PLATFORM: wsl
-          WSL_DISTRO_NAME: NixOS
-        run: nix develop --command python -m pytest tests/shared tests/wsl -q

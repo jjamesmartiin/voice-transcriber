@@ -5,7 +5,7 @@ Unit tests for the optional speaker diarization module.
 Milestone D1. Everything here is model-free: the point is that the contract,
 the backend registry, the turn guardrail, the fail-safe and the single-speaker
 suppression rule can all be proven before the ~50 MB of sherpa-onnx weights are
-downloaded (``plan-diarization.md`` sec 9).
+downloaded (the diarization design plan sec 9).
 
 The ``fake`` backend is the fixture the rest of workstream D is built on, so it
 is exercised as a real backend rather than as a mock - including its fault
@@ -119,6 +119,27 @@ def test_turn_defaults_to_not_overlapping():
 
 def test_turn_duration():
     assert diarize.Turn(start=1.5, end=4.0, speaker=0).duration == 2.5
+
+
+def test_stereo_input_is_measured_after_mono_conversion(monkeypatch):
+    import numpy as np
+
+    calls = []
+
+    class FakeBackend:
+        @staticmethod
+        def available():
+            return True
+
+        @staticmethod
+        def diarize(audio, sample_rate, **kwargs):
+            calls.append((audio.shape, sample_rate))
+            return [diarize.Turn(0.0, 1.0, 0)]
+
+    monkeypatch.setattr(diarize, "load_backend", lambda *a, **k: FakeBackend)
+    out = diarize.diarize(np.zeros((2, 16000), dtype=np.float32), 16000)
+    assert len(out) == 1
+    assert calls and calls[0][0] == (16000,)
 
 
 def test_turn_speaker_is_zero_based():

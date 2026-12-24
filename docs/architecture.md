@@ -127,13 +127,43 @@ flowchart TD
 | **Streaming Micro-Batcher** | [`src/voice_transcriber/micro_batcher.py`](../src/voice_transcriber/micro_batcher.py) | Slices audio streams into micro-batches based on speech energy gating (`peak >= 0.015`, `rms >= 0.0035`). Trims trailing silence (`trim_trailing_silence`). Performs N-gram overlap deduplication (`deduplicate_text_overlap`) and marks each clean-silence cut with a segment sentinel (`\x1e`, soft cut `\x1f`) so the post-processor can turn a pause into a paragraph break instead of losing it. |
 | **ASR Engine** | [`src/voice_transcriber/transcribe2.py`](../src/voice_transcriber/transcribe2.py) | Runs the Cohere Transcribe2 model. Uses HuggingFace local snapshot resolution for sub-1.5s cold starts. |
 | **Model Registry & Install** | [`src/voice_transcriber/model_download.py`](../src/voice_transcriber/model_download.py) | One frozen `ModelSpec` per redistributable artifact - the Cohere ASR, the S1-mini formatter GGUF, and the diarization ONNX graphs - declaring its repo, revision, per-file sha256, licence and install target. `ensure_model(name)` prefers a local bundle (airgap), else streams the split-xz GitHub release, verifies every digest, and writes `SOURCE.json`; verification is format-agnostic and handles nested paths. Optional models install on a daemon thread (`ensure_model_async`), so a download never blocks dictation. See [`docs/releasing.md`](releasing.md). |
-| **On-device Formatter** | [`src/voice_transcriber/formatter.py`](../src/voice_transcriber/formatter.py) | Optional LLM rewrite of a cleaned transcript, off by default. The shipped backend, [`formatters/llama_server.py`](../src/voice_transcriber/formatters/llama_server.py), runs `llama-server` as a subprocess (greedy sampling, `enable_thinking=False`); every failure or rejected output returns the input unchanged, and a missing model is fetched in the background after the size is stated. Design: [`docs/plan-on-device-formatter.md`](plan-on-device-formatter.md). |
-| **Diarization** | [`src/voice_transcriber/diarizers/sherpa_onnx.py`](../src/voice_transcriber/diarizers/sherpa_onnx.py) | Optional speaker-turn detection for meeting mode, off by default; its two graphs come from the `diarization` registry entry. Importing it does not import `sherpa_onnx`. Design: [`docs/plan-diarization.md`](plan-diarization.md). |
-| **Post-Processor** | [`src/voice_transcriber/post_processor.py`](../src/voice_transcriber/post_processor.py) | Multi-stage text cleanup pipeline: verbal retraction parsing, stutter removal, dangling clause linking, mid-sentence casing normalization, acronym preservation (`TECHNICAL_ACRONYMS_AND_PROPER_NOUNS`), and optional `vLLM` SLM polish. How much of it may change the words is a setting: `cleanup_mode` is `off` (keeps everything), `artifacts` (removes noise only) or `full` (default; also resolves self-corrections) — see [`docs/cleanup_modes.md`](cleanup_modes.md). |
+| **On-device Formatter** | [`src/voice_transcriber/formatter.py`](../src/voice_transcriber/formatter.py) | Optional LLM rewrite of a cleaned transcript, off by default. The shipped backend, [`formatters/llama_server.py`](../src/voice_transcriber/formatters/llama_server.py), runs `llama-server` as a subprocess (greedy sampling, `enable_thinking=False`); every failure or rejected output returns the input unchanged, and a missing model is fetched in the background after the size is stated. Design: the formatter design plan. |
+| **Diarization** | [`src/voice_transcriber/diarizers/sherpa_onnx.py`](../src/voice_transcriber/diarizers/sherpa_onnx.py) | Optional speaker-turn detection for meeting mode, off by default; its two graphs come from the `diarization` registry entry. Importing it does not import `sherpa_onnx`. Design: the diarization design plan. |
+| **Post-Processor** | [`src/voice_transcriber/post_processor.py`](../src/voice_transcriber/post_processor.py) | Multi-stage text cleanup pipeline: verbal retraction parsing, stutter removal, dangling clause linking, mid-sentence casing normalization, acronym preservation (`TECHNICAL_ACRONYMS_AND_PROPER_NOUNS`), and optional `vLLM` SLM polish. How much of it may change the words is a setting: `cleanup_mode` is `off` (keeps everything), `artifacts` (default; removes noise only) or `full` (also resolves self-corrections) — see [`docs/cleanup_modes.md`](cleanup_modes.md). |
 | **Notifications & UI** | [`src/voice_transcriber/notifications.py`](../src/voice_transcriber/notifications.py) | Floating Tkinter status pill overlay displaying real-time pipeline state (`RECORDING`, `PROCESSING`, `COMPLETED`) and total post-release latency timers. |
 | **Lifetime Stats** | [`src/voice_transcriber/stats.py`](../src/voice_transcriber/stats.py) | Persistent all-time dictation totals (`time_saved_sec`, `words`, `transcriptions`, `sessions`) for the `⚡ saved` badge. Atomic read-modify-write JSON in the data dir, updated after every dictation; fail-soft so a bad file can never break recording. |
 | **Console Encoding Safety** | [`src/voice_transcriber/console_text.py`](../src/voice_transcriber/console_text.py) | Keeps every output path from raising `UnicodeEncodeError` on a stream that cannot encode the UI's glyphs (legacy Windows code page, `LANG=C`, `PYTHONIOENCODING=ascii`). Installs `errors="replace"` on stdout/stderr, and downgrades `⚡ │ · ✓` to ASCII stand-ins per encoding (`EncodingSafeStream` wraps the Rich console). `VT_ASCII=1` forces ASCII. |
-| **UI Theme & Auto Accent** | [`src/voice_transcriber/accent.py`](../src/voice_transcriber/accent.py) | The one owner of the theme vocabulary and of what `auto` means: `VT_UI_THEME`, else `ACCENT_COLOR`, else the desktop's accent colour (GNOME's `accent-color` via `gsettings`), else the `TERM_PROGRAM` heuristic, else green. The Rich TUI and the settings modals resolve through it, and the ratatui binary -- which cannot run the probe -- is spawned with the resolved colour as `ACCENT_COLOR`. Desktops it cannot read are listed in [`docs/TODO.md`](TODO.md). |
+| **UI Theme & Auto Accent** | [`src/voice_transcriber/accent.py`](../src/voice_transcriber/accent.py) | The one owner of the theme vocabulary and of what `auto` means: `VT_UI_THEME`, else `ACCENT_COLOR`, else the desktop's accent colour (GNOME's `accent-color` via `gsettings`, or KDE Plasma's `kdeglobals` `AccentColor` mapped to the nearest palette entry), else the `TERM_PROGRAM` heuristic, else green. The Rich TUI and the settings modals resolve through it, and the ratatui binary -- which cannot run the probe -- is spawned with the resolved colour as `ACCENT_COLOR`. |
+
+The Linux Tk indicator asks the HAL for primary-monitor bounds using RandR in
+the overlay child process. It uses the first active monitor if none is primary,
+or Tk screen bounds if monitor discovery is unavailable. Monitor discovery does
+not run on the engine's hotkey/UI threads. Wayland placement remains subject to
+the compositor's XWayland policy.
+
+Dictation history (`voice_transcriber/dictation_history.py`) is an off-by-default
+engine setting exposed in both Settings interfaces and the control API. Consent
+is sampled at capture start and rechecked before queuing. One lazy background
+encoder atomically publishes local FLAC/JSON pairs after transcription; no audio
+encoding or storage scans run on hotkey, UI or control threads. Limits and error
+behavior are documented in [privacy](privacy.md).
+
+Each dictation capture owns its stop event, batcher and returned frame list;
+capture/processing workers use that bound context rather than rereading a newer
+recording's shared frames. The batch dispatcher carries incoming speech overlap
+to the chunk that receives it, separately from its outgoing forced-cut flag.
+Failed chunks and exhausted join budgets raise `TranscriptionIncompleteError`
+instead of delivering a partial success. Opt-in history retains original ASR
+chunks separately from pre-final-cleanup stitched text, including error outcomes.
+
+Linux's optional stationary middle-button gesture uses kernel event timestamps
+to classify holds of at least 100 ms on release. A per-pointer pending press is
+swallowed for dictation or replayed before the first motion for native scrolling.
+Its evdev clone preserves device IDs and input properties (including pointing
+stick). The HAL reads engine recording state through a getter when the button
+is released; it does not maintain another authoritative recording/latch state.
+Ungrabbed pointers cannot activate the gesture. The existing hold-to-talk mouse
+mode is separate; native Windows/macOS retain that existing mode only.
 
 ---
 
@@ -167,11 +197,10 @@ $$\text{Lowercased}(w_i) \iff \Big( \text{is\_upper\_start}(w_i) \land w_{i-1} \
 ## 5. Configuration & Fallback Hierarchy
 
 ```
-1. Local Workspace Config : ./config.yaml
-2. Subdirectory Config    : ./config/config.yaml
-3. Local Alternative      : ./config.yml or ./config.json
-4. User Home Fallback     : ~/.local/share/vt/audio_device_config.json
-5. Hardcoded Defaults     : is_muted=True, auto_type=False
+1. Explicit override      : $VT_CONFIG_FILE
+2. Workspace / subdir     : ./config.toml, ./config/, *.yaml, *.yml, *.json
+3. User Home Fallback     : ~/.local/share/vt/audio_device_config.json (packaged installs)
+4. Hardcoded Defaults     : output_mode=type_fast, is_muted=True, cleanup_mode=artifacts
 ```
 
 ---
@@ -192,8 +221,8 @@ directory instead, so a read-only install never needs write access to itself:
 | Personal dictionary | `<repo>/config/dictionary.local.yaml` | `<data-dir>/config/dictionary.local.yaml` |
 
 `<data-dir>` is `$XDG_DATA_HOME/vt` / `~/.local/share/vt` (Linux/macOS) or
-`%APPDATA%\vt` / `%LOCALAPPDATA%\vt` (Windows). The dictionary CLI and the
+`%LOCALAPPDATA%\vt` (Windows). The dictionary CLI and the
 runtime loader share `dictionary.get_common_dictionary_path()` /
 `get_local_dictionary_path()`, so the file the CLI writes is exactly the file the
 engine loads (`post_processor.load_merged_dictionaries()`). See the README
-section [Where Your Files Live](../README.md#where-your-files-live-user-editable-assets).
+section [Where Your Files Live](configuration.md#where-your-files-live-user-editable-assets).

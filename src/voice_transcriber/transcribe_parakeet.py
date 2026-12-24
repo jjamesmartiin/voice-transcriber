@@ -45,12 +45,6 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-try:
-    from post_processor import clean_speech_transcription
-except ImportError:  # pragma: no cover - shim for standalone imports
-    def clean_speech_transcription(text, skip_slm=True):
-        return text
-
 # ---------------------------------------------------------------------------
 # Model layout
 # ---------------------------------------------------------------------------
@@ -102,8 +96,8 @@ def _search_bases() -> list[str]:
         bases.append(os.path.join(root, "models", "parakeet"))
     if data_dir:
         bases.append(os.path.join(data_dir, "models", "parakeet"))
-    # Last resort: cwd-relative, matching how the repo's own tooling runs.
-    bases.append(os.path.join(os.getcwd(), "models", "parakeet"))
+    # Deliberately no cwd fallback: whoever controls the launch directory must
+    # not be able to choose which model files get parsed.
     return bases
 
 
@@ -338,7 +332,7 @@ except Exception:  # pragma: no cover - defensive
         return True
 
 
-def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language="en"):
+def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None):
     """Transcribe one clip/chunk and return its text.
 
     Accepts the same call shapes as the Cohere backend: a float32 ``audio_data``
@@ -356,8 +350,7 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
         else:
             return ""
     except Exception as e:
-        print(f"Parakeet audio load error: {e}")
-        return ""
+        raise RuntimeError("Parakeet audio could not be loaded") from e
 
     if audio.size == 0:
         return ""
@@ -371,16 +364,14 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
         # Never return an error string as text: it gets stitched into the
         # transcript and typed into the focused window.
         logger.error("Parakeet model failed to load, no text for this audio: %s", e)
-        return ""
+        raise RuntimeError("Parakeet model failed to load") from e
 
     start = time.time()
     try:
         result = _decode(recognizer, audio, sr)
         text = result.text or ""
-        text = clean_speech_transcription(text, skip_slm=True)
     except Exception as e:  # pragma: no cover - inference failure
-        print(f"Parakeet transcription error: {e}")
-        text = ""
+        raise RuntimeError("Parakeet inference failed") from e
     elapsed = time.time() - start
     print(f"Transcription completed in {elapsed:.2f} seconds")
     return text.strip()

@@ -57,8 +57,42 @@ def has_speech_activity(audio_data):
     rms = float(np.sqrt(np.dot(arr, arr) / len(arr)))
     return rms >= 0.0035
 
-def clean_hallucinations(text, skip_slm=False, is_intermediate=False):
-    return clean_speech_transcription(text, skip_slm=skip_slm, is_intermediate=is_intermediate)
+#: A 25 ms frame at or above this RMS counts as voiced, and this much voiced
+#: audio, rising well above the quiet parts, means somebody clearly spoke. Well above ``has_speech_activity``, which
+#: only decides whether audio is worth transcribing at all (a click passes it).
+CLEAR_SPEECH_RMS = 0.01
+CLEAR_SPEECH_MIN_SEC = 0.15
+#: Speech swells and pauses; a fan, hum or tone holds one level. The loud frames
+#: must be this many times the RMS of the quiet ones.
+CLEAR_SPEECH_DYNAMIC_RANGE = 3.0
+
+
+def has_clear_speech(audio_data, sample_rate=16000):
+    """True when the audio is loud and uneven enough to be somebody speaking."""
+    if audio_data is None or len(audio_data) == 0:
+        return False
+    try:
+        if isinstance(audio_data, list) and isinstance(audio_data[0], np.ndarray):
+            audio_data = np.concatenate([c.ravel() for c in audio_data])
+        arr = np.asarray(audio_data, dtype=np.float32).ravel()
+    except (TypeError, ValueError):
+        return False
+    frame = max(1, int(sample_rate * 0.025))
+    n = len(arr) // frame
+    if n == 0:
+        return False
+    frames = arr[:n * frame].reshape(n, frame)
+    mean_sq = np.einsum("ij,ij->i", frames, frames) / frame
+    voiced = int(np.count_nonzero(mean_sq >= CLEAR_SPEECH_RMS ** 2))
+    if voiced * frame < CLEAR_SPEECH_MIN_SEC * sample_rate:
+        return False
+    quiet, loud = np.percentile(mean_sq, (10, 95))
+    return bool(loud >= quiet * CLEAR_SPEECH_DYNAMIC_RANGE ** 2)
+
+
+def clean_hallucinations(text, skip_slm=False, is_intermediate=False, clear_speech=False):
+    return clean_speech_transcription(
+        text, skip_slm=skip_slm, is_intermediate=is_intermediate, clear_speech=clear_speech)
 
 def _common_prefix_len(a: str, b: str) -> int:
     i = 0
@@ -245,7 +279,9 @@ def trim_trailing_silence(audio_pcm, sample_rate=16000, frame_len_ms=25, silence
                 j = start_idx + rel_idx
                 f = frames_2d[j]
                 signs = np.signbit(f)
-                zcr = np.mean(signs[1:] ^ signs[:-1])
+                # Count boolean crossings directly; np.mean performs a floating
+                # reduction for every candidate frame (often room hum).
+                zcr = np.count_nonzero(signs[1:] ^ signs[:-1]) / max(1, len(signs) - 1)
                 if zcr >= 0.15:
                     last_frame_j = j
                     break
@@ -257,6 +293,10 @@ def trim_trailing_silence(audio_pcm, sample_rate=16000, frame_len_ms=25, silence
             return flat[:last_speech_idx]
 
     return flat
+
+class TranscriptionIncompleteError(RuntimeError):
+    """A failed or unfinished chunk must never masquerade as complete dictation."""
+
 
 class StreamingMicroBatcher:
     def __init__(self, sample_rate=16000, mode=None, min_chunk_sec=4.5, max_chunk_sec=7.0, silence_thresh=0.015, min_silence_sec=0.25, overlap_sec=0.3, tui=None, on_text=None, speaker_tracker=None):
@@ -273,6 +313,9 @@ class StreamingMicroBatcher:
         self._live_text = ''
         self._live_index = -1
         self._live_turns = []
+        # Outgoing boundary flag of the last non-empty chunk folded into the
+        # live text; it describes the boundary *before* the next non-empty chunk.
+        self._live_pending_forced = False
 
         # Configure thresholds based on mode
         if self.mode == 'always' or self.mode == '1' or self.mode == 'true':
@@ -292,8 +335,12 @@ class StreamingMicroBatcher:
 
         self.audio_buffer = []
         self.total_samples = 0
+        self.lone_clear_reply = False
         self.silence_samples = 0
         self.next_chunk_idx = 0
+        self._incoming_speech_overlap = False
+        self.failed_chunks = []
+        self.asr_chunks = []
 
         self.chunk_queue = queue.Queue()
         self.results_lock = threading.Lock()
@@ -307,12 +354,17 @@ class StreamingMicroBatcher:
         self.audio_buffer = []
         self.total_samples = 0
         self.accumulated_text = ''
+        self.lone_clear_reply = False
         self.silence_samples = 0
         self.transcribed_chunks = []
         self.next_chunk_idx = 0
+        self._incoming_speech_overlap = False
+        self.failed_chunks = []
+        self.asr_chunks = []
         self._live_text = ''
         self._live_index = -1
         self._live_turns = []
+        self._live_pending_forced = False
         if self.speaker_tracker is not None:
             self.speaker_tracker.reset()
         self.running = True
@@ -380,13 +432,14 @@ class StreamingMicroBatcher:
         self._live_index = chunk_index
         if not text:
             return None
+        incoming_forced = bool(getattr(self, "_live_pending_forced", False))
 
         if spk_label is not None and spk_id is not None:
             # Live speaker tracking branch: group consecutive chunks by speaker
             if not self._live_turns:
                 self._live_turns.append({'spk_id': spk_id, 'spk_label': spk_label, 'text': text.strip()})
             elif self._live_turns[-1]['spk_id'] == spk_id:
-                sep = SOFT_SEGMENT_SENTINEL if is_forced else " "
+                sep = SOFT_SEGMENT_SENTINEL if incoming_forced else " "
                 self._live_turns[-1]['text'] = deduplicate_text_overlap(
                     self._live_turns[-1]['text'], text, has_speech_overlap=has_overlap, separator=sep
                 )
@@ -409,20 +462,23 @@ class StreamingMicroBatcher:
                 if body:
                     lines.append(f"[{lbl}] {body}")
             self._live_text = "\n".join(lines)
+            self._live_pending_forced = bool(is_forced)
             return self._live_text
 
         if not self._live_text:
             self._live_text = text.strip()
         else:
-            separator = SOFT_SEGMENT_SENTINEL if is_forced else SEGMENT_SENTINEL
+            separator = SOFT_SEGMENT_SENTINEL if incoming_forced else SEGMENT_SENTINEL
             self._live_text = deduplicate_text_overlap(
                 self._live_text, text, has_speech_overlap=has_overlap, separator=separator
             )
+        self._live_pending_forced = bool(is_forced)
         return self._live_text
 
     def _worker_loop(self):
         while self.running or not self.chunk_queue.empty():
             chunk_data = None
+            chunk_index = -1
             try:
                 try:
                     chunk_data = self.chunk_queue.get(timeout=0.2)
@@ -451,12 +507,22 @@ class StreamingMicroBatcher:
                     text = ''
                 else:
                     is_inter = not is_tail
+                    # A lone "Thank you." is only believable as the whole
+                    # recording: after other text it is the decoder filling in
+                    # the noise that followed it.
+                    clear = (is_tail
+                             and not any(c[1] for c in self.transcribed_chunks)
+                             and has_clear_speech(flat, self.sample_rate))
+                    if clear:
+                        self.lone_clear_reply = True
                     # Fast speech energy detection: check peak first
                     peak = max(float(np.max(flat)), -float(np.min(flat)))
                     if peak >= SPEECH_PEAK_THRESH:
                         # Definite speech energy: transcribe chunk directly
                         text = transcribe2.transcribe_audio(audio_data=flat, sample_rate=self.sample_rate)
-                        text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter)
+                        if getattr(self, 'history_enabled', False):
+                            self.asr_chunks.append({"index": chunk_index, "text": text or ''})
+                        text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter, clear_speech=clear)
                     else:
                         # Low peak: check RMS energy to confirm silence
                         mean_sq = float(np.dot(flat, flat)) / n
@@ -464,7 +530,9 @@ class StreamingMicroBatcher:
                             text = ''
                         else:
                             text = transcribe2.transcribe_audio(audio_data=flat, sample_rate=self.sample_rate)
-                            text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter)
+                            if getattr(self, 'history_enabled', False):
+                                self.asr_chunks.append({"index": chunk_index, "text": text or ''})
+                            text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter, clear_speech=clear)
                     if is_inter and is_forced and text:
                         text = text.rstrip('. \t\r\n')
 
@@ -477,9 +545,8 @@ class StreamingMicroBatcher:
                         logger.debug("Live speaker tracker identify error: %s", e)
 
                 with self.results_lock:
-                    # `is_forced` describes the cut *before* this chunk: a clean
-                    # silence cut is a real pause, a forced energy-trough cut is a
-                    # weaker boundary. The stitcher turns that into a sentinel.
+                    # Overlap is INCOMING; is_forced describes the OUTGOING cut.
+                    # The final/live folds carry outgoing cuts to the next join.
                     self.transcribed_chunks.append((chunk_index, text, has_overlap, is_forced))
                     live_text = self._advance_live_text(
                         chunk_index, text, has_overlap, is_forced, spk_id=spk_id, spk_label=spk_label)
@@ -492,8 +559,11 @@ class StreamingMicroBatcher:
                         self.on_text(_display_text(live_text))
                     except Exception as e:
                         print(f'Micro-batch live-text callback error: {e}')
-            except Exception as e:
-                print(f'Micro-batch worker error: {e}')
+            except Exception:
+                with self.results_lock:
+                    self.failed_chunks.append(chunk_index)
+                logger.error("Transcription chunk %s failed", chunk_index)
+                logger.debug("Chunk failure", exc_info=True)
             finally:
                 if chunk_data is not None:
                     try:
@@ -545,6 +615,7 @@ class StreamingMicroBatcher:
     def _dispatch_current_chunk(self, keep_overlap=False, is_tail=False, overlap_len=None, is_forced=False):
         if not self.audio_buffer:
             return
+        incoming_overlap = self._incoming_speech_overlap
 
         if len(self.audio_buffer) == 1:
             full_chunk = self.audio_buffer[0]
@@ -554,21 +625,22 @@ class StreamingMicroBatcher:
         # Trim dead silence from trailing tail chunk so the ASR decoder never sees room silence
         if is_tail:
             full_chunk = trim_trailing_silence(full_chunk, sample_rate=self.sample_rate)
-            # If previous chunks have already been transcribed and the remaining tail after
-            # silence trimming is sub-utterance length (< 0.55s), it is trailing room breath
-            # / mic-release residue. Skip dispatching to prevent trailing phantom hallucinations.
-            if self.next_chunk_idx > 0 and len(full_chunk) < int(0.55 * self.sample_rate):
-                # Sub-utterance tail after a real chunk: this is mic-release residue
-                # and the ASR reliably hallucinates a word on it (measured on the
-                # 154-clip eval: "...assign" -> "...assign sign", "encoders." ->
-                # "encoders. Peace"). Drop it. Keeping it cost exact-match and
-                # accented WER, so this is deliberate, not an oversight.
+            # Drop trailing room breath / mic-release residue, but never a real
+            # final word: a 0.25s "yes" after a pause is shorter than the old
+            # fixed 0.55s cutoff and was silently lost. Silence-only audio (or
+            # implausibly short residue <120ms) is still skipped to suppress
+            # trailing phantom hallucinations.
+            if self.next_chunk_idx > 0 and (
+                len(full_chunk) < int(0.12 * self.sample_rate)
+                or not has_speech_activity(full_chunk)
+            ):
                 self.audio_buffer = []
                 self.total_samples = 0
                 return
             chunk_idx = self.next_chunk_idx
             self.next_chunk_idx += 1
-            self.chunk_queue.put((chunk_idx, full_chunk, True, False, False))
+            self.chunk_queue.put((chunk_idx, full_chunk, True, False, incoming_overlap))
+            self._incoming_speech_overlap = False
             self.audio_buffer = []
             self.total_samples = 0
             self.silence_samples = 0
@@ -583,7 +655,8 @@ class StreamingMicroBatcher:
                 self.silence_samples = 0
                 chunk_idx = self.next_chunk_idx
                 self.next_chunk_idx += 1
-                self.chunk_queue.put((chunk_idx, full_chunk, False, True, False))
+                self.chunk_queue.put((chunk_idx, full_chunk, False, True, incoming_overlap))
+                self._incoming_speech_overlap = False
                 return
 
         chunk_idx = self.next_chunk_idx
@@ -607,7 +680,8 @@ class StreamingMicroBatcher:
             self.total_samples = 0
             has_speech_overlap = False
 
-        self.chunk_queue.put((chunk_idx, full_chunk, False, False, has_speech_overlap))
+        self.chunk_queue.put((chunk_idx, full_chunk, False, is_forced, incoming_overlap))
+        self._incoming_speech_overlap = has_speech_overlap
         self.silence_samples = 0
 
     def finish_and_get_text(self, skip_slm: bool = True) -> str:
@@ -631,16 +705,18 @@ class StreamingMicroBatcher:
                 self.worker_thread.join(timeout=self.join_timeout)
                 drains += 1
             if self.worker_thread.is_alive():
-                logger.error(
-                    "⚠️  Micro-batch worker did not finish processing all chunks within timeout; "
-                    "transcription may be truncated."
-                )
+                raise TranscriptionIncompleteError("Transcription timed out; no partial text was delivered")
+
+        if self.failed_chunks:
+            raise TranscriptionIncompleteError(
+                f"Transcription failed for {len(self.failed_chunks)} chunk(s); no partial text was delivered")
 
         with self.results_lock:
             # Sort by chunk index and stitch full transcript with overlap deduplication
             self.transcribed_chunks.sort(key=lambda x: x[0])
 
             raw_full = ''
+            pending_forced = False
             for item in self.transcribed_chunks:
                 if len(item) >= 4:
                     _, t, has_overlap, is_forced = item[:4]
@@ -656,12 +732,13 @@ class StreamingMicroBatcher:
                 # A boundary is only meaningful when there is already text to
                 # separate, and only when the cut was clean (see dedup above).
                 if raw_full:
-                    separator = SOFT_SEGMENT_SENTINEL if is_forced else SEGMENT_SENTINEL
+                    separator = SOFT_SEGMENT_SENTINEL if pending_forced else SEGMENT_SENTINEL
                 else:
                     separator = " "
                 raw_full = deduplicate_text_overlap(
                     raw_full, t, has_speech_overlap=has_overlap, separator=separator
                 )
+                pending_forced = bool(is_forced)
 
             # A sentinel counts as whitespace here, so a stray full stop that
             # starts a new chunk still attaches to the sentence before it.
@@ -669,6 +746,9 @@ class StreamingMicroBatcher:
             raw_full = re.sub(r"([.!?])\s*\1+", r"\1", raw_full)
 
             # Execute final cleaning pass (skip_slm=True for instant ASR, skip_slm=False for vLLM SLM)
-            full_text = clean_hallucinations(raw_full, skip_slm=skip_slm, is_intermediate=False)
+            self.last_raw_text = raw_full
+            full_text = clean_hallucinations(
+                raw_full, skip_slm=skip_slm, is_intermediate=False,
+                clear_speech=self.lone_clear_reply)
 
         return full_text

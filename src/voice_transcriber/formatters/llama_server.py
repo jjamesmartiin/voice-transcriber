@@ -1,6 +1,6 @@
 """Shipped formatter backend: ``llama-server`` as a subprocess.
 
-This is the primary formatting path (``docs/plan-on-device-formatter.md`` sec
+This is the primary formatting path (the formatter design plan sec
 6.1). It is a subprocess rather than the ``llama-cpp-python`` bindings for two
 reasons, one of which is not obvious:
 
@@ -24,8 +24,13 @@ Two modes, and the attach mode matters more than it looks:
 * **Attach** - ``VT_FORMATTER_SERVER_URL`` names a running server (the M2
   stepping stone, a shared instance, a dev server). We never spawn and never
   terminate it; it is not ours to kill.
-* **Spawn** - we start ``llama-server`` ourselves on a free loopback port, hold
-  the handle, and terminate it on timeout or at shutdown.
+* **Spawn** - we start ``llama-server`` ourselves, hold the handle, and
+  terminate it on timeout or at shutdown. On POSIX the server binds an
+  ``AF_UNIX`` socket inside a private ``0700`` directory, so another local user
+  cannot connect to it or share its endpoint; Windows keeps a free loopback
+  TCP port because AF_UNIX filesystem permissions are unverified there. Attach
+  mode remains loopback HTTP (or a deliberate remote URL with
+  ``VT_FORMATTER_ALLOW_REMOTE=1``).
 
 Importing this module starts nothing and imports no ``llama_cpp``.
 
@@ -37,15 +42,16 @@ downgraded, because there is no TLS here to honour it with. Attach mode is
 loopback-only unless ``VT_FORMATTER_ALLOW_REMOTE=1`` says otherwise, and a host
 that is an IP literal is dialled without consulting a resolver at all.
 
-Spawn mode's TCP port is a *local trust boundary, not an authenticated one* -
-anything on the machine can share the port and answer ``/health`` for us, and the
-settle check below only defeats a squatter that cannot share it. Treat the server
-as trusted-local-only; ``docs/TODO.md`` records what is left open and why
-switching spawn mode to an AF_UNIX socket is the way to close it.
+The Windows TCP fallback has no authenticated identity and ``SO_REUSEPORT`` lets
+a local squatter share the port; the settle check only defeats a squatter that
+cannot share it. POSIX no longer has that boundary: its socket sits in an
+owner-only directory and is not reachable by other users. ``docs/TODO.md``
+records the remaining Windows note.
 """
 
 from __future__ import annotations
 
+import atexit
 import json
 import ipaddress
 import logging
@@ -156,8 +162,11 @@ class BackendUnavailable(RuntimeError):
 
 
 _state: dict[str, Any] = {"proc": None, "url": None, "attached": False,
-                          "spawn_failed_at": 0.0}
+                          "spawn_failed_at": 0.0, "socket_dir": None}
 _lock = threading.Lock()
+#: Set by shutdown() so an in-progress spawn health loop can abandon quickly
+#: instead of holding _lock for up to SPAWN_TIMEOUT_S while cleanup waits.
+_spawn_cancel = threading.Event()
 
 #: Last few lines the server wrote to stderr, kept so a startup failure can be
 #: explained. A bounded deque rather than reading the pipe after the fact,
@@ -189,9 +198,10 @@ def _drain(proc: subprocess.Popen) -> None:
 def reset() -> None:
     """Terminate any spawned server and forget all state. For tests."""
     shutdown()
+    _spawn_cancel.clear()
     with _lock:
         _state.update({"proc": None, "url": None, "attached": False,
-                       "spawn_failed_at": 0.0})
+                       "spawn_failed_at": 0.0, "socket_dir": None})
 
 
 def server_process() -> subprocess.Popen | None:
@@ -205,6 +215,65 @@ def server_process() -> subprocess.Popen | None:
 DEFAULT_BINARY_SUBDIR = "formatter"
 
 
+def _platform_name() -> str:
+    """The HAL's platform name (no direct sys.platform branch in this module)."""
+    from voice_transcriber import hal
+    return hal.detect_platform()
+
+
+UNIX_URL_PREFIX = "http+unix://"
+
+
+def _spawn_uses_unix() -> bool:
+    """Whether spawn mode should bind an AF_UNIX socket.
+
+    POSIX uses an owner-only UNIX socket; Windows stays on loopback TCP because
+    AF_UNIX socket-file permissions are not a reliable boundary there.
+    """
+    return _platform_name() != "windows" and hasattr(socket, "AF_UNIX")
+
+
+def _unix_url(socket_path: str) -> str:
+    """Percent-encoded internal URL for an AF_UNIX server socket."""
+    return UNIX_URL_PREFIX + urllib.parse.quote(os.path.abspath(socket_path), safe="")
+
+
+def _unix_path(url: str) -> str | None:
+    """Socket path for an ``http+unix://`` URL, or ``None`` for an HTTP URL."""
+    if not url.startswith(UNIX_URL_PREFIX):
+        return None
+    path = urllib.parse.unquote(url[len(UNIX_URL_PREFIX):])
+    if not path or not os.path.isabs(path):
+        raise BackendUnavailable(f"{url!r} is not a usable AF_UNIX formatter URL")
+    return path
+
+
+def _make_spawn_socket_dir() -> tuple[str, str]:
+    """Create a 0700 directory for the spawned server's AF_UNIX socket.
+
+    Prefer the normal temp dir; if its path leaves too little room for the
+    platform's ``sun_path`` limit (macOS's per-user ``TMPDIR`` can be long),
+    fall back to ``/tmp``. Both directories are created owner-only.
+    """
+    candidates: list[str | None] = [None]
+    if os.path.isdir("/tmp"):
+        candidates.append("/tmp")
+    last_path = ""
+    for parent in candidates:
+        directory = tempfile.mkdtemp(prefix="vt-llama-server-", dir=parent)
+        try:
+            os.chmod(directory, 0o700)
+        except OSError:
+            pass
+        socket_path = os.path.join(directory, "llama.sock")
+        last_path = socket_path
+        if len(socket_path.encode("utf-8")) < 100:
+            return directory, socket_path
+        shutil.rmtree(directory, ignore_errors=True)
+    raise BackendUnavailable(
+        f"the AF_UNIX socket path would be too long for this platform ({last_path!r})")
+
+
 def pinned_build_applies() -> bool:
     """Whether the pinned archive is usable on this host.
 
@@ -216,14 +285,14 @@ def pinned_build_applies() -> bool:
     platform it was built for; a POSIX user installs llama.cpp from their package
     manager or points ``VT_FORMATTER_BINARY`` at a build they already have.
     """
-    return sys.platform.startswith("win")
+    return _platform_name() == "windows"
 
 
 def _pinned_refusal() -> str:
     """Why the pinned archive is not fetched here, and the real POSIX routes."""
     return (
         f"The pinned llama-server build is Windows x64 only and cannot run on "
-        f"this platform ({sys.platform}). Install llama.cpp from your package "
+        f"this platform ({_platform_name()}). Install llama.cpp from your package "
         f"manager (Nix: `pkgs.llama-cpp`, which provides `llama-server`), or set "
         f"{ENV_BINARY} to an existing build.")
 
@@ -921,7 +990,7 @@ def _build_command(binary: str, model: str, host: str, port: int) -> list[str]:
     ngl = (os.environ.get("VT_FORMATTER_GPU_LAYERS") or "").strip()
     if ngl:
         cmd.extend(["-ngl", ngl])
-    elif sys.platform == "darwin":
+    elif _platform_name() == "macos":
         cmd.extend(["-ngl", "99"])
     return cmd
 
@@ -1015,6 +1084,33 @@ def _dial(host: str, port: int, timeout: float) -> socket.socket:
     return sock
 
 
+def _dial_url(url: str, timeout: float) -> socket.socket:
+    """Connect to an internal AF_UNIX URL or an attached loopback HTTP URL."""
+    path = _unix_path(url)
+    if path is not None:
+        if not hasattr(socket, "AF_UNIX"):
+            raise BackendUnavailable(
+                "AF_UNIX sockets are unavailable on this platform")
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(timeout)
+            sock.connect(path)
+        except Exception:
+            sock.close()
+            raise
+        return sock
+    host, port = _endpoint(url)
+    return _dial(host, port, timeout)
+
+
+def _request_host_header(url: str) -> bytes:
+    """``Host:`` value for either transport; AF_UNIX uses ``localhost``."""
+    if _unix_path(url) is not None:
+        return b"localhost"
+    host, _port = _endpoint(url)
+    return _host_header(host)
+
+
 def _recv(sock: socket.socket, deadline: float, want: int) -> bytes:
     """One ``recv``, against a whole-request deadline rather than an idle gap.
 
@@ -1090,9 +1186,8 @@ def _read_response(sock: socket.socket, timeout_s: float,
 
 def _health_ok(url: str, timeout: float = 1.0) -> bool:
     try:
-        host, port = _endpoint(url)
-        with _dial(host, port, timeout) as sock:
-            sock.sendall(b"GET /health HTTP/1.0\r\nHost: " + _host_header(host)
+        with _dial_url(url, timeout) as sock:
+            sock.sendall(b"GET /health HTTP/1.0\r\nHost: " + _request_host_header(url)
                          + b"\r\n\r\n")
             # The body counts: stopping at the header terminator reads an empty
             # body whenever the two arrive in separate segments, and reports a
@@ -1106,26 +1201,41 @@ def _health_ok(url: str, timeout: float = 1.0) -> bool:
         return False
 
 
-def _terminate() -> None:
-    """Kill a spawned server. Never touches an attached one."""
-    proc = _state.get("proc")
-    _state["proc"] = None
-    _state["url"] = None
+def _stop_process(proc) -> None:
+    """Terminate and reap one child, never leaving a zombie behind."""
     if proc is None:
         return
     try:
         proc.terminate()
         try:
             proc.wait(timeout=5)
+            return
         except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(timeout=5)
+            pass
     except Exception:
         logger.debug("could not terminate llama-server", exc_info=True)
+    try:
+        proc.kill()
+        proc.wait(timeout=5)
+    except Exception:
+        logger.debug("could not reap llama-server", exc_info=True)
+
+
+def _terminate() -> None:
+    """Kill a spawned server. Never touches an attached one."""
+    proc = _state.get("proc")
+    socket_dir = _state.get("socket_dir")
+    _state["proc"] = None
+    _state["url"] = None
+    _state["socket_dir"] = None
+    _stop_process(proc)
+    if socket_dir:
+        shutil.rmtree(socket_dir, ignore_errors=True)
 
 
 def shutdown() -> None:
     """Terminate the spawned server, if any. Safe to call at any time."""
+    _spawn_cancel.set()
     with _lock:
         _terminate()
 
@@ -1150,6 +1260,7 @@ def _ensure_server(model: str | None = None) -> str:
         return url
 
     with _lock:
+        _spawn_cancel.clear()
         if _state.get("proc") is not None and _state.get("url"):
             if _state["proc"].poll() is None:
                 return _state["url"]
@@ -1164,12 +1275,23 @@ def _ensure_server(model: str | None = None) -> str:
                 f"{ENV_MODEL_PATH}, or use {ENV_SERVER_URL} to attach to a "
                 f"running server.")
 
-        port = _free_port()
-        url = f"http://{DEFAULT_HOST}:{port}"
-        command = _build_command(binary, model_path, DEFAULT_HOST, port)
+        spawn_dir: str | None = None
+        if _spawn_uses_unix():
+            try:
+                spawn_dir, socket_path = _make_spawn_socket_dir()
+            except BackendUnavailable:
+                _state["spawn_failed_at"] = time.monotonic()
+                raise
+            url = _unix_url(socket_path)
+            command = _build_command(binary, model_path, socket_path, 0)
+            logger.info("starting llama-server on unix socket %s", socket_path)
+        else:
+            port = _free_port()
+            url = f"http://{DEFAULT_HOST}:{port}"
+            command = _build_command(binary, model_path, DEFAULT_HOST, port)
+            logger.info("starting llama-server on port %d", port)
         if binary.endswith(".py"):
             command = [sys.executable] + command
-        logger.info("starting llama-server on port %d", port)
         try:
             proc = subprocess.Popen(  # noqa: S603 - argv list, no shell
                 command,
@@ -1178,6 +1300,8 @@ def _ensure_server(model: str | None = None) -> str:
                 start_new_session=True,
             )
         except Exception as exc:
+            if spawn_dir:
+                shutil.rmtree(spawn_dir, ignore_errors=True)
             _state["spawn_failed_at"] = time.monotonic()
             raise BackendUnavailable(f"could not start llama-server: {exc}") from exc
 
@@ -1186,8 +1310,15 @@ def _ensure_server(model: str | None = None) -> str:
         spawned_at = time.monotonic()
         deadline = spawned_at + SPAWN_TIMEOUT_S
         while time.monotonic() < deadline:
+            if _spawn_cancel.is_set():
+                _stop_process(proc)
+                if spawn_dir:
+                    shutil.rmtree(spawn_dir, ignore_errors=True)
+                raise BackendUnavailable("llama-server startup was cancelled")
             if proc.poll() is not None:
                 tail = "\n".join(_stderr_tail)
+                if spawn_dir:
+                    shutil.rmtree(spawn_dir, ignore_errors=True)
                 _state["spawn_failed_at"] = time.monotonic()
                 raise BackendUnavailable(
                     f"llama-server exited with {proc.returncode}: {tail.strip()}")
@@ -1203,12 +1334,13 @@ def _ensure_server(model: str | None = None) -> str:
                     time.sleep(_BIND_SETTLE_S - (time.monotonic() - spawned_at))
                     continue
                 _state.update({"proc": proc, "url": url, "attached": False,
-                               "spawn_failed_at": 0.0})
+                               "spawn_failed_at": 0.0, "socket_dir": spawn_dir})
                 return url
             time.sleep(_HEALTH_POLL_S)
 
-        _terminate()
-        proc.kill()
+        _stop_process(proc)
+        if spawn_dir:
+            shutil.rmtree(spawn_dir, ignore_errors=True)
         _state["spawn_failed_at"] = time.monotonic()
         # Include what the child last said. This message is the *only* evidence on
         # a platform we cannot run (it cost two CI rounds on macOS to learn that
@@ -1232,6 +1364,9 @@ def warm() -> None:
     except Exception:
         logger.debug("unexpected failure while warming the formatter server",
                      exc_info=True)
+
+
+atexit.register(shutdown)
 
 
 def describe() -> dict[str, Any]:
@@ -1267,12 +1402,11 @@ def _strip_thinking(text: str) -> str:
 
 
 def _post_chat(url: str, payload: dict, timeout_s: float) -> dict:
-    host, port = _endpoint(url)
-    with _dial(host, port, timeout_s) as sock:
+    with _dial_url(url, timeout_s) as sock:
         body = json.dumps(payload).encode("utf-8")
         sock.sendall(
             b"POST /v1/chat/completions HTTP/1.0\r\n"
-            + b"Host: " + _host_header(host) + b"\r\n"
+            + b"Host: " + _request_host_header(url) + b"\r\n"
             + b"Content-Type: application/json\r\n"
             + f"Content-Length: {len(body)}\r\n\r\n".encode("utf-8")
             + body

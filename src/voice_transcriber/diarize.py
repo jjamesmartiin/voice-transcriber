@@ -4,7 +4,7 @@ Diarization answers "who spoke when" and returns ``(start, end, speaker)``
 turns. It is deliberately **not** part of the dictation path: it runs as a batch
 job over a whole recording after the user stops, and its output is a document
 rather than typed text. Meeting mode does not participate in the
-release-to-clipboard SLA (``docs/plan-diarization.md`` sec 7).
+release-to-clipboard SLA (the diarization design plan sec 7).
 
 Two invariants, mirroring :mod:`formatter`:
 
@@ -18,7 +18,7 @@ Two invariants, mirroring :mod:`formatter`:
 The backend registry mirrors :mod:`transcribe2` and :mod:`formatter` on purpose;
 hardwiring a single backend caused problems there the first time.
 
-Design and rationale: ``docs/plan-diarization.md``.
+Design and rationale: the diarization design plan.
 """
 
 from __future__ import annotations
@@ -320,10 +320,23 @@ def diarize(
     try:
         if sample_rate is None or sample_rate <= 0:
             return []
+        audio_input = audio
         try:
-            duration = len(audio) / float(sample_rate)
+            import numpy as np
+            arr = np.asarray(audio, dtype=np.float32)
+            if arr.ndim > 1:
+                # Accept both frames-first (N, C) and channels-first (C, N)
+                # layouts, and measure duration after collapsing to mono.
+                if arr.shape[0] <= 8 and arr.shape[0] < arr.shape[1]:
+                    arr = arr.mean(axis=0)
+                else:
+                    arr = arr.reshape(arr.shape[0], -1).mean(axis=1)
+            audio_input = arr
+            duration = float(arr.shape[0]) / float(sample_rate)
         except TypeError:
             return []
+        except Exception:
+            duration = len(audio) / float(sample_rate)
         if duration < MIN_AUDIO_S:
             return []
 
@@ -332,7 +345,7 @@ def diarize(
             return []
 
         turns = module.diarize(
-            audio,
+            audio_input,
             sample_rate,
             num_speakers=parse_speakers(num_speakers),
             threshold=float(threshold),

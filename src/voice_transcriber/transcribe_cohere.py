@@ -18,12 +18,6 @@ import numpy as np
 from transformers import AutoProcessor, AutoModelForSpeechSeq2Seq
 
 try:
-    from post_processor import clean_speech_transcription
-except ImportError:
-    def clean_speech_transcription(text, skip_slm=True):
-        return text
-
-try:
     from model_download import cohere_models_dir, ensure_local_cohere, REVISION
 except Exception:
     cohere_models_dir = None
@@ -40,6 +34,13 @@ SUPPORTED_LANGUAGES = [
 ]
 
 logger = logging.getLogger(__name__)
+
+
+def _is_windows() -> bool:
+    """Whether the HAL target is Windows (keeps the OS branch in the HAL)."""
+    from voice_transcriber import hal
+    return hal.detect_platform() == hal.WINDOWS
+
 
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", message=".*Init provider bridge failed.*")
@@ -79,7 +80,7 @@ def _configure_torch_runtime(device="cpu"):
             # 8-core Linux tuning box (1.05s median for 5s audio at 0.21x RTF
             # vs 1.20s at 4 threads).
             cpu_cnt = os.cpu_count() or 8
-            if sys.platform.startswith("win"):
+            if _is_windows():
                 # Windows is frequently CPU-only (no CUDA), so make use of the
                 # actual physical cores instead of a hard 8-thread ceiling. On a
                 # 12-core / 24-thread Zen 5 (Ryzen AI 9 HX 370) a 30s clip took
@@ -111,7 +112,7 @@ def _configure_torch_runtime(device="cpu"):
 def _cpu_supports_bf16():
     """Detect native CPU bfloat16 support (AVX512-BF16 or AMX-BF16)."""
     # Linux: /proc/cpuinfo is authoritative and has always been the source of
-    # truth here, so keep this path first to leave Linux/WSL detection untouched.
+    # truth here, so keep this path first to leave Linux detection untouched.
     try:
         with open("/proc/cpuinfo") as f:
             flags = f.read()
@@ -455,12 +456,12 @@ def preload_model(device="cpu"):
 
 from micro_batcher import has_speech_activity
 
-def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language="en"):
+def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None):
     # Guard against pure silence / background noise
     if audio_data is not None and not has_speech_activity(audio_data):
         return ""
 
-    eff_language = (language or os.environ.get("VT_LANGUAGE", "en")).strip().lower()
+    eff_language = str(language or os.environ.get("VT_LANGUAGE", "en") or "en").strip().lower()
     if eff_language not in SUPPORTED_LANGUAGES:
         logger.warning(
             "Language %r is not supported by Cohere Transcribe (%s). Defaulting to 'en'.",
@@ -474,7 +475,7 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
         # Returning an error string here would be stitched into the transcript
         # and typed into the user's window. Report it where a failure belongs.
         logger.error("Cohere model failed to load, no text for this audio: %s", e)
-        return ""
+        raise RuntimeError("Cohere model failed to load") from e
 
     _configure_torch_runtime(device)
     start_time = time.time()
@@ -508,11 +509,8 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
             else:
                 transcription = str(results)
 
-            transcription = clean_speech_transcription(transcription, skip_slm=True)
-
     except Exception as e:
-        print(f"Transcription error: {e}")
-        transcription = ""
+        raise RuntimeError("Cohere inference failed") from e
 
     elapsed = time.time() - start_time
     print(f"Transcription completed in {elapsed:.2f} seconds")

@@ -7,7 +7,13 @@ Guidance for coding agents and LLM tools working in this repository.
 A voice-dictation engine: global push-to-talk hotkeys, streaming VAD, a Cohere
 ASR backend, an English post-processor, and real-time text injection. One shared
 core (`src/`) behind a Hardware/OS Abstraction Layer, three hosts: **Linux**,
-**native Windows**, and **Windows via WSL2/NixOS**.
+**native Windows**, and **macOS**. (Windows-via-WSL2 support was removed — the
+`wsl` platform, its PowerShell bridge and `tests/wsl/` are gone; do not re-add
+them without a real host to verify on.)
+
+**Start with `docs/PLAN.md`: it is the only active work list.** Anything in
+`docs/TODO.md` is reference, not a task list. Old plans and audits that code
+comments mention by name are in git history, not in the tree.
 
 `README.md` is the user-facing guide. `docs/architecture.md` covers internals.
 `docs/control_api.md` is the programmatic interface — read it before scripting
@@ -26,15 +32,17 @@ python src/main.py wait --json       # includes last_transcription
 ```
 
 > `help` and `doctor` are the only verbs answered locally. Every other verb —
-> including `status` — is a pure UNIX-socket client (`send_command`,
-> `src/control.py:388-400`) and returns `ok: false, "no running Voice Transcriber
-> at <sock>"` when no engine is up. There is no offline fallback: verified with
+> including `status` — is a pure transport client (`send_command` / `cmd_cli`
+> in `src/voice_transcriber/control.py`) and returns
+> `ok: false, "no running Voice Transcriber at <sock>"` when no engine is up.
+> There is no offline fallback: verified with
 > per-user state present but no engine. Start an instance first (or set
 > `VT_CONTROL_SOCKET`). `doctor --fix` runs locally too, so it can repair a muted
 > default microphone with no engine running.
 
 `help --json` is the source of truth for the verb surface, carrying `choices` /
-`required` / `toggles` per verb. It is served locally from `src/control.py`, so it
+`required` / `toggles` per verb. It is served locally from
+`src/voice_transcriber/control.py`, so it
 works with no engine running. Do not hardcode the verb list or its length in docs
 — read the catalogue.
 
@@ -50,14 +58,14 @@ Use this for tests too. `tests/shared/test_control.py` shows the pattern.
 
 ## Running tests
 
-Tiers: `tests/shared/` (all platforms, model-free), `tests/{linux,windows,wsl}/`
+Tiers: `tests/shared/` (all platforms, model-free), `tests/{linux,windows,macos}/`
 (one platform each), `tests/e2e/` (needs model weights + audio, local only).
 
 ```bash
-./scripts/test.sh                      # shared + this platform (auto-detects WSL)
+./scripts/test.sh                      # shared + this platform (auto-detects Linux/macOS)
 ./scripts/test.sh shared
 ./scripts/test.sh e2e
-nix develop --command env VT_PLATFORM=linux python -m pytest tests/shared tests/linux tests/wsl tests/windows -q
+nix develop --command env VT_PLATFORM=linux python -m pytest tests/shared tests/linux tests/windows tests/macos -q
 nix develop --command python -m pytest tests/shared/test_control.py -q   # fastest loop
 ```
 
@@ -114,16 +122,18 @@ nix build .#vt-tui --no-link --print-out-paths
   were removed on purpose — do not re-add per-frontend aliases.
 - **Global hotkeys are only** the configured push-to-talk **binds** (default
   `Alt+Shift`), `Space` while holding (hands-free latch), and the middle mouse
-  button. The latch semantics live in `BaseHotkeyManager.latch_release`; the WSL
-  host bridge mirrors them via `LATCH_DOWN`/`LATCH_HOLD` and must withhold
-  `HOTKEY_UP` while latched. Binds are user data, not code: the vocabulary and
-  the per-platform code tables live in one place (`voice_transcriber/keybinds.py`)
-  so the three backends cannot drift, and a backend that cannot honour a change
-  returns `False` from `set_binds` rather than silently keeping the old chord.
-- **The HAL is the only place that branches on OS.** `src/platform/__init__.py`
-  detects; `src/hal.py` is the façade. Never branch on `sys.platform` elsewhere.
+  button. The latch semantics live in `BaseHotkeyManager.latch_release`. Binds
+  are user data, not code: the vocabulary and the per-platform code tables live
+  in one place (`voice_transcriber/keybinds.py`) so the backends cannot drift,
+  and a backend that cannot honour a change returns `False` from `set_binds`
+  rather than silently keeping the old chord.
+- **The HAL is the only place that branches on OS.**
+  `src/voice_transcriber/platform/__init__.py` detects;
+  `src/voice_transcriber/hal.py` is the façade (`src/hal.py` is a compat shim).
+  Never branch on `sys.platform` elsewhere.
   An unknown `VT_PLATFORM` is a hard error by design.
-- **`platform` shadows the stdlib module.** `src/platform/__init__.py` has a
+- **`platform` shadows the stdlib module.**
+  `src/voice_transcriber/platform/__init__.py` has a
   shadow guard; import the façade (`hal`), not the package directly.
 - **The engine is authoritative.** The ratatui frontend is a pure view + input
   device; it must not own state. Python owns hotkeys, audio, ASR, config.
@@ -152,6 +162,6 @@ nix build .#vt-tui --no-link --print-out-paths
 - Docs are part of the change: `README.md`, the relevant
   `platforms/<os>/README.md`, `tui-rs/README.md` and `docs/` all describe
   behaviour that tests may pin. Stale docs are treated as bugs here.
-- The WSL PowerShell bridge cannot run in CI (no `powershell.exe`); pin changes
-  to it structurally, as `tests/wsl/*.py` do, and note untested host behaviour in
+- A backend that CI cannot execute (e.g. the Windows `SendInput`/`pynput` path)
+  is pinned structurally instead, and untested host behaviour is noted in
   `docs/TODO.md`.

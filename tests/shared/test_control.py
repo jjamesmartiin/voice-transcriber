@@ -30,6 +30,7 @@ import control  # noqa: E402
 #: Verbs that require a value, mapped to a valid one.
 _VALUE_VERBS = {
     "output": "clipboard",
+    "command-mode": "on",
     "numbers": "auto",
     "punctuation": "full",
     "structure": "inline",
@@ -174,6 +175,50 @@ class TestDispatch:
         )
         assert engine.calls[0][1]["value"] == "Priya, Sam"
 
+    @pytest.mark.parametrize("verb", [
+        name for name, spec in control.VERBS.items()
+        if spec.get("choices") and name != "hotkey"
+    ])
+    def test_invalid_choice_is_rejected_before_the_engine(self, verb):
+        engine = _FakeEngine()
+        reply = _router(engine).dispatch(json.dumps({"cmd": verb, "value": "bogus"}))
+        assert reply["ok"] is False
+        assert "expects one of" in reply["error"]
+        assert engine.calls == []
+
+    @pytest.mark.parametrize("verb", [
+        name for name, spec in control.VERBS.items() if spec.get("required")
+    ])
+    def test_required_value_is_enforced_before_the_engine(self, verb):
+        engine = _FakeEngine()
+        reply = _router(engine).dispatch(json.dumps({"cmd": verb}))
+        assert reply["ok"] is False
+        assert "needs a value" in reply["error"]
+        assert engine.calls == []
+
+    def test_documented_state_aliases_still_reach_the_engine(self):
+        engine = _FakeEngine()
+        for alias in ("true", "false", "1", "0", "yes", "no"):
+            reply = _router(engine).dispatch(
+                json.dumps({"cmd": "spell", "value": alias})
+            )
+            assert reply["ok"] is True, alias
+
+    def test_punctuation_aliases_still_reach_the_engine(self):
+        engine = _FakeEngine()
+        reply = _router(engine).dispatch(
+            json.dumps({"cmd": "punctuation", "value": "casual"})
+        )
+        assert reply["ok"] is True
+
+    def test_invalid_hotkey_action_is_rejected(self):
+        engine = _FakeEngine()
+        reply = _router(engine).dispatch(
+            json.dumps({"cmd": "hotkey", "value": "explode everything"})
+        )
+        assert reply["ok"] is False
+        assert engine.calls == []
+
 
 # ---------------------------------------------------------------------------
 # The opt-in meeting ceiling (VT_MEETING_MAX_SECONDS)
@@ -247,6 +292,19 @@ class TestMeetingCeiling:
         try:
             assert server.dispatch("meeting-start")["ok"] is True
             assert server._meeting_timer is not None
+        finally:
+            server._cancel_meeting_watchdog()
+
+    def test_engine_state_transitions_can_arm_and_cancel_the_ceiling(self, monkeypatch):
+        """TUI-started meetings use the same watchdog through these notes."""
+        monkeypatch.setenv("VT_MEETING_MAX_SECONDS", "3600")
+        engine = _FakeEngine()
+        server = _router(engine)
+        try:
+            server.note_meeting_started()
+            assert server._meeting_timer is not None
+            server.note_meeting_stopped()
+            assert server._meeting_timer is None
         finally:
             server._cancel_meeting_watchdog()
 
@@ -518,6 +576,7 @@ class TestSocketPathLength:
     and it looked like the control API was broken on macOS.
     """
 
+    @requires_af_unix
     def test_the_default_path_fits_in_sun_path(self, monkeypatch):
         """The derived path must be bindable on the strictest platform."""
         monkeypatch.delenv(control.CONTROL_SOCKET_ENV, raising=False)
@@ -535,6 +594,26 @@ class TestSocketPathLength:
         """Guards the fixture above: if it ever grows past the limit, the socket
         tests would start failing with a misleading 'start() is False' again."""
         assert len(str(sock_path).encode()) <= 103
+
+    def test_an_insecure_temp_fallback_is_deterministic_and_uses_data_dir(
+        self, monkeypatch, tmp_path
+    ):
+        """Clients derive the same path as the server, with no mkdtemp."""
+        monkeypatch.delenv(control.CONTROL_SOCKET_ENV, raising=False)
+        monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+        tmp = tmp_path / "tmp"
+        tmp.mkdir()
+        insecure = tmp / f"vt-{control._user_identifier()}"
+        insecure.mkdir(mode=0o755)
+        monkeypatch.setattr(control.tempfile, "gettempdir", lambda: str(tmp))
+
+        first = control.default_socket_path()
+        second = control.default_socket_path()
+        expected_base = tmp_path / "data" / "vt" / "run"
+        assert first == second
+        assert Path(first).parent == expected_base
+        assert Path(first).exists() is False
 
 
 class TestTransportSelection:
@@ -803,6 +882,26 @@ class TestCli:
         for verb in control.VERBS:
             assert verb in out
 
+    @pytest.mark.parametrize("flag", ["-h", "--help"])
+    def test_dash_help_is_answered_locally(self, flag, capsys):
+        with pytest.raises(SystemExit) as exc:
+            control.run_cli([flag])
+        assert exc.value.code == 0
+        out = capsys.readouterr().out
+        assert "usage:" in out
+        assert "status" in out
+
+    @pytest.mark.parametrize("flag", ["-V", "--version"])
+    def test_version_flag_reports_the_app_version(self, flag, capsys):
+        import voice_transcriber
+
+        with pytest.raises(SystemExit) as exc:
+            control.run_cli([flag])
+        assert exc.value.code == 0
+        assert capsys.readouterr().out.strip() == (
+            f"Voice Transcriber {voice_transcriber.__version__}"
+        )
+
     def test_hotkey_keys_prints_the_catalogue(self, capsys):
         """`vt hotkey keys` is documented as the human-readable key list.
 
@@ -906,6 +1005,24 @@ class TestEngineVerbs:
         response = engine.handle_control("help", {})
         assert response["verbs"] == control.VERBS
 
+    def test_stationary_mouse_mode_echoes_persisted_engine_setting(self, engine, monkeypatch):
+        import hal
+        import hotkeys
+        monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: True)
+        monkeypatch.setattr(hotkeys, "_current_hotkey_instance", None)
+        response = engine.handle_control("middle-click-latch", {"value": "on"})
+        assert response["middle_click_latch"] is True
+        assert response["middle_click"] is False
+        assert response["middle_click_latch_ready"] is False
+        assert response["middle_click_latch_devices"] == []
+        assert engine.handle_control("middle-click-latch", {"value": "off"})["middle_click_latch"] is False
+
+    def test_stationary_mouse_mode_rejects_unsupported_platform(self, engine, monkeypatch):
+        import hal
+        monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: False)
+        with pytest.raises(ValueError, match="Linux-only"):
+            engine.handle_control("middle-click-latch", {"value": "on"})
+
     def test_unknown_verb_is_rejected(self, engine):
         with pytest.raises(ValueError, match="unknown control verb"):
             engine.handle_control("make-me-a-sandwich", {})
@@ -923,6 +1040,8 @@ class TestEngineVerbs:
             ("serial", "off", "serial_collapse"),
             ("spell", "off", "spell_command"),
             ("middle-click", "on", "middle_click"),
+            ("history", "on", "dictation_history"),
+            ("history", "off", "dictation_history"),
             ("wpm", "60", "typing_wpm"),
         ],
     )
@@ -1028,6 +1147,21 @@ class TestEngineVerbs:
         assert reply["ok"] is True
         assert reply["formatter_download"] is True
         assert calls == [(t2.get_formatter_model(), {"consented": True})]
+
+    def test_every_implemented_verb_is_documented(self):
+        """The other half of the drift guard: no verb may be undocumented.
+
+        `formatter`, `formatter-model`, `formatter-style` and
+        `formatter-context` shipped in `control.VERBS` but were missing from the
+        settings table for two months, so `--help` listed them while the docs the
+        CLI points at did not. Pins the direction the older test cannot see.
+        """
+        from pathlib import Path
+
+        doc_path = Path(__file__).resolve().parents[2] / "docs" / "control_api.md"
+        doc = doc_path.read_text(encoding="utf-8")
+        missing = [verb for verb in control.VERBS if f"`{verb}`" not in doc]
+        assert missing == [], f"verbs implemented but undocumented: {missing}"
 
     def test_every_documented_verb_is_recognised(self, engine):
         """Guard against docs drift: no documented verb may be unknown.
@@ -1361,6 +1495,46 @@ class TestOneEngineOneSocket:
             assert control.send_command("status", socket_path=str(sock_path))["ok"] is True
         finally:
             server.stop()
+
+
+@requires_af_unix
+class TestPosixSingleInstanceLock:
+    """A second POSIX launch must not start alongside the first engine."""
+
+    @pytest.fixture(autouse=True)
+    def clean_lock(self):
+        control.release_instance_lock()
+        yield
+        control.release_instance_lock()
+
+    def test_a_held_lock_refuses_a_second_start(self, tmp_path):
+        path = str(tmp_path / "vt.sock")
+        assert control.acquire_instance_lock(path) is True
+        assert control.acquire_instance_lock(path) is True  # same process is idempotent
+        control.release_instance_lock()
+        assert control.acquire_instance_lock(path) is True
+
+    def test_a_contended_lock_is_refused(self, tmp_path, monkeypatch):
+        import sys
+        import types
+
+        path = str(tmp_path / "vt.sock")
+
+        def busy_flock(fd, operation):
+            raise BlockingIOError("held by another process")
+
+        fake_fcntl = types.SimpleNamespace(
+            LOCK_EX=2, LOCK_NB=4, flock=busy_flock
+        )
+        monkeypatch.setitem(sys.modules, "fcntl", fake_fcntl)
+        control.release_instance_lock()
+        assert control.acquire_instance_lock(path) is False
+        assert control._INSTANCE_LOCK_FD is None
+
+    def test_the_disabled_escape_hatch_allows_startup(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("VT_SINGLE_INSTANCE_DISABLED", "1")
+        assert control.acquire_instance_lock(str(tmp_path / "vt.sock")) is True
+        assert control._INSTANCE_LOCK_FD is None
 
 
 def test_the_value_cap_cannot_be_bypassed_through_an_alias():

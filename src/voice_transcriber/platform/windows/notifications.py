@@ -124,7 +124,7 @@ class WindowsVisualNotification:
         self.update_state("PROCESSING", message)
 
     def show_completed(self, sub_text=None, **kwargs):
-        logger.info(f"Transcription: {sub_text}")
+        logger.info("Transcription ready (%d characters)", len(sub_text or ""))
 
         overlay = self.overlay
         if overlay:
@@ -143,8 +143,8 @@ class WindowsVisualNotification:
             tui.print_transcription(
                 sub_text,
                 elapsed_sec=kwargs.get("elapsed_sec") or 0.0,
-                copy_success=True,
-                typed_success=typed,
+                copy_success=kwargs.get("copy_success", True),
+                typed_success=kwargs.get("typed_success", typed),
                 device_name=getattr(self, "active_device", None),
                 rec_duration=kwargs.get("rec_duration") or 0.0,
                 proc_time=kwargs.get("proc_time") or 0.0,
@@ -172,9 +172,3 @@ class WindowsVisualNotification:
         tray = self.tray
         if tray:
             tray.show_balloon(title, message, is_error=False)
-
-    # Legacy Tkinter helper maintained for test compatibility
-    def _show_tkinter_overlay(self, text, color="#0066cc"):
-        overlay = self.overlay
-        if overlay:
-            overlay.show_processing(text)

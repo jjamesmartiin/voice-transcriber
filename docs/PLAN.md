@@ -1,0 +1,87 @@
+# Current plan
+
+**This is the only active work list.** Started 2026-12-24 from a new-user audit
+of `aee7b74`. If another document asks for work that is not listed here, treat it
+as background, not as a task.
+
+| Document | What it is now |
+| --- | --- |
+| This file | What to work on |
+| [`TODO.md`](TODO.md) | Known limitations and verification log: reference only |
+
+Every claim in an older document must be checked against the code before use.
+
+## To fix
+
+P1 to P5 fixed and committed 2026-12-24 (`d504b2d`). P1 to P4 are covered by
+`tests/shared/test_new_user_fixes.py` (fails on the old source); P5 was checked
+by running the e2e tier (28 passed, 1 skipped). None has been tried on a real
+desktop with real hotkeys and clipboard.
+
+- [x] **P1. Transcript hidden when the clipboard copy fails.** No card, no error
+  on screen (`main.py`, `finalize_transcription`). Done when the card shows with
+  the failure marked.
+- [x] **P2. `hotkey add ctrl+shift` rejected.** Only the quoted form works,
+  unlike the README. Done when both forms work.
+- [x] **P3. A flag before the verb launches the app** (`--json status`,
+  `--socket PATH status`). Done when both query the running engine.
+- [x] **P4. Formatter "download needed" notice is dropped** because it fires on
+  the processing thread (`main.py`, `_on_model_download_status`). Done when the
+  notice reaches the screen.
+- [x] **P5. End-to-end tier unreliable.** Runs in parallel by default (7 failed,
+  3 errors; serial 19 passed, 1 failed), and the offline sample-audio fixture
+  feeds synthetic tones to a text assertion. Done when serial is the default for
+  e2e and the fixture skips without real speech.
+
+- [x] **P6. Small leftovers.** `test_a_squatter_that_cannot_share_the_port_is_not_trusted`
+  failed once in a parallel run and passed 3 times alone. `ruff check` reports an
+  unused `t2` import at `tests/shared/test_control.py:1010`. Both predate this
+  plan. Fixed: the flake was the 0.2 s settle window losing to a slow stub
+  start (reproduced with a zero window; the test now allows 3 s), and the
+  import is gone.
+- [x] **P8. README too long for a new reader.** Split into an overview plus
+  `docs/` pages; unmeasured Whisper comparison and archive links removed. Local
+  links and anchors checked, full suite 2418 passed, 3 skipped.
+- [x] **P7. The full suite hung about one run in six.** Tests that build a
+  Windows hotkey manager started real pynput listeners on the developer's
+  desktop, and `listener.stop()` sometimes never returned. `tests/conftest.py`
+  now stubs the listeners. Checked: no hang or error in 6 full runs on 4 cores.
+
+From the pre-publication security review, 2026-12-24 (not yet fixed):
+
+- [ ] **S1. Dictated text in process arguments** (`osascript -e` on macOS; the
+  `ydotool`/`xdotool` fallback on Linux). Pass it on stdin; needs a real-host
+  typing test.
+- [ ] **S2. An existing model directory is loaded with `trust_remote_code` and no
+  hash check.** Verify at least the `.py` and JSON files before loading.
+- [ ] **S3. Meeting audio spill file survives a crash** in `$TMPDIR`; no sweep.
+- [ ] **S4. Windows control API:** endpoint file has no explicit ACL, and 32 idle
+  connections can block control verbs before authentication.
+- [ ] **S5. Release jobs install unpinned packages** while holding write access.
+
+## Decided 2026-12-24
+
+- [x] **D1. Short real phrases were deleted.** "Thank you.", "Thanks.", "Bye."
+  and "You." are now kept when they are the whole recording and the audio is
+  clearly speech (`has_clear_speech`). Checked: the benchmark on 154 clips
+  matches the previous code exactly, 0 of 17 synthetic noise, hum, tone and
+  click clips produce text, and 141 of 142 speech clips pass the measure. Its
+  thresholds have not been tried with a real microphone or a real spoken
+  "thanks"; a quiet microphone still loses the phrase, as before.
+- [x] **D2. Retractions depend on phrasing.** Left alone until there are real
+  examples: over-eager rewriting can delete words the speaker meant.
+- [x] **D3. No `input` group meant no app at all.** Linux now starts with a
+  "Global hotkeys are off" warning. Checked in a sandbox with no input devices:
+  the built app started and recorded from Space.
+
+## Not yet verified by anyone in this audit
+
+Real global hotkeys, typing into windows, real clipboard and microphone,
+middle-click, meeting mode, formatter with its model, downloads, AppImage,
+`setup.sh`, Windows, macOS.
+
+## Rules for this plan
+
+- A fix lands with a test that fails without it.
+- Tick an item only after verifying it, and note how.
+- New findings go here, not into a new plan file.

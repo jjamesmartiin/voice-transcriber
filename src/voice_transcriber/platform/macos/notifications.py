@@ -92,7 +92,7 @@ class MacOSVisualNotification:
         **kwargs,
     ):
         msg = sub_text if sub_text else text
-        logger.info(f"Transcription: {sub_text or text}")
+        logger.info("Transcription ready (%d characters)", len(sub_text or text or ""))
         if self.tui and sub_text and hasattr(self.tui, "print_transcription"):
             try:
                 import t2
@@ -103,8 +103,8 @@ class MacOSVisualNotification:
             self.tui.print_transcription(
                 sub_text,
                 elapsed_sec=elapsed_sec or 0.0,
-                copy_success=True,
-                typed_success=typed,
+                copy_success=kwargs.get("copy_success", True),
+                typed_success=kwargs.get("typed_success", typed),
                 device_name=self.active_device,
                 rec_duration=rec_duration or 0.0,
                 proc_time=proc_time or 0.0,

@@ -62,6 +62,7 @@ import threading
 import time
 
 import console_text
+from voice_transcriber import __version__
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +122,9 @@ MIN_MEETING_MAX_SECONDS = 60.0
 #: Counting-down slots, one per live connection thread (see ``_serve``).
 _CONNECTION_SLOTS = threading.Semaphore(MAX_CONCURRENT_CONNECTIONS)
 
+#: Held for the lifetime of a primary POSIX engine (see acquire_instance_lock).
+_INSTANCE_LOCK_FD: int | None = None
+
 #: Canonical verb -> machine-readable spec. Single source of truth for the
 #: ``help`` verb, CLI validation and the docs, so a user or an LLM agent can
 #: discover the entire surface with ``python src/main.py help --json``.
@@ -143,6 +147,8 @@ VERBS: dict[str, dict] = {
         "summary": "Report engine state and settings",
         "returns": [
             "state", "recording", "device", "model", "muted", "output_mode",
+            "command_mode",
+            "dictation_history", "history_error",
             "number_mode", "punctuation_mode", "structure_mode",
             "structure_setting", "cleanup_mode", "formatter", "formatter_setting",
             "formatter_model", "formatter_style", "formatter_context",
@@ -154,6 +160,8 @@ VERBS: dict[str, dict] = {
             "diarization_model",
             "meeting_output_dir", "meeting_output_format", "speakers",
             "ui_theme", "middle_click",
+            "middle_click_latch", "middle_click_latch_ready",
+            "middle_click_latch_devices",
             "last_transcription",
         ],
     },
@@ -192,6 +200,13 @@ VERBS: dict[str, dict] = {
         "value": "mode",
         "choices": ["clipboard", "type", "type_fast"],
         "required": True,
+    },
+    "command-mode": {
+        "summary": "Session-only non-injecting capture for voice commands (never types or copies)",
+        "value": "state",
+        "choices": ["off", "on"],
+        "toggles": True,
+        "returns": ["command_mode"],
     },
     "numbers": {
         "summary": "Set spoken-number formatting",
@@ -280,6 +295,13 @@ VERBS: dict[str, dict] = {
         "summary": "Stop a meeting capture and read its audio back for the batch pipeline",
         "returns": ["meeting_state", "meeting_elapsed_s", "meeting_progress"],
     },
+    "history": {
+        "summary": "Save local dictation audio and transcripts for correction (off by default)",
+        "value": "state",
+        "choices": ["off", "on"],
+        "required": True,
+        "returns": ["dictation_history", "history_error"],
+    },
     "formatter": {
         "summary": "Rewrite the transcript with an optional on-device model",
         "value": "state",
@@ -343,6 +365,11 @@ VERBS: dict[str, dict] = {
         "value": "words-per-minute",
         "aliases": ["typing-wpm", "set-wpm"],
         "returns": ["typing_wpm"],
+    },
+    "middle-click-latch": {
+        "summary": "Stationary middle hold/release starts hands-free dictation (Linux, 100 ms)",
+        "value": "state", "choices": ["on", "off"], "toggles": True,
+        "returns": ["middle_click_latch", "middle_click_latch_ready", "middle_click_latch_devices"],
     },
     "middle-click": {
         "summary": "Middle-mouse-button push-to-talk",
@@ -483,13 +510,95 @@ def default_socket_path() -> str:
             if not (ours and private):
                 logger.warning(
                     "Refusing %s for the control socket (uid %s, mode %s); "
-                    "using a private directory instead",
+                    "using the per-user data directory instead",
                     base, st.st_uid, oct(st.st_mode & 0o777),
                 )
-                base = tempfile.mkdtemp(prefix="vt-control-")
+                base = _private_run_dir()
         except OSError:
-            base = tempfile.gettempdir()
+            base = _private_run_dir()
     return os.path.join(base, f"vt-control-{_user_identifier()}.sock")
+
+
+def _private_run_dir() -> str:
+    """Deterministic private fallback directory for the control socket.
+
+    Server and client must derive the same path, so this must never use a
+    random ``mkdtemp`` name: a client resolving a different directory would see
+    "no running engine" and leave an empty temp dir behind on every call.
+    """
+    try:
+        from voice_transcriber import paths
+        base = os.path.join(paths._data_dir(), "run")
+    except Exception:
+        base = os.path.join(tempfile.gettempdir(), f"vt-{_user_identifier()}-run")
+    try:
+        os.makedirs(base, mode=0o700, exist_ok=True)
+        st = os.lstat(base)
+        ours = (not hasattr(os, "getuid")) or st.st_uid == os.getuid()
+        if not ours or (st.st_mode & 0o077):
+            logger.warning(
+                "Control socket directory %s is not owner-only; using the "
+                "per-user data directory path anyway (bind may fail)",
+                base,
+            )
+    except OSError:
+        pass
+    return base
+
+
+def acquire_instance_lock(socket_path: str | None = None) -> bool:
+    """Take a non-blocking advisory lock beside the control socket.
+
+    The control socket guard already stops a second instance from stealing a
+    live socket, but the second engine still started, bound global hotkeys and
+    captured audio alongside the first. Windows prevents that with a named
+    mutex; POSIX gets the equivalent through ``flock`` on a per-socket lock
+    file. The lock is released automatically when the process exits, so a crash
+    cannot leave a stale lock behind.
+
+    Returns ``True`` when this process may start. A host without ``fcntl`` or
+    an unwritable path fails open: single-instance protection must never stop
+    the app from starting. ``VT_SINGLE_INSTANCE_DISABLED=1`` opts out.
+    """
+    global _INSTANCE_LOCK_FD
+    if os.environ.get("VT_SINGLE_INSTANCE_DISABLED") == "1":
+        return True
+    if _INSTANCE_LOCK_FD is not None:
+        return True
+    try:
+        import fcntl
+    except ImportError:
+        return True
+
+    lock_path = f"{socket_path or default_socket_path()}.lock"
+    try:
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError:
+        return True
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return False
+    except OSError:
+        # Fail open, matching the Windows mutex path.
+        os.close(fd)
+        return True
+    _INSTANCE_LOCK_FD = fd
+    return True
+
+
+def release_instance_lock() -> None:
+    """Release the advisory instance lock, if this process holds one."""
+    global _INSTANCE_LOCK_FD
+    fd = _INSTANCE_LOCK_FD
+    _INSTANCE_LOCK_FD = None
+    if fd is None:
+        return
+    try:
+        os.close(fd)
+    except OSError:
+        pass
 
 
 def default_endpoint_file() -> str:
@@ -599,6 +708,52 @@ def _bound_wait(request: dict) -> dict:
     else:
         request["timeout_seconds"] = str(MAX_WAIT_SECONDS)
     return request
+
+
+_ON_OFF_ALIASES = {
+    "on", "off", "true", "false", "1", "0", "yes", "no",
+    "enable", "enabled", "disable", "disabled",
+}
+
+_PUNCTUATION_ALIASES = {
+    "default", "full", "standard",
+    "casual", "no_terminal_period", "semi_formal", "no_period", "no_ending_period",
+    "autocorrect", "no_punctuation", "phone", "none", "no_punct",
+    "aesthetic_lowercase", "aesthetic", "lowercase_punct", "lower_punct",
+    "gen_z", "genz", "pure_gen_z", "lowercase_no_punctuation", "lowercase_no_punct",
+}
+
+
+def _choice_error(verb: str, value: str, spec: dict) -> str | None:
+    """Validate a closed-choice verb before anything mutates engine state."""
+    choices = spec.get("choices")
+    if not choices or value is None:
+        return None
+    raw = str(value).strip().lower()
+    if verb == "hotkey":
+        action = raw.split(None, 1)[0] if raw else "list"
+        if action in {"", "list", "ls", "show", "keys", "keynames", "names",
+                      "vocabulary", "add", "remove", "rm", "delete", "del",
+                      "unbind", "reset", "default", "defaults"}:
+            return None
+        return (
+            "hotkey expects list, keys, add <chord>, remove <chord> or reset; "
+            f"got {value!r}"
+        )
+    allowed = {str(choice).lower() for choice in choices}
+    if allowed == {"off", "on"}:
+        allowed |= _ON_OFF_ALIASES
+        if spec.get("toggles"):
+            allowed |= {"toggle", "flip"}
+    elif verb == "punctuation":
+        allowed |= _PUNCTUATION_ALIASES
+        raw = raw.replace("-", "_")
+    elif verb == "formatter-style":
+        raw = raw.replace("_", "-")
+    if raw in allowed:
+        return None
+    readable = ", ".join(str(choice) for choice in choices)
+    return f"{verb} expects one of: {readable}; got {value!r}"
 
 
 def _meeting_max_seconds() -> float | None:
@@ -754,7 +909,10 @@ class ControlServer:
         """
         try:
             server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            if sys.platform == "win32" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            # SO_EXCLUSIVEADDRUSE only exists on Windows, where SO_REUSEADDR
+            # would let a second listener bind the same address. Checking the
+            # option (not sys.platform) keeps this out of the HAL's job.
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             else:
                 server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -841,6 +999,14 @@ class ControlServer:
             self.port = None
 
     # -- the opt-in meeting ceiling ---------------------------------------
+    def note_meeting_started(self) -> None:
+        """Arm the ceiling for a meeting started outside control dispatch."""
+        self._arm_meeting_watchdog()
+
+    def note_meeting_stopped(self) -> None:
+        """Cancel the ceiling after a meeting ends outside control dispatch."""
+        self._cancel_meeting_watchdog()
+
     def _arm_meeting_watchdog(self) -> None:
         """Start the ``VT_MEETING_MAX_SECONDS`` timer for a fresh meeting.
 
@@ -1051,6 +1217,20 @@ class ControlServer:
             except ValueError as exc:
                 return {"ok": False, "cmd": cmd, "error": str(exc)}
 
+        spec = VERBS.get(verb, {})
+        raw_value = next(
+            (request.get(key) for key in ("value", "name", "mode")
+             if request.get(key) is not None),
+            None,
+        )
+        value_text = None if raw_value is None else str(raw_value).strip()
+        if spec.get("required") and not value_text:
+            return {"ok": False, "cmd": cmd, "error": f"{verb} needs a value"}
+        if value_text is not None:
+            error = _choice_error(verb, value_text, spec)
+            if error:
+                return {"ok": False, "cmd": cmd, "error": error}
+
         handler = getattr(self.target, "handle_control", None)
         if not callable(handler):
             return {"ok": False, "error": "engine exposes no control handler"}
@@ -1112,7 +1292,7 @@ def send_command(
     transport = UNIX if socket_path else default_transport()
     if not socket_path and transport == UNIX:
         # A published TCP endpoint wins over a unix socket that is not there: the
-        # engine may be on the other side of a WSL/Windows boundary, where this
+        # engine may be on the other side of a VM/host boundary, where this
         # client has AF_UNIX but the engine does not.
         if not os.path.exists(default_socket_path()) and read_endpoint_file():
             transport = TCP
@@ -1215,7 +1395,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Control verbs: " + ", ".join(VERBS),
     )
     parser.add_argument("verb", nargs="?", help="Control verb (see `help`)")
-    parser.add_argument("value", nargs="?", help="Value for verbs that take one")
+    parser.add_argument("value", nargs="*", help="Value for verbs that take one")
     parser.add_argument(
         "--json", action="store_true", help="Print the raw JSON reply"
     )
@@ -1226,6 +1406,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--socket", default=None, help=f"Control socket path (default: ${CONTROL_SOCKET_ENV} or the per-user runtime path)"
+    )
+    parser.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version=f"Voice Transcriber {__version__}",
+        help="Print the app version and exit",
     )
     return parser
 
@@ -1334,13 +1521,25 @@ def _print_returns(verb: str, response: dict) -> bool:
     return printed
 
 
+def wants_cli(argv) -> bool:
+    """Whether these arguments are for the CLI rather than an app launch.
+
+    Flags may come before the verb (`--json status`), so look past them. With no
+    verb, `run_cli` returns None and the caller launches as before.
+    """
+    return any(a in ("-h", "--help", "-V", "--version") or not a.startswith("-")
+               for a in argv)
+
+
 def run_cli(argv=None, stream=None) -> int | None:
     """Run the control CLI.
 
     Returns an exit code, or ``None`` when no verb was given and the caller
     should fall through to launching the app normally.
     """
-    args = build_parser().parse_args(argv)
+    args = build_parser().parse_intermixed_args(argv)
+    # Words after the verb are one value: `hotkey add f13` == `hotkey "add f13"`.
+    args.value = " ".join(args.value) if args.value else None
     if not args.verb:
         return None
 

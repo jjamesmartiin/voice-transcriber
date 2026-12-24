@@ -64,7 +64,7 @@ _RECORDED_ENV_VARS = ("PYTHONPATH", "VT_INT8_DYNAMIC", "VT_MODEL_DIR", "VT_PLATF
 
 #: Path values are redacted to their basenames before being recorded, so a
 #: scoring run cannot reintroduce the contributor's ``/home/<user>/...`` layout
-#: into the committed JSON. ``3ee6f84`` sanitized the artifacts by hand, which
+#: into the committed JSON. ``8e9e79d`` sanitized the artifacts by hand, which
 #: was the bug: the generator itself was left leaking absolute paths.
 _PATH_LIKE_ENV_VARS = ("PYTHONPATH", "VT_MODEL_DIR")
 
@@ -288,6 +288,15 @@ def select_slice(ref: str, hyp: str) -> str:
     return "silence" if ref.strip() == "" else "speech"
 
 
+def configure_number_mode(config, override=None):
+    """Use the same three-state number vocabulary/default as the application."""
+    from post_processor import normalize_number_mode, set_number_digits_mode
+    value = config.get("number_digits", config.get("number_mode", "auto"))
+    mode = normalize_number_mode(value if override is None else override)
+    set_number_digits_mode(mode)
+    return mode
+
+
 def main():
     ap = argparse.ArgumentParser(description="Score Voice Transcriber with WER/CER.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -325,11 +334,8 @@ def main():
 
     # ---- app config -> number_digits, and the backend selection ----
     cfg = load_app_config()
-    num_digits = cfg.get("number_digits", False)
-    if args.num_digits is not None:
-        num_digits = args.num_digits
-    from post_processor import set_number_digits_enabled  # noqa: E402
-    set_number_digits_enabled(bool(num_digits))
+    number_mode = configure_number_mode(cfg, args.num_digits)
+    num_digits = number_mode != "words"
 
     # Backend: --backend wins, else the app's config value, else the shipped
     # default. Resolved through the same registry the app uses (t2._load_model_
@@ -369,7 +375,7 @@ def main():
     eprint("=" * 72)
     eprint(f"clips        : {len(entries)} ({', '.join(f'{k}={v}' for k, v in sorted(counts.items()))})")
     eprint(f"backend      : {backend_name}  (VT_INT8_DYNAMIC={os.environ.get('VT_INT8_DYNAMIC', '0')})")
-    eprint(f"number_digits: {bool(num_digits)} (config value: {cfg.get('number_digits', False)})")
+    eprint(f"number_mode: {number_mode} (config value: {cfg.get('number_digits', cfg.get('number_mode', 'auto'))})")
     eprint(f"feed block   : {args.blocks_ms} ms")
     eprint(f"skip_slm     : {bool(args.skip_slm)}")
     _rev, _dirty = _git_revision()
@@ -506,7 +512,8 @@ def main():
                 "backend": backend_name,
                 "int8_dynamic": os.environ.get("VT_INT8_DYNAMIC", "0"),
                 "number_digits": bool(num_digits),
-                "number_digits_config": cfg.get("number_digits", False),
+                "number_mode": number_mode,
+                "number_digits_config": cfg.get("number_digits", cfg.get("number_mode", "auto")),
                 "norm_numbers": args.norm_numbers,
                 "blocks_ms": args.blocks_ms,
                 "skip_slm": bool(args.skip_slm),

@@ -194,6 +194,17 @@ class TestCallShapes:
     def test_no_audio_returns_empty(self):
         assert para.transcribe_audio() == ""
 
+    def test_backend_returns_raw_text_for_one_central_cleanup_pass(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(
+            para, "get_model",
+            lambda device="cpu": _FakeRecognizer("the cat sat uh", calls),
+        )
+        text = para.transcribe_audio(audio_data=np.ones(16000, dtype=np.float32))
+        assert text == "the cat sat uh", (
+            "backends must return raw ASR text; cleanup belongs to the caller"
+        )
+
     def test_silence_never_reaches_the_model(self, monkeypatch):
         def _boom(device="cpu"):
             raise AssertionError("the model must not be loaded for pure silence")
@@ -235,3 +246,12 @@ class TestRealModel:
             if w["start"] is not None and w["end"] is not None:
                 assert w["end"] >= w["start"]
         para.unload_model()
+
+
+def test_decode_failure_is_not_silence(monkeypatch):
+    monkeypatch.setattr(para, 'get_model', lambda **kw: object())
+    def fail(*args, **kwargs):
+        raise RuntimeError('synthetic decode failure')
+    monkeypatch.setattr(para, '_decode', fail)
+    with pytest.raises(RuntimeError, match='Parakeet inference failed'):
+        para.transcribe_audio(audio_data=np.ones(16000, dtype=np.float32))

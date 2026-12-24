@@ -40,6 +40,9 @@ def test_it_names_every_bundle_and_the_pins_that_identify_them(tmp_path):
     assert llama_server_bundle.BUNDLE_TAG in body
     assert llama_server_bundle.ASSET_NAME in body
     assert llama_server_bundle.ASSET_SHA256 in body
+    assert llama_server_bundle.bundle_url(model_download.REPO_SLUG) in body
+    assert "/blob/v9.9.9/config/licenses" in body
+    assert "/tree/main/config/licenses" not in body
 
 
 def test_it_reads_the_pins_instead_of_restating_them():

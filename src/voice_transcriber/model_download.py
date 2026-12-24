@@ -24,7 +24,7 @@ Env knobs:
   VT_MODEL_DIR            explicit model install directory (overrides both)
   VT_AUTO_DOWNLOAD_MODEL  "0"/"false" disables automatic download
   VT_MODEL_RELEASE_BASE   base URL of the release assets (default: the
-                          revision-keyed model bundle tag in
+                          shared PREREQUISITES release in
                           jjamesmartiin/voice-transcriber)
   XDG_DATA_HOME           (standard) relocates the per-user fallback for testing
 """
@@ -435,12 +435,18 @@ def set_status_handler(fn):
     _status_handler = fn
 
 
+#: Stage of the one-off "not installed, run the download verb" notice. UIs must
+#: show it even while busy: it is raised from the transcription thread.
+CONSENT_STAGE = "Download needed"
+
+
 def _notify(stage, pct, text):
     if _status_handler:
         try:
             _status_handler(stage, int(pct), text)
         except Exception:
             pass
+        return
     print(text, flush=True)
 
 
@@ -479,9 +485,6 @@ def _models_dir_for(spec):
             ]:
                 if os.path.isdir(cand) and is_model_complete(spec.name, cand):
                     return cand
-        exe_models = os.path.join(exe_dir, "models", subdir)
-        if os.path.isdir(exe_models) or os.access(exe_dir, os.W_OK):
-            return exe_models
     root = find_repo_root()
     repo_dir = os.path.join(root, "models", subdir) if root else None
     per_user = _per_user_model_dir(subdir)
@@ -566,7 +569,7 @@ def _release_candidates(primary, canonical=None):
     """Base URLs to try, most-preferred first, without duplicates.
 
     `primary` is whatever the caller asked for (an explicit base_url, the
-    VT_MODEL_RELEASE_BASE override, or the revision-derived bundle tag) and
+    VT_MODEL_RELEASE_BASE override, or the spec's shared PREREQUISITES URL) and
     `canonical` is the spec's own bundle URL. The canonical bundle is appended as
     a fallback so an explicit or relocated base degrades to the real one instead
     of failing.
@@ -657,6 +660,33 @@ def is_model_complete(name, directory=None):
                for f in spec.required_local):
         return False
     return _recorded_revision(directory) in (None, spec.revision)
+
+
+def verify_model_digests(name, directory=None):
+    """Hash every required file and return a list of problems (empty == valid)."""
+    spec = get_spec(name)
+    directory = directory or models_dir(name)
+    problems = []
+    if not os.path.isdir(directory):
+        return [f"directory does not exist: {directory}"]
+    for fname in spec.required_local:
+        path = os.path.join(directory, fname)
+        if not os.path.isfile(path):
+            problems.append(f"missing {fname}")
+            continue
+        expected = spec.digests.get(fname)
+        if not expected:
+            continue
+        try:
+            got = _sha256_file(path)
+        except OSError as exc:
+            problems.append(f"cannot read {fname}: {exc}")
+            continue
+        if got != expected:
+            problems.append(
+                f"{fname} sha256 mismatch (expected {expected[:12]}…, got {got[:12]}…)"
+            )
+    return problems
 
 
 def is_local_model_complete(directory=None):
@@ -764,7 +794,8 @@ def _fetch_part_manifest(base_url, prefix):
                 break
             print(f"Manifest attempt {attempt}/3 for {sums_url} failed: {e}", flush=True)
             time.sleep(2 * attempt)
-        except (urllib.error.URLError, OSError, socket.timeout) as e:
+        except (urllib.error.URLError, OSError, socket.timeout,
+                http.client.HTTPException) as e:
             last_err = e
             print(f"Manifest attempt {attempt}/3 for {sums_url} failed: {e}", flush=True)
             time.sleep(2 * attempt)
@@ -1274,7 +1305,7 @@ def ensure_model_async(name, dest=None, base_url=None, revision=None, *,
         # No safe way to ask. Tell the user the size and how to proceed, once.
         if first_notice:
             _notify(
-                "Model download", 0,
+                CONSENT_STAGE, 0,
                 f"{spec.display_name} model not installed "
                 f"({spec.download_hint}); run \"{spec.name}-download\" to install it.",
             )
@@ -1329,11 +1360,15 @@ if __name__ == "__main__":
 
     target = args.dest or models_dir(args.model)
     if args.verify_only:
-        if is_model_complete(args.model, target):
-            print(f"✓ {spec.name.capitalize()} model at {target} is complete and valid.")
+        problems = verify_model_digests(args.model, target)
+        if not problems:
+            print(f"✓ {spec.name.capitalize()} model at {target} is complete and verified.")
             sys.exit(0)
         else:
-            print(f"✕ {spec.name.capitalize()} model at {target} is missing or incomplete.")
+            print(
+                f"✕ {spec.name.capitalize()} model at {target} failed verification: "
+                + "; ".join(problems[:5])
+            )
             sys.exit(1)
 
     if args.source:
@@ -1346,4 +1381,3 @@ if __name__ == "__main__":
     else:
         print("✕ Model download or verification failed.")
         sys.exit(1)
-

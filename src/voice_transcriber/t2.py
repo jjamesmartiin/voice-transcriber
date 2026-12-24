@@ -4,7 +4,6 @@
 
 import os
 import sys
-import stat
 import tempfile
 from pathlib import Path
 
@@ -15,70 +14,6 @@ _current_t2 = sys.modules.get(__name__)
 if _current_t2 is not None:
     sys.modules.setdefault("t2", _current_t2)
     sys.modules.setdefault("voice_transcriber.t2", _current_t2)
-
-# Auto-configure WSL2 audio passthrough via WSLg PulseAudio socket if running in WSL
-if "PULSE_SERVER" not in os.environ:
-    if os.path.exists("/mnt/wslg/runtime-dir/pulse/native"):
-        os.environ["PULSE_SERVER"] = "unix:/mnt/wslg/runtime-dir/pulse/native"
-    elif os.path.exists("/mnt/wslg/PulseServer"):
-        os.environ["PULSE_SERVER"] = "/mnt/wslg/PulseServer"
-
-def _is_wsl() -> bool:
-    """Whether this *is* WSL, as the HAL decides.
-
-    This used to be a second, subtly different detector (it did not know the
-    HAL's binfmt_misc/WSLInterop marker), so with ``VT_PLATFORM=wsl`` on a host
-    without ``/mnt/wslg`` the HAL said WSL while this said Linux and the WSL ALSA
-    setup was skipped. The HAL is the only place that answers this question.
-    """
-    try:
-        import hal
-
-        return hal.detect_platform() == hal.WSL
-    except Exception:
-        return False
-
-def _setup_wsl_alsa() -> None:
-    """In WSL, point ALSA at PulseAudio safely."""
-    if not _is_wsl():
-        return
-    runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
-    if runtime_dir:
-        base_dir = Path(runtime_dir) / "vt"
-    else:
-        base_dir = Path(tempfile.gettempdir())
-    try:
-        base_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    except OSError:
-        pass
-    conf_path = base_dir / "vt-alsa-pulse.conf"
-
-    try:
-        st = os.lstat(conf_path)
-        if hasattr(os, "getuid") and st.st_uid != os.getuid():
-            logger.error(f"⚠️ Refusing WSL ALSA config at {conf_path}: foreign owner (uid {st.st_uid})")
-            return
-        if not stat.S_ISREG(st.st_mode):
-            logger.error(f"⚠️ Refusing WSL ALSA config at {conf_path}: not a regular file")
-            return
-    except FileNotFoundError:
-        try:
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-            if hasattr(os, "O_NOFOLLOW"):
-                flags |= os.O_NOFOLLOW
-            fd = os.open(conf_path, flags, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write("pcm.!default { type pulse }\nctl.!default { type pulse }\n")
-        except Exception as e:
-            logger.error(f"⚠️ Could not create WSL ALSA config at {conf_path}: {e}")
-            return
-    except OSError as e:
-        logger.error(f"⚠️ Could not stat WSL ALSA config at {conf_path}: {e}")
-        return
-
-    os.environ["ALSA_CONFIG_PATH"] = str(conf_path)
-
-_setup_wsl_alsa()
 
 import queue
 import threading
@@ -118,6 +53,14 @@ except Exception as _audio_exc:  # PortAudioError is not an OSError
     sd = NoAudioBackend(_audio_exc)
 
 logger = logging.getLogger(__name__)
+
+
+def _is_windows() -> bool:
+    """Whether the HAL target is Windows (no direct sys.platform branch here)."""
+    from voice_transcriber import hal
+    return hal.detect_platform() == hal.WINDOWS
+
+
 from transcribe2 import transcribe_audio, get_model
 import transcribe2
 import json
@@ -175,24 +118,17 @@ def get_data_dir():
     elif os.name == 'posix':
         data_dir = Path.home() / '.local' / 'share' / 'vt'
     else:
-        data_dir = Path.home() / 'AppData' / 'Local' / 'vt'
+        # Honor a redirected LOCALAPPDATA (managed Windows accounts, profile
+        # moves); Path.home()/AppData/Local is only the fallback.
+        local_appdata = (os.environ.get('LOCALAPPDATA') or '').strip()
+        base = Path(local_appdata) if local_appdata else Path.home() / 'AppData' / 'Local'
+        data_dir = base / 'vt'
 
     try:
         data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     except OSError:
         pass
     return data_dir
-
-def get_temp_dir():
-    """Get temporary directory for audio files"""
-    if 'XDG_RUNTIME_DIR' in os.environ:
-        temp_dir = Path(os.environ['XDG_RUNTIME_DIR']) / 'vt'
-        try:
-            temp_dir.mkdir(parents=True, exist_ok=True)
-            return temp_dir
-        except OSError:
-            pass
-    return Path(tempfile.gettempdir())
 
 # Audio configuration
 CHANNELS = 1
@@ -245,7 +181,7 @@ STRUCTURE_MODES = ["off", "inline", "blocks"]
 #: "off" keeps every word. See docs/cleanup_modes.md.
 CLEANUP_MODE = "artifacts"
 CLEANUP_MODES = ["off", "artifacts", "full"]
-#: Meeting mode (docs/plan-diarization.md sec 5.2): a second, non-injecting
+#: Meeting mode (the diarization design plan sec 5.2): a second, non-injecting
 #: capture lifecycle for minutes-to-hours recordings. "off" is the shipped
 #: default, so the dictation path is byte-identical to a build without it.
 MEETING = "off"
@@ -253,7 +189,7 @@ MEETING_MODES = ["off", "on"]
 #: Temp-file spill threshold for a long meeting capture, in minutes. Default 10.
 MEETING_SPILL_MINUTES = 10
 MEETING_SPILL_CHOICES = [5, 10, 20, 30, 60]
-#: Speaker diarization for meeting mode (docs/plan-diarization.md sec 6). "off"
+#: Speaker diarization for meeting mode (the diarization design plan sec 6). "off"
 #: is the shipped default, so a meeting capture without the pass is
 #: byte-identical to a build without the feature and the dictation path is never
 #: touched. Unknown values fail safe to "off" because the pass loads a model: a
@@ -291,10 +227,12 @@ MEETING_SETTINGS_TITLES = {
     "meeting_output_dir": "Transcript Folder",
     "meeting_output_format": "Transcript Form",
 }
-#: Optional on-device formatter (docs/plan-on-device-formatter.md). "off" is the
+#: Optional on-device formatter (the formatter design plan). "off" is the
 #: shipped default and means the dictation path is byte-identical to a build
 #: without the feature.
 FORMATTER = "off"
+DICTATION_HISTORY = "off"
+MIDDLE_CLICK_LATCH_ENABLED = False
 FORMATTER_MODES = ["off", "on"]
 #: Which **model** the formatter loads. Not a backend: the runtime is an
 #: implementation detail (`formatter.DEFAULT_BACKEND`), and conflating the two is
@@ -357,6 +295,8 @@ DEFAULT_SETTINGS = {
     'MEETING_OUTPUT_DIR': "meetings",
     'MEETING_OUTPUT_FORMAT': "text",
     'FORMATTER': "off",
+    'DICTATION_HISTORY': "off",
+    'MIDDLE_CLICK_LATCH_ENABLED': False,
     'FORMATTER_MODEL': "s1-mini",
     'FORMATTER_STYLE': "semi-formal",
     'FORMATTER_CONTEXT': "general",
@@ -623,8 +563,18 @@ def _reselect_input_device(devices=None):
         if idx is not None:
             INPUT_DEVICE_INDEX = idx
             set_default_input_device(idx)
-    elif INPUT_DEVICE_INDEX is not None and INPUT_DEVICE_INDEX >= len(devices):
-        INPUT_DEVICE_INDEX = None
+        else:
+            # The named mic is gone. Keeping the old positional index can point
+            # at a different microphone after a hotplug; clear it so the capture
+            # path falls back to the system default instead of recording wrong.
+            INPUT_DEVICE_INDEX = None
+    elif INPUT_DEVICE_INDEX is not None:
+        valid = {
+            dev.get("index") for dev in devices
+            if isinstance(dev, dict) and isinstance(dev.get("index"), int)
+        }
+        if valid and INPUT_DEVICE_INDEX not in valid:
+            INPUT_DEVICE_INDEX = None
 
     if INPUT_DEVICE_INDEX != before:
         logger.info(f"Microphone selection re-resolved: index {before} -> {INPUT_DEVICE_INDEX}")
@@ -956,21 +906,7 @@ def check_microphone_health():
     """
     issues = []
 
-    # 1. PulseAudio source verification (WSL / Linux)
-    if _is_wsl():
-        try:
-            import subprocess
-            res = subprocess.run(["pactl", "list", "sources", "short"], capture_output=True, text=True, timeout=2)
-            if res.returncode == 0:
-                lines = [line for line in res.stdout.strip().split("\n") if line]
-                sources = [line.split()[1] for line in lines if len(line.split()) >= 2]
-                real_mics = [s for s in sources if not s.endswith(".monitor")]
-                if not real_mics:
-                    issues.append("WSLg audio bridge has no active microphone source (only speaker monitor was found).")
-        except Exception:
-            pass
-
-    # 2. SoundDevice device query
+    # 1. SoundDevice device query
     try:
         devs = sd.query_devices()
         input_devs = [d for d in devs if d.get('max_input_channels', 0) > 0]
@@ -998,24 +934,24 @@ def check_microphone_health():
     return (len(issues) == 0), issues
 
 def reset_terminal():
-    """Reset terminal settings and clipboard processes if they become wonky"""
-    try:
-        import os
-        import subprocess
-        # Only run external 'reset' command when NOT running inside vt-tui (which owns raw mode)
-        if sys.platform != "win32" and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
-            os.system('reset')
+    """Reset terminal settings if they become wonky.
 
-        # Kill stuck clipboard processes (Wayland)
-        if sys.platform != "win32":
+    Never kills clipboard processes by name: ``wl-copy`` owns the user's
+    clipboard selection and may belong to another application. Clipboard helpers
+    spawned by this app already have bounded lifetimes and clean themselves up.
+    """
+    try:
+        import subprocess
+        is_windows = _is_windows()
+        # Only run external 'reset' command when NOT running inside vt-tui (which owns raw mode)
+        if not is_windows and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
             try:
-                subprocess.run(['pkill', 'wl-copy'], stderr=subprocess.DEVNULL)
-                subprocess.run(['pkill', 'wl-paste'], stderr=subprocess.DEVNULL)
+                subprocess.run(["reset"], check=False, timeout=2.0)
             except Exception:
                 pass
 
         # Also re-initialize termios just in case (only if not in vt-tui)
-        if sys.platform != "win32" and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
+        if not is_windows and not os.environ.get("VT_TUI_SOCKET") and not os.environ.get("VT_TUI_BIN"):
             try:
                 import termios
                 fd = sys.stdin.fileno()
@@ -1031,7 +967,7 @@ def reset_terminal():
             pass
 
         # Ensure cursor is visible on POSIX terminals
-        if sys.platform != "win32":
+        if not is_windows:
             try:
                 sys.stdout.write("\033[?25h")
                 sys.stdout.flush()
@@ -1147,6 +1083,45 @@ def _backup_unreadable_config(path, problem) -> None:
     )
 
 
+#: VT_* variables this module mirrors from resolved config for downstream
+#: readers (the ASR backend reads VT_LANGUAGE; process_recording checks
+#: VT_ENABLE_SLM). Remember the value we wrote so the save path can tell our
+#: own mirror apart from an override the user exported.
+_MIRRORED_ENV: dict[str, str] = {}
+#: Config keys genuinely supplied by the process environment this run.
+_EXTERNAL_ENV_KEYS: set[str] = set()
+
+
+def _publish_env(name: str, value: str) -> None:
+    """Mirror a resolved setting into ``os.environ`` for downstream readers."""
+    os.environ[name] = value
+    _MIRRORED_ENV[name] = value
+
+
+def _note_external_env() -> None:
+    """Refresh which VT_* values are genuine external overrides.
+
+    A value equal to what this module last mirrored is our own publication,
+    not something the user exported, so it must not block a save from writing
+    a changed setting (e.g. ``reset_to_defaults`` changing language).
+    """
+    for name in list(_MIRRORED_ENV):
+        if name not in os.environ:
+            _MIRRORED_ENV.pop(name, None)
+    present = set()
+    for name, value in os.environ.items():
+        if not name.startswith("VT_"):
+            continue
+        key = name[3:].lower()
+        present.add(key)
+        if _MIRRORED_ENV.get(name) != value:
+            _EXTERNAL_ENV_KEYS.add(key)
+    _EXTERNAL_ENV_KEYS.intersection_update(present)
+    if "VT_PRESET" in os.environ:
+        # The documented alias for the punctuation preset.
+        _EXTERNAL_ENV_KEYS.update({"punctuation_mode", "preset"})
+
+
 def _keys_from_environment() -> set:
     """Config keys that a ``VT_*`` variable is overriding in this process.
 
@@ -1154,11 +1129,28 @@ def _keys_from_environment() -> set:
     save path serialises every global, so without this a one-off
     ``VT_IS_MUTED=0`` run silently became the user's saved default.
     """
-    keys = {name[3:].lower() for name in os.environ if name.startswith("VT_")}
-    if "VT_PRESET" in os.environ:
-        # The documented alias for the punctuation preset.
-        keys.update({"punctuation_mode", "preset"})
+    _note_external_env()
+    keys = set(_EXTERNAL_ENV_KEYS)
+    if "middle_click_enabled" in keys:
+        # The legacy override also suppresses the new gesture for this run;
+        # saving another setting must not erase the stored hands-free choice.
+        keys.add("middle_click_latch_enabled")
     return keys
+
+
+def _env_override(name: str) -> str:
+    """Externally exported value of ``name``, or ``""`` for absent/our mirror.
+
+    ``load_audio_config`` publishes resolved language/SLM values into the
+    environment for downstream readers. A later load must not mistake that
+    stale mirror for a user override and clobber the newly loaded file.
+    """
+    value = os.environ.get(name)
+    if value is None:
+        return ""
+    if _MIRRORED_ENV.get(name) == value and name[3:].lower() not in _EXTERNAL_ENV_KEYS:
+        return ""
+    return value
 
 
 def _apply_env_overrides() -> None:
@@ -1168,7 +1160,11 @@ def _apply_env_overrides() -> None:
     global FORMATTER, FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, LANGUAGE
     global WAIT_FOR_MODEL_ON_STARTUP, ENABLE_SLM, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE
     global MIDDLE_CLICK_ENABLED, KEEP_BLUETOOTH_HANDSFREE, IS_MUTED, OUTPUT_MODE, AUTO_TYPE
+    global MIDDLE_CLICK_LATCH_ENABLED
     global SOUND_THEME, UI_THEME, NUMBER_MODE, NUMBER_DIGITS, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM
+
+    # Record external overrides before this function overwrites/mirrors them.
+    _note_external_env()
 
     env_punct = os.environ.get("VT_PRESET", "").strip().lower() or os.environ.get("VT_PUNCTUATION_MODE", "").strip().lower()
     if env_punct:
@@ -1226,23 +1222,23 @@ def _apply_env_overrides() -> None:
     if env_formatter_context:
         FORMATTER_CONTEXT = normalize_formatter_context(env_formatter_context)
 
-    env_lang = os.environ.get("VT_LANGUAGE", "").strip().lower()
+    env_lang = _env_override("VT_LANGUAGE").strip().lower()
     if env_lang:
         LANGUAGE = env_lang
-    os.environ["VT_LANGUAGE"] = LANGUAGE
+    _publish_env("VT_LANGUAGE", LANGUAGE)
 
-    env_wait = os.environ.get("VT_WAIT_FOR_MODEL_ON_STARTUP", "").strip().lower()
+    env_wait = _env_override("VT_WAIT_FOR_MODEL_ON_STARTUP").strip().lower()
     if env_wait in ["1", "true", "yes"]:
         WAIT_FOR_MODEL_ON_STARTUP = True
     elif env_wait in ["0", "false", "no"]:
         WAIT_FOR_MODEL_ON_STARTUP = False
 
-    env_slm = os.environ.get("VT_ENABLE_SLM", "").strip().lower()
+    env_slm = _env_override("VT_ENABLE_SLM").strip().lower()
     if env_slm in ["1", "true", "yes"]:
         ENABLE_SLM = True
     elif env_slm in ["0", "false", "no"]:
         ENABLE_SLM = False
-    os.environ["VT_ENABLE_SLM"] = "1" if ENABLE_SLM else "0"
+    _publish_env("VT_ENABLE_SLM", "1" if ENABLE_SLM else "0")
 
     env_trailing_space = os.environ.get("VT_AUTO_TYPE_TRAILING_SPACE", "").strip().lower()
     if env_trailing_space in ["1", "true", "yes"]:
@@ -1259,8 +1255,10 @@ def _apply_env_overrides() -> None:
     env_middle_click = os.environ.get("VT_MIDDLE_CLICK_ENABLED", "").strip().lower()
     if env_middle_click in ["1", "true", "yes"]:
         MIDDLE_CLICK_ENABLED = True
+        MIDDLE_CLICK_LATCH_ENABLED = False
     elif env_middle_click in ["0", "false", "no"]:
         MIDDLE_CLICK_ENABLED = False
+        MIDDLE_CLICK_LATCH_ENABLED = False
 
     env_bt_handsfree = os.environ.get("VT_KEEP_BLUETOOTH_HANDSFREE", "").strip().lower()
     if env_bt_handsfree in ["1", "true", "yes"]:
@@ -1327,6 +1325,10 @@ def _apply_env_overrides() -> None:
 
 def load_audio_config(file_path=None):
     """Load audio device configuration from local file with fallback"""
+    global DICTATION_HISTORY
+    global MIDDLE_CLICK_LATCH_ENABLED
+    MIDDLE_CLICK_LATCH_ENABLED = False
+    DICTATION_HISTORY = "off"
     global INPUT_DEVICE_INDEX, PRIMARY_DEVICE_NAME, SECONDARY_DEVICE_NAME, OVERRIDE_MODE, MODEL_BACKEND, IS_MUTED, AUTO_TYPE, OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE, NUMBER_DIGITS, NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, MIDDLE_CLICK_ENABLED, HOTKEY_BINDS, KEEP_BLUETOOTH_HANDSFREE, LANGUAGE, WAIT_FOR_MODEL_ON_STARTUP, ENABLE_SLM, SOUND_THEME, UI_THEME, PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, MEETING, MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS, DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT, FORMATTER, FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, TYPING_WPM, CONFIG_FILE
     if file_path is not None:
         CONFIG_FILE = Path(file_path)
@@ -1379,6 +1381,12 @@ def load_audio_config(file_path=None):
             SERIAL_COLLAPSE = _normalize_bool(config.get('serial_collapse', True), default=True)
             SPELL_COMMAND = _normalize_bool(config.get('spell_command', True), default=True)
             MIDDLE_CLICK_ENABLED = _normalize_bool(config.get('middle_click_enabled', False))
+            import hal
+            MIDDLE_CLICK_LATCH_ENABLED = (
+                hal.supports_middle_click_latch()
+                and _normalize_bool(config.get('middle_click_latch_enabled', False)))
+            if MIDDLE_CLICK_LATCH_ENABLED:
+                MIDDLE_CLICK_ENABLED = False
             HOTKEY_BINDS = _load_hotkey_binds(config.get('hotkeys'))
             MODEL_BACKEND = _load_model_backend(config.get('model_backend'))
             KEEP_BLUETOOTH_HANDSFREE = _normalize_bool(
@@ -1402,6 +1410,7 @@ def load_audio_config(file_path=None):
             MEETING_OUTPUT_FORMAT = normalize_meeting_output_format(
                 config.get('meeting_output_format', 'text'))
             FORMATTER = normalize_formatter_enabled(config.get('formatter', 'off'))
+            DICTATION_HISTORY = "on" if config.get('dictation_history') == "on" else "off"
             FORMATTER_MODEL = normalize_formatter_model(
                 config.get('formatter_model', FORMATTER_MODEL))
             FORMATTER_STYLE = normalize_formatter_style(
@@ -1432,49 +1441,40 @@ def load_audio_config(file_path=None):
 
             UI_THEME = config.get('ui_theme', 'auto')
 
-            # If we have an override, try that first
+            # Resolve the configured name according to the active policy. A
+            # saved index is only a fallback: indices are positions and shift on
+            # every hotplug, so following the name is the safe identity.
+            saved_index = config.get('input_device_index')
+            selected_name = None
+            INPUT_DEVICE_INDEX = None
             if OVERRIDE_MODE == 'primary' and PRIMARY_DEVICE_NAME:
-                idx = find_device_index(PRIMARY_DEVICE_NAME)
-                if idx is not None:
-                    INPUT_DEVICE_INDEX = idx
-                    logger.info(f"[Override] Using primary device: {PRIMARY_DEVICE_NAME} (index {idx})")
-                else:
-                    logger.warning(f"[Override] Primary device not found: {PRIMARY_DEVICE_NAME}")
+                desired = [(PRIMARY_DEVICE_NAME, "[Override] primary")]
             elif OVERRIDE_MODE == 'secondary' and SECONDARY_DEVICE_NAME:
-                idx = find_device_index(SECONDARY_DEVICE_NAME)
+                desired = [(SECONDARY_DEVICE_NAME, "[Override] secondary")]
+            else:
+                desired = [
+                    (PRIMARY_DEVICE_NAME, "primary"),
+                    (SECONDARY_DEVICE_NAME, "secondary"),
+                ]
+            for wanted_name, label in desired:
+                if not wanted_name:
+                    continue
+                if selected_name is not None:
+                    break
+                idx = find_device_index(wanted_name)
                 if idx is not None:
                     INPUT_DEVICE_INDEX = idx
-                    logger.info(f"[Override] Using secondary device: {SECONDARY_DEVICE_NAME} (index {idx})")
-                else:
-                    logger.warning(f"[Override] Secondary device not found: {SECONDARY_DEVICE_NAME}")
+                    selected_name = wanted_name
+                    logger.info("Using %s audio device: %s (index %d)", label, wanted_name, idx)
+                elif OVERRIDE_MODE in ('primary', 'secondary'):
+                    logger.warning("%s device not found: %s", label, wanted_name)
 
-            # If no override or override failed, try the standard auto logic
-            if INPUT_DEVICE_INDEX is None:
-                # Attempt to find primary
-                idx = find_device_index(PRIMARY_DEVICE_NAME)
-                if idx is not None:
-                    INPUT_DEVICE_INDEX = idx
-                    logger.info(f"Using primary audio device: {PRIMARY_DEVICE_NAME} (index {idx})")
-                else:
-                    # Attempt to find secondary
-                    idx = find_device_index(SECONDARY_DEVICE_NAME)
-                    if idx is not None:
-                        INPUT_DEVICE_INDEX = idx
-                        logger.info(f"Using secondary audio device: {SECONDARY_DEVICE_NAME} (index {idx})")
-                    else:
-                        # Fallback to index if names fail (for backward compatibility or if names are not set)
-                        INPUT_DEVICE_INDEX = config.get('input_device_index')
-                        if INPUT_DEVICE_INDEX is not None:
-                            try:
-                                d = sd.query_devices(INPUT_DEVICE_INDEX)
-                                if d.get('max_input_channels', 0) > 0:
-                                    logger.info(f"Falling back to saved device index {INPUT_DEVICE_INDEX}: {d['name']}")
-                                else:
-                                    INPUT_DEVICE_INDEX = None
-                            except Exception:
-                                INPUT_DEVICE_INDEX = None
+            # Auto mode (and configs without names) falls back to the saved index
+            # when no configured name resolves.
+            if selected_name is None and saved_index is not None and OVERRIDE_MODE == 'auto':
+                INPUT_DEVICE_INDEX = saved_index
 
-            # Double check that the selected INPUT_DEVICE_INDEX actually exists and is valid
+            # Double check that the selected INPUT_DEVICE_INDEX exists and can capture.
             if INPUT_DEVICE_INDEX is not None:
                 try:
                     with silence_stderr():
@@ -1484,22 +1484,31 @@ def load_audio_config(file_path=None):
                 except Exception:
                     INPUT_DEVICE_INDEX = None
 
-            # ...and that the index still means the device the config named.
-            # Following the number after a hotplug is how a user ends up
-            # recording the wrong microphone with no error to show for it.
-            if PRIMARY_DEVICE_NAME and not input_index_matches_name(
-                    INPUT_DEVICE_INDEX, PRIMARY_DEVICE_NAME):
-                resolved = find_device_index(PRIMARY_DEVICE_NAME)
+            # ...and if a name was resolved, verify the index still points at it.
+            if (selected_name and INPUT_DEVICE_INDEX is not None
+                    and not input_index_matches_name(INPUT_DEVICE_INDEX, selected_name)):
+                resolved = find_device_index(selected_name)
+                if resolved is None and OVERRIDE_MODE == 'auto':
+                    other_name = (
+                        SECONDARY_DEVICE_NAME
+                        if selected_name == PRIMARY_DEVICE_NAME
+                        else PRIMARY_DEVICE_NAME
+                    )
+                    if other_name:
+                        alt = find_device_index(other_name)
+                        if alt is not None:
+                            selected_name = other_name
+                            resolved = alt
                 if resolved is None:
                     logger.warning(
                         "Microphone %r is no longer at index %s and could not be "
                         "found by name; falling back to the system default",
-                        PRIMARY_DEVICE_NAME, INPUT_DEVICE_INDEX,
+                        selected_name, INPUT_DEVICE_INDEX,
                     )
                 else:
                     logger.warning(
                         "Microphone %r is no longer at index %s; using index %s",
-                        PRIMARY_DEVICE_NAME, INPUT_DEVICE_INDEX, resolved,
+                        selected_name, INPUT_DEVICE_INDEX, resolved,
                     )
                 INPUT_DEVICE_INDEX = resolved
 
@@ -1531,6 +1540,7 @@ def load_audio_config(file_path=None):
         try:
             from post_processor import apply_settings_from_config
             apply_settings_from_config(
+                language=LANGUAGE,
                 number_mode=NUMBER_MODE,
                 serial_collapse=SERIAL_COLLAPSE,
                 spell_command=SPELL_COMMAND,
@@ -1608,6 +1618,7 @@ def _write_audio_config():
             'serial_collapse': SERIAL_COLLAPSE,
             'spell_command': SPELL_COMMAND,
             'middle_click_enabled': MIDDLE_CLICK_ENABLED,
+            'middle_click_latch_enabled': MIDDLE_CLICK_LATCH_ENABLED,
             'keep_bluetooth_handsfree': KEEP_BLUETOOTH_HANDSFREE,
             'punctuation_mode': PUNCTUATION_MODE,
             'preset': PUNCTUATION_MODE,
@@ -1621,6 +1632,7 @@ def _write_audio_config():
             'meeting_output_dir': MEETING_OUTPUT_DIR,
             'meeting_output_format': MEETING_OUTPUT_FORMAT,
             'formatter': FORMATTER,
+            'dictation_history': DICTATION_HISTORY,
             'formatter_model': FORMATTER_MODEL,
             'formatter_style': FORMATTER_STYLE,
             'formatter_context': FORMATTER_CONTEXT,
@@ -1692,7 +1704,8 @@ def reset_to_defaults() -> dict:
         globals()[name] = value
     NUMBER_DIGITS = (NUMBER_MODE != "words")
     MODEL_BACKEND = _load_model_backend(MODEL_BACKEND)
-    os.environ["VT_LANGUAGE"] = LANGUAGE
+    _publish_env("VT_LANGUAGE", LANGUAGE)
+    _publish_env("VT_ENABLE_SLM", "1" if ENABLE_SLM else "0")
     # Re-publish every runtime copy through the same single entry point a config
     # load uses, so the reset takes effect immediately and the two paths cannot
     # drift. Without this the reset only took effect on the next launch while
@@ -1701,6 +1714,7 @@ def reset_to_defaults() -> dict:
     # not passed: reset leaves the custom dictionary untouched.
     from post_processor import apply_settings_from_config
     apply_settings_from_config(
+        language=LANGUAGE,
         number_mode=NUMBER_MODE,
         serial_collapse=SERIAL_COLLAPSE,
         spell_command=SPELL_COMMAND,
@@ -1717,6 +1731,7 @@ def reset_to_defaults() -> dict:
         import hotkeys
 
         hotkeys.set_global_binds(HOTKEY_BINDS)
+        _push_mouse_settings()
     except Exception:
         pass
     save_audio_config()
@@ -1802,11 +1817,6 @@ def set_typing_wpm(wpm: int) -> int:
             save_audio_config()
     except (ValueError, TypeError):
         pass
-    return TYPING_WPM
-
-
-def get_typing_wpm() -> int:
-    """Get current average typing WPM setting."""
     return TYPING_WPM
 
 
@@ -2114,7 +2124,7 @@ def structure_setting_state(structure_mode: str, effective_mode: str):
 
 
 # ---------------------------------------------------------------------------
-# Optional on-device formatter (docs/plan-on-device-formatter.md)
+# Optional on-device formatter (the formatter design plan)
 # ---------------------------------------------------------------------------
 
 def normalize_formatter_enabled(value) -> str:
@@ -2187,10 +2197,6 @@ def get_formatter() -> str:
     return FORMATTER
 
 
-def is_formatter_enabled() -> bool:
-    return FORMATTER == "on"
-
-
 def get_formatter_model() -> str:
     return FORMATTER_MODEL
 
@@ -2235,6 +2241,30 @@ def set_formatter(value) -> str:
     _push_formatter_settings()
     save_audio_config()
     return FORMATTER
+
+
+def dictation_history_setting_state(value):
+    if value == "on":
+        return "Saves local audio + text (1 GiB limit)", "[ON]", "green"
+    return "Off: no dictation history saved", "[OFF]", "dim white"
+
+
+def get_dictation_history() -> str:
+    return DICTATION_HISTORY
+
+
+def set_dictation_history(value) -> str:
+    global DICTATION_HISTORY
+    value = str(value).strip().lower()
+    if value not in ("off", "on"):
+        raise ValueError("dictation history must be off or on")
+    DICTATION_HISTORY = value
+    save_audio_config()
+    return value
+
+
+def toggle_dictation_history() -> str:
+    return set_dictation_history("off" if DICTATION_HISTORY == "on" else "on")
 
 
 def toggle_formatter() -> str:
@@ -2288,8 +2318,8 @@ def formatter_setting_state(enabled: str):
     together by a source-level parity guard, exactly as the structure row is.
     """
     if enabled != "on":
-        return "Off: deterministic cleanup only", "[OFF]", "dim white"
-    return "Rewrites the transcript on this machine", "[ON]", "green"
+        return "Off: fast cleanup; enabling may delay text", "[OFF]", "dim white"
+    return "Local rewrite; may delay text by several seconds", "[ON]", "green"
 
 
 def formatter_model_setting_state(model: str = FORMATTER_MODEL):
@@ -2356,7 +2386,7 @@ def toggle_cleanup_mode() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Meeting mode (docs/plan-diarization.md sec 5.2)
+# Meeting mode (the diarization design plan sec 5.2)
 # ---------------------------------------------------------------------------
 # Meeting mode is a second capture lifecycle. Everything here is only the
 # *setting*: whether the feature may run at all, and how much audio the spill
@@ -2855,12 +2885,39 @@ def cycle_number_mode() -> str:
 def set_middle_click_enabled(enabled):
     """Runtime toggle for middle click hold push-to-talk mode."""
     global MIDDLE_CLICK_ENABLED
+    global MIDDLE_CLICK_LATCH_ENABLED
     MIDDLE_CLICK_ENABLED = bool(enabled)
+    if MIDDLE_CLICK_ENABLED:
+        MIDDLE_CLICK_LATCH_ENABLED = False
+    _push_mouse_settings()
+
+
+def _push_mouse_settings():
     try:
         import hotkeys
-        hotkeys.set_global_middle_click_enabled(MIDDLE_CLICK_ENABLED)
+        if not hotkeys.set_global_middle_click_latch(
+                MIDDLE_CLICK_LATCH_ENABLED, MIDDLE_CLICK_ENABLED or MIDDLE_CLICK_LATCH_ENABLED):
+            raise ValueError("Stationary middle-button dictation is unavailable")
+    except ValueError:
+        raise
     except Exception:
         pass
+
+
+def set_middle_click_latch(enabled):
+    global MIDDLE_CLICK_LATCH_ENABLED, MIDDLE_CLICK_ENABLED
+    import hal
+    if enabled and not hal.supports_middle_click_latch():
+        raise ValueError("Stationary middle-button dictation is currently Linux-only")
+    previous = MIDDLE_CLICK_LATCH_ENABLED, MIDDLE_CLICK_ENABLED
+    MIDDLE_CLICK_LATCH_ENABLED = bool(enabled)
+    if enabled:
+        MIDDLE_CLICK_ENABLED = False
+    try:
+        _push_mouse_settings()
+    except Exception:
+        MIDDLE_CLICK_LATCH_ENABLED, MIDDLE_CLICK_ENABLED = previous
+        raise
 
 
 def set_hotkey_binds(binds):
@@ -2881,15 +2938,6 @@ def set_hotkey_binds(binds):
     except Exception:
         pass
     return HOTKEY_BINDS
-
-
-def set_dictionary(mapping):
-    """Set custom word/phrase replacement dictionary at runtime."""
-    try:
-        from post_processor import set_custom_dictionary
-        set_custom_dictionary(mapping)
-    except Exception:
-        pass
 
 
 def get_dictionary():
@@ -2976,7 +3024,7 @@ def _score_setting(query: str, title: str, keywords: str = "") -> int | None:
 
 
 def _read_key():
-    if sys.platform == "win32":
+    if _is_windows():
         try:
             import msvcrt
             ch = msvcrt.getwch()
@@ -3279,7 +3327,10 @@ def select_microphone_picker():
             padding=(0, 1),
         )
 
-        tip = Text.from_markup("  [yellow]🎙 Live Monitor:[/yellow] [dim]Speak or hold Alt+Shift to preview audio levels in real time[/dim]\n")
+        tip = Text.from_markup(
+            "  [yellow]🎙 Tip:[/yellow] [dim]Prefer the default/pipewire device; "
+            "use Rescan after plugging in a microphone (live meters are in the ratatui UI)[/dim]\n"
+        )
 
         footer = Text.from_markup(
             "  [cyan][↑/↓][/cyan] Navigate   [cyan][Type][/cyan] Search   [green][Enter][/green] Select   [yellow][Ctrl+R][/yellow] Rescan   [red][Esc][/red] Cancel"
@@ -3486,6 +3537,25 @@ def select_settings_picker():
 
     current_menu = "main"
 
+    def _settings_snapshot():
+        """The values this modal can change, for detecting a no-op close."""
+        return (
+            INPUT_DEVICE_INDEX, PRIMARY_DEVICE_NAME, SECONDARY_DEVICE_NAME,
+            OVERRIDE_MODE, MODEL_BACKEND, IS_MUTED, SOUND_THEME, AUTO_TYPE,
+            OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE,
+            NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM,
+            PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, FORMATTER,
+            DICTATION_HISTORY,
+            FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, MEETING,
+            MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS,
+            DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT,
+            MIDDLE_CLICK_ENABLED, KEEP_BLUETOOTH_HANDSFREE, UI_THEME,
+            MIDDLE_CLICK_LATCH_ENABLED,
+            tuple((b.keys, b.action) for b in keybinds.parse_binds(HOTKEY_BINDS)),
+        )
+
+    initial_settings = _settings_snapshot()
+
     MAIN_SETTINGS_DEFS = [
         {
             "id": "microphone",
@@ -3500,10 +3570,21 @@ def select_settings_picker():
             "keywords": "sound effects mute volume chimes audio audio cues notify silent audio sounds",
         },
         {
+            "id": "dictation_history",
+            "icon": "•",
+            "title": "Data: Dictation History",
+            "keywords": "history audio transcript correction dataset local privacy recording log flac",
+        },
+        {
             "id": "middle_click",
             "icon": "🖱️ ",
             "title": "Hotkey: Mouse (PTT)",
             "keywords": "middle click mouse hotkey push to talk button hold ptt",
+        },
+        {
+            "id": "middle_click_latch", "icon": "•",
+            "title": "Hotkey: Mouse (Hands-free)",
+            "keywords": "mouse middle button trackpoint stationary latch hold release scroll hands free",
         },
         {
             "id": "formatter_menu",
@@ -3677,7 +3758,9 @@ def select_settings_picker():
 
     def get_setting_state(item_id):
         eff_theme = effective_ui_theme()
-        if item_id in ("preset", "punctuation_mode"):
+        if item_id == "dictation_history":
+            return dictation_history_setting_state(DICTATION_HISTORY)
+        elif item_id in ("preset", "punctuation_mode"):
             # Same sample sentence the ratatui settings modal shows, so the
             # style of each preset is visible at a glance.
             _name, badge, preview, color = get_preset_presentation(PUNCTUATION_MODE)
@@ -3770,6 +3853,13 @@ def select_settings_picker():
                 return "Disabled", "[OFF]", "dim white"
         elif item_id == "typing_wpm":
             return f"{TYPING_WPM} WPM (time saved baseline)", f"[{TYPING_WPM} WPM]", "cyan"
+        elif item_id == "middle_click_latch":
+            import hal
+            if not hal.supports_middle_click_latch():
+                return "Unavailable on this platform", "[N/A]", "dim white"
+            if MIDDLE_CLICK_LATCH_ENABLED:
+                return "Still hold 100 ms, release to start; click to stop", "[ON]", "green"
+            return "Off: preserves normal mouse behavior", "[OFF]", "dim white"
         elif item_id == "middle_click":
             if MIDDLE_CLICK_ENABLED:
                 return "Enabled (hold middle click)", "[ON]", "green"
@@ -3916,9 +4006,11 @@ def select_settings_picker():
                 query = ""
                 selected_idx = 3 if prev == "formatter" else 4
                 continue
-            save_audio_config()
+            changed = _settings_snapshot() != initial_settings
+            if changed:
+                save_audio_config()
             console.clear()
-            return True
+            return changed
         elif key in ('q', 'Q') and not query:
             if current_menu != "main":
                 prev = current_menu
@@ -3926,9 +4018,11 @@ def select_settings_picker():
                 query = ""
                 selected_idx = 3 if prev == "formatter" else 4
                 continue
-            save_audio_config()
+            changed = _settings_snapshot() != initial_settings
+            if changed:
+                save_audio_config()
             console.clear()
-            return True
+            return changed
         elif key == 'BACKSPACE' and not query and current_menu != "main":
             prev = current_menu
             current_menu = "main"
@@ -3985,6 +4079,8 @@ def select_settings_picker():
                     console.clear()
                 elif item_id == "meeting_output_format":
                     cycle_meeting_output_format()
+                elif item_id == "dictation_history":
+                    toggle_dictation_history()
                 elif item_id == "formatter":
                     toggle_formatter()
                 elif item_id == "formatter_model":
@@ -4029,6 +4125,10 @@ def select_settings_picker():
                     save_audio_config()
                 elif item_id == "middle_click":
                     set_middle_click_enabled(not MIDDLE_CLICK_ENABLED)
+                elif item_id == "middle_click_latch":
+                    import hal
+                    if hal.supports_middle_click_latch():
+                        set_middle_click_latch(not MIDDLE_CLICK_LATCH_ENABLED)
                     save_audio_config()
                 elif item_id == "sound_mute":
                     IS_MUTED = not IS_MUTED
@@ -4069,14 +4169,14 @@ def select_speaker_editor():
     This is deliberately NOT part of the settings modal. A speaker name is
     transcript **metadata** for one meeting, not an app setting, so it gets its
     own action on the meeting screen (the ``s`` key). The list order is the
-    speaker order the transcript uses: entry 1 names speaker 1, and so on. There
-    is no "Speaker 1/2" concept in the UI - it is just names; the renderer falls
-    back to a readable ``Speaker N`` for any slot left unnamed.
+    speaker order the transcript uses: entry 1 names speaker 1, and so on.
+    Speakers beyond the end of the list keep the readable ``Speaker N`` fallback.
 
     Keys: up/down (or ``k``/``j``) move, Enter renames, ``a`` adds, ``d``
-    deletes, ``J``/``K`` reorder, ``s``/Esc saves, ``q``/Ctrl+C cancels. Changes are applied to the
-    engine as they are made, so the map stays live even if this is closed with
-    ``q``. Returns True when names were changed, False otherwise.
+    deletes, ``J``/``K`` reorder, and ``s``/Esc/``q``/Ctrl+C close. Clearing a
+    name removes that slot and shifts later names up. Changes are applied live,
+    so closing never rolls them back. Returns True when names were changed,
+    False otherwise.
     """
     from rich.console import Console
     from rich.table import Table
@@ -4107,8 +4207,7 @@ def select_speaker_editor():
         footer = (
             "  [cyan][↑/↓][/cyan] Select   [green][Enter][/green] Rename   "
             "[green][a][/green] Add   [red][d][/red] Delete   "
-            "[cyan][J/K][/cyan] Reorder   [green][s/Esc][/green] Save   "
-            "[red][q][/red] Cancel"
+            "[cyan][J/K][/cyan] Reorder   [green][s/Esc/q][/green] Close"
         )
         console.print(Panel(
             table,
@@ -4120,7 +4219,8 @@ def select_speaker_editor():
         ))
         console.print(
             "[dim]Names apply in order: the first name labels the first speaker. "
-            "Leave a slot out to keep the default 'Speaker N' label.[/dim]"
+            "Clearing a name deletes that slot and shifts later names up; "
+            "speakers past the end keep the default 'Speaker N' label.[/dim]"
         )
 
         key = _read_key()
@@ -4190,7 +4290,7 @@ _active_warm_sink = {"queue": None, "lock": threading.Lock()}
 
 
 def _warm_mic_enabled() -> bool:
-    if not sys.platform.startswith("win"):
+    if not _is_windows():
         return False
     return os.environ.get("VT_WARM_MIC", "1").strip().lower() not in ("0", "false", "no", "off")
 
@@ -4356,13 +4456,6 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
     if stop_event is None:
         stop_event = stop_recording
 
-    is_wsl = _is_wsl()
-
-    if is_wsl:
-        # In WSL, we always rely on the single default ALSA-Pulse audio bridge
-        INPUT_DEVICE_INDEX = None
-        set_default_input_device(None)
-
     q = queue.Queue()
 
     def callback(indata, frames, time, status):
@@ -4400,33 +4493,46 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
                     break
 
         try:
-            # Suppress ALSA/PortAudio errors at OS level
-            with silence_stderr():
-                # Fast path: reuse a warm stream so capture starts instantly
-                # (no device-open gap on the first syllable).
-                if _warm_mic_enabled():
-                    try:
+            # Fast path: reuse a warm stream so capture starts instantly
+            # (no device-open gap on the first syllable).
+            if _warm_mic_enabled():
+                try:
+                    # Silence only the device open. The capture window must keep a
+                    # live stderr, or every log record and traceback raised while
+                    # recording is thrown away.
+                    with silence_stderr():
                         stream = _get_cached_input_stream(device_idx, rate)
                         with _active_warm_sink["lock"]:
                             _active_warm_sink["queue"] = q
+                    try:
                         stream.start()
                         try:
                             _consume()
                         finally:
                             try:
-                                stream.stop()
+                                with silence_stderr():
+                                    stream.stop()
                             except Exception:
                                 pass
                             with _active_warm_sink["lock"]:
                                 _active_warm_sink["queue"] = None
-                        return frames
-                    except Exception as e:
-                        logger.debug(f"Warm input stream failed ({e}); falling back to a fresh open")
-                        _drop_cached_input_stream(device_idx, rate)
+                    except Exception:
+                        # Ten seconds in the mic dies: that audio is not discarded.
+                        if not frames:
+                            raise
+                        logger.error(
+                            "Capture failed mid-recording; keeping %d frame(s) already captured",
+                            len(frames), exc_info=True,
+                        )
+                    return frames
+                except Exception as e:
+                    logger.debug(f"Warm input stream failed ({e}); falling back to a fresh open")
+                    _drop_cached_input_stream(device_idx, rate)
 
-                # Cold path: open a fresh stream for this recording
-                # Use blocksize=1024 and latency='low' for instant audio capture response
-                stream = None
+            # Cold path: open a fresh stream for this recording
+            # Use blocksize=1024 and latency='low' for instant audio capture response
+            stream = None
+            with silence_stderr():
                 try:
                     stream = sd.InputStream(
                         samplerate=rate,
@@ -4443,8 +4549,16 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
                         callback=callback,
                         device=device_idx,
                     )
+            try:
                 with stream:
                     _consume()
+            except Exception:
+                if not frames:
+                    raise
+                logger.error(
+                    "Capture failed mid-recording; keeping %d frame(s) already captured",
+                    len(frames), exc_info=True,
+                )
             return frames
         except Exception:
             # If it's specifically a sample rate error, we'll try a fallback in the parent
@@ -4465,58 +4579,57 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
     # Fast path: If INPUT_DEVICE_INDEX is already known, immediately record without
     # scanning all audio endpoints across all host APIs on every push-to-talk press.
     frames = None
-    if not is_wsl and INPUT_DEVICE_INDEX is not None:
+    if INPUT_DEVICE_INDEX is not None:
         frames = perform_recording(INPUT_DEVICE_INDEX, RATE)
         if frames is not None:
             ACTUAL_RATE = 16000
             return frames
 
     # Fallback / Auto-Recovery Path: triggered only if INPUT_DEVICE_INDEX was None or recording failed
-    if not is_wsl:
-        # Manual Override Logic for Native Windows/Linux
-        if OVERRIDE_MODE == 'primary' and PRIMARY_DEVICE_NAME:
-            primary_idx = find_device_index(PRIMARY_DEVICE_NAME)
-            if primary_idx is not None:
-                if INPUT_DEVICE_INDEX != primary_idx:
-                    print(f"[Override] Using primary device: {PRIMARY_DEVICE_NAME}")
-                    INPUT_DEVICE_INDEX = primary_idx
-                    set_default_input_device(INPUT_DEVICE_INDEX)
-            else:
-                print(f"[Override] Primary device not found: {PRIMARY_DEVICE_NAME}")
-        elif OVERRIDE_MODE == 'secondary' and SECONDARY_DEVICE_NAME:
+    # Manual Override Logic for Native Windows/Linux
+    if OVERRIDE_MODE == 'primary' and PRIMARY_DEVICE_NAME:
+        primary_idx = find_device_index(PRIMARY_DEVICE_NAME)
+        if primary_idx is not None:
+            if INPUT_DEVICE_INDEX != primary_idx:
+                print(f"[Override] Using primary device: {PRIMARY_DEVICE_NAME}")
+                INPUT_DEVICE_INDEX = primary_idx
+                set_default_input_device(INPUT_DEVICE_INDEX)
+        else:
+            print(f"[Override] Primary device not found: {PRIMARY_DEVICE_NAME}")
+    elif OVERRIDE_MODE == 'secondary' and SECONDARY_DEVICE_NAME:
+        secondary_idx = find_device_index(SECONDARY_DEVICE_NAME)
+        if secondary_idx is not None:
+            if INPUT_DEVICE_INDEX != secondary_idx:
+                print(f"[Override] Using secondary device: {SECONDARY_DEVICE_NAME}")
+                INPUT_DEVICE_INDEX = secondary_idx
+                set_default_input_device(INPUT_DEVICE_INDEX)
+        else:
+            print(f"[Override] Secondary device not found: {SECONDARY_DEVICE_NAME}")
+    elif PRIMARY_DEVICE_NAME:
+        # Auto-recovery: Always try to see if the primary device has returned before starting
+        primary_idx = find_device_index(PRIMARY_DEVICE_NAME)
+        if primary_idx is not None:
+            if INPUT_DEVICE_INDEX != primary_idx:
+                print(f"Switching to primary device: {PRIMARY_DEVICE_NAME}")
+                INPUT_DEVICE_INDEX = primary_idx
+                set_default_input_device(INPUT_DEVICE_INDEX)
+        elif SECONDARY_DEVICE_NAME:
+            # If primary is gone, ensure we at least use the secondary if it's available
             secondary_idx = find_device_index(SECONDARY_DEVICE_NAME)
-            if secondary_idx is not None:
-                if INPUT_DEVICE_INDEX != secondary_idx:
-                    print(f"[Override] Using secondary device: {SECONDARY_DEVICE_NAME}")
-                    INPUT_DEVICE_INDEX = secondary_idx
-                    set_default_input_device(INPUT_DEVICE_INDEX)
-            else:
-                print(f"[Override] Secondary device not found: {SECONDARY_DEVICE_NAME}")
-        elif PRIMARY_DEVICE_NAME:
-            # Auto-recovery: Always try to see if the primary device has returned before starting
-            primary_idx = find_device_index(PRIMARY_DEVICE_NAME)
-            if primary_idx is not None:
-                if INPUT_DEVICE_INDEX != primary_idx:
-                    print(f"Switching to primary device: {PRIMARY_DEVICE_NAME}")
-                    INPUT_DEVICE_INDEX = primary_idx
-                    set_default_input_device(INPUT_DEVICE_INDEX)
-            elif SECONDARY_DEVICE_NAME:
-                # If primary is gone, ensure we at least use the secondary if it's available
-                secondary_idx = find_device_index(SECONDARY_DEVICE_NAME)
-                if secondary_idx is not None and INPUT_DEVICE_INDEX != secondary_idx:
-                    print(f"Using secondary device: {SECONDARY_DEVICE_NAME}")
-                    INPUT_DEVICE_INDEX = secondary_idx
-                    set_default_input_device(INPUT_DEVICE_INDEX)
+            if secondary_idx is not None and INPUT_DEVICE_INDEX != secondary_idx:
+                print(f"Using secondary device: {SECONDARY_DEVICE_NAME}")
+                INPUT_DEVICE_INDEX = secondary_idx
+                set_default_input_device(INPUT_DEVICE_INDEX)
 
-        # Verify INPUT_DEVICE_INDEX is still valid
-        if INPUT_DEVICE_INDEX is not None:
-            try:
-                with silence_stderr():
-                    d = sd.query_devices(INPUT_DEVICE_INDEX)
-                    if d.get('max_input_channels', 0) <= 0:
-                        INPUT_DEVICE_INDEX = None
-            except Exception:
-                INPUT_DEVICE_INDEX = None
+    # Verify INPUT_DEVICE_INDEX is still valid
+    if INPUT_DEVICE_INDEX is not None:
+        try:
+            with silence_stderr():
+                d = sd.query_devices(INPUT_DEVICE_INDEX)
+                if d.get('max_input_channels', 0) <= 0:
+                    INPUT_DEVICE_INDEX = None
+        except Exception:
+            INPUT_DEVICE_INDEX = None
 
     # Try primary/current device
     frames = perform_recording(INPUT_DEVICE_INDEX, RATE)
@@ -4532,7 +4645,11 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
                 print(f"{RATE}Hz failed on '{device_info['name']}', trying default {default_rate}Hz (resampling to 16000Hz)...")
                 frames = perform_recording(INPUT_DEVICE_INDEX, default_rate)
                 if frames is not None:
-                    ACTUAL_RATE = 16000
+                    try:
+                        import scipy.signal  # noqa: F401
+                        ACTUAL_RATE = 16000
+                    except ImportError:
+                        ACTUAL_RATE = default_rate
         except Exception:
             pass
 
@@ -4577,7 +4694,9 @@ def record_audio_stream(interactive_mode=False, stream_callback=None, stop_event
     if frames is None:
         try:
             with silence_stderr():
-                default_idx = find_device_index('default') or find_device_index('pipewire')
+                default_idx = find_device_index('default')
+                if default_idx is None:
+                    default_idx = find_device_index('pipewire')
             if default_idx is not None and default_idx != INPUT_DEVICE_INDEX:
                 print(f"Device failed. Attempting fallback to system default (index {default_idx})...")
                 frames = perform_recording(default_idx, RATE)
@@ -4635,7 +4754,7 @@ def countdown_timer():
 
 def check_for_stop_key():
     """Check for space key"""
-    if sys.platform == "win32":
+    if _is_windows():
         try:
             import msvcrt
             while not stop_recording.is_set():
@@ -4755,7 +4874,7 @@ def record_and_transcribe():
 
 def getch():
     """Get single character with echo"""
-    if sys.platform == "win32":
+    if _is_windows():
         try:
             import msvcrt
             return msvcrt.getwche()

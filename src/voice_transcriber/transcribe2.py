@@ -19,6 +19,7 @@ from __future__ import annotations
 import gc
 import importlib
 import logging
+import os
 import threading
 
 from voice_transcriber import backend_registry
@@ -130,7 +131,11 @@ def preload_model(device="cpu"):
     return get_backend().preload_model(device=device)
 
 
-def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language="en"):
+def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None):
+    resolved_language = (
+        language if language is not None
+        else os.environ.get("VT_LANGUAGE", "en")
+    )
     # Serialize inference on the single shared model. See ``inference_lock``.
     with inference_lock:
         return get_backend().transcribe_audio(
@@ -138,7 +143,7 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
             audio_path=audio_path,
             sample_rate=sample_rate,
             device=device,
-            language=language
+            language=resolved_language
         )
 
 

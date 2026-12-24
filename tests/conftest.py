@@ -1,3 +1,4 @@
+import glob
 import os
 
 # Configure OpenBLAS and MKL single-threading before NumPy/PyTorch are imported:
@@ -10,10 +11,13 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 import sys
 import time
 import tempfile
+import socket
+import warnings
 import pytest
 import numpy as np
 import soundfile as sf
 from pathlib import Path
+from unittest.mock import MagicMock
 
 # Add src directory to sys.path
 src_dir = Path(__file__).parent.parent / "src"
@@ -53,6 +57,10 @@ os.environ.setdefault("VT_CONTROL_SOCKET", str(_TEST_CONTROL_SOCKET))
 _TEST_CONTROL_ENDPOINT = Path(tempfile.gettempdir()) / f"vt-control-tests-{os.getpid()}.json"
 os.environ.setdefault("VT_CONTROL_ENDPOINT", str(_TEST_CONTROL_ENDPOINT))
 os.environ.setdefault("VT_CONTROL_ENDPOINT_FILE", str(_TEST_CONTROL_ENDPOINT))
+
+# Never pop up the first-run Tkinter setup window in the test suite (it blocks
+# on mainloop() under tests/windows/test_windows_desktop_ux.py when no model is found).
+os.environ.setdefault("VT_SETUP_WINDOW", "0")
 
 # The Bluetooth hands-free autoswitch records which WirePlumber value it borrowed
 # in the per-user data dir, so a killed process can put it back on the next start.
@@ -122,20 +130,136 @@ def _user_state_snapshot():
     return state
 
 
+def _an_engine_is_running():
+    """True when the developer's own Voice Transcriber holds the control socket.
+
+    It appends to the same per-user log and rewrites the device settings itself,
+    so the guard below cannot attribute its writes. Any engine the *suite* starts
+    binds a temp socket (the ``VT_CONTROL_*`` overrides at the top of this file),
+    so the probe ignores those overrides and only finds a separate instance.
+    """
+    try:
+        from voice_transcriber import control
+    except Exception:  # pragma: no cover - an unimportable app is another test's job
+        return False
+
+    overrides = {
+        name: os.environ.pop(name, None)
+        for name in (control.CONTROL_SOCKET_ENV, control.CONTROL_ENDPOINT_ENV,
+                     "VT_CONTROL_ENDPOINT", "VT_CONTROL_ENDPOINT_FILE")
+    }
+    try:
+        if control.unix_sockets_supported():
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(0.25)
+            try:
+                sock.connect(control.default_socket_path())
+                return True
+            except OSError:
+                return False
+            finally:
+                sock.close()
+        # No AF_UNIX (stock Windows CPython): a bound engine publishes a file.
+        return os.path.exists(control.default_endpoint_file())
+    finally:
+        for name, value in overrides.items():
+            if value is not None:
+                os.environ[name] = value
+
+
+@pytest.fixture(scope="session")
+def live_engine_running():
+    """The engine state at session start; teardown re-probes for mid-run starts."""
+    return _an_engine_is_running()
+
+
 @pytest.fixture(autouse=True)
-def _no_writes_to_real_user_state():
-    """Fail the test that writes the user's live config, dictionary or data dir."""
+def _no_writes_to_real_user_state(live_engine_running):
+    """Fail the test that writes the user's live config, dictionary or data dir.
+
+    With an engine running, blame is not provable: it writes the same log and
+    settings file from another process, so a full run used to fail two tests at
+    random while the developer's own instance was up. Then this warns instead.
+    """
     before = _user_state_snapshot()
     yield
     after = _user_state_snapshot()
     changed = sorted(
         path for path in set(before) | set(after) if before.get(path) != after.get(path)
     )
-    assert not changed, (
+    if not changed:
+        return
+    message = (
         "this test wrote real user state: " + ", ".join(changed)
         + " -- point the path (usually t2.CONFIG_FILE, VT_STATS_FILE, VT_LOG_FILE"
         " or a VT_MODEL_DIR-style env var) at tmp_path instead"
     )
+    # Probe again: the developer may launch their engine while the suite is
+    # running (observed 2026-12-19, when a fresh engine rewrote stats.json
+    # mid-tier and the error landed on an unrelated test's teardown).
+    if live_engine_running or _an_engine_is_running():
+        warnings.warn(
+            UserWarning(
+                "not blaming this test, a running engine writes these itself: "
+                + message
+            ),
+            stacklevel=2,
+        )
+        return
+    assert not changed, message
+
+
+@pytest.fixture(autouse=True)
+def _no_real_input_listeners():
+    """Keep pynput from hooking the developer's real keyboard and mouse.
+
+    Building a Windows or macOS hotkey manager starts listeners. Under Xorg
+    their ``stop()`` can block forever, which hung the suite.
+
+    Uses its own MonkeyPatch: requesting the shared ``monkeypatch`` here would
+    set it up before the real-user-state guard, so a test's patched env would
+    still be in place when the guard takes its second snapshot.
+    """
+    try:
+        from pynput import keyboard, mouse
+    except Exception:  # not installed, or no display to import against
+        yield
+        return
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(keyboard, "Listener", MagicMock())
+        patch.setattr(mouse, "Listener", MagicMock())
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _no_real_input_devices():
+    """Keep the Linux backend off the developer's real input devices.
+
+    Building a hotkey manager created a real uinput keyboard each time. A full
+    run made hundreds a minute, and the desktop reacted to every hotplug with
+    lag and repeated keys. It also opened the real ``/dev/input`` nodes.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        try:
+            import uinput
+            patch.setattr(uinput, "Device", MagicMock())
+        except Exception:  # not installed on this platform
+            pass
+        try:
+            import evdev
+            patch.setattr(evdev, "UInput", MagicMock())
+            patch.setattr(evdev, "list_devices", lambda *args, **kwargs: [])
+        except Exception:
+            pass
+        real_glob = glob.glob
+        patch.setattr(
+            glob, "glob",
+            lambda pattern, *args, **kwargs: []
+            if str(pattern).startswith("/dev/input")
+            else real_glob(pattern, *args, **kwargs),
+        )
+        yield
+
 
 @pytest.fixture(autouse=True)
 def _isolate_runtime_settings():
@@ -169,11 +293,13 @@ def _isolate_runtime_settings():
         "PUNCTUATION_MODE", "STRUCTURE_MODE", "CLEANUP_MODE", "NUMBER_MODE",
         "NUMBER_DIGITS", "SERIAL_COLLAPSE", "SPELL_COMMAND",
         "FORMATTER", "FORMATTER_MODEL", "FORMATTER_STYLE", "FORMATTER_CONTEXT",
+        "DICTATION_HISTORY",
         "MEETING", "MEETING_SPILL_MINUTES", "TYPING_WPM",
         "DIARIZATION", "DIARIZATION_SPEAKERS", "DIARIZATION_MODEL",
         "MEETING_OUTPUT_DIR", "MEETING_OUTPUT_FORMAT",
         "OUTPUT_MODE", "AUTO_TYPE", "AUTO_TYPE_TRAILING_SPACE", "AUTO_TYPE_AUTO_PUNCTUATE",
         "IS_MUTED", "MIDDLE_CLICK_ENABLED", "KEEP_BLUETOOTH_HANDSFREE",
+        "MIDDLE_CLICK_LATCH_ENABLED",
         "INPUT_DEVICE_INDEX", "PRIMARY_DEVICE_NAME", "SECONDARY_DEVICE_NAME",
         "OVERRIDE_MODE",
         "SOUND_THEME", "UI_THEME", "MODEL_BACKEND", "OVERRIDE_MODE",
@@ -333,7 +459,7 @@ def wait_until():
     """Wait for a transition instead of sleeping a guessed margin.
 
     Several backends fire their callbacks from a ``threading.Timer`` or a freshly
-    spawned thread (middle-click hold on Linux/Windows/macOS, the WSL bridge's
+    spawned thread (middle-click hold on Linux/Windows/macOS,
     reader loop). A test that asserts on such a callback after a fixed ``sleep``
     is racing the scheduler: CI failed on exactly that
     (``test_mouse_mode_contract.py`` on macOS, competing with the release
@@ -441,4 +567,5 @@ def sample_audio_file(tmp_path_factory):
              0.2 * np.sin(2 * np.pi * 2100 * t)).astype(np.float32)
 
     sf.write(str(wav_path), audio, sr)
-    return str(wav_path), expected_text, sr, duration
+    # Tones are not speech: no expected text, so accuracy assertions can skip.
+    return str(wav_path), None, sr, duration

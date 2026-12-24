@@ -34,6 +34,7 @@ pub enum SettingKind {
     SpellCommand,
     TypingWpm,
     MiddleClick,
+    MiddleClickLatch,
     Hotkeys,
     SoundMute,
     OutputMode,
@@ -41,6 +42,7 @@ pub enum SettingKind {
     StructureMode,
     Formatter,
     FormatterModel,
+    DictationHistory,
     FormatterStyle,
     FormatterContext,
     CleanupMode,
@@ -68,7 +70,7 @@ pub struct SettingItem {
     pub menu: SettingsMenu,
 }
 
-pub const SETTINGS: [SettingItem; 31] = [
+pub const SETTINGS: [SettingItem; 33] = [
     // NOTE: icons must be exactly one glyph whose *own* codepoint already
     // occupies its final width in every terminal - never a `U+FE0F`
     // variation-selector sequence and never a ZWJ sequence. Terminals that
@@ -95,6 +97,13 @@ pub const SETTINGS: [SettingItem; 31] = [
         menu: SettingsMenu::Main,
     },
     SettingItem {
+        kind: SettingKind::DictationHistory,
+        icon: "•",
+        title: "Data: Dictation History",
+        keywords: "history audio transcript correction dataset local privacy recording log flac",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
         kind: SettingKind::Hotkeys,
         icon: "•",
         title: "Hotkey: Keys (PTT)",
@@ -106,6 +115,13 @@ pub const SETTINGS: [SettingItem; 31] = [
         icon: "•",
         title: "Hotkey: Mouse (PTT)",
         keywords: "middle click mouse hotkey push to talk button hold ptt",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
+        kind: SettingKind::MiddleClickLatch,
+        icon: "•",
+        title: "Hotkey: Mouse (Hands-free)",
+        keywords: "mouse middle button trackpoint stationary latch hold release scroll hands free",
         menu: SettingsMenu::Main,
     },
     SettingItem {
@@ -432,6 +448,13 @@ impl SettingItem {
                     Color::Cyan,
                 )
             }
+            SettingKind::MiddleClickLatch => {
+                if app.middle_click_latch {
+                    ("Still hold 100 ms, release; click to stop".to_string(), "[ON]", Color::Green)
+                } else {
+                    ("Off · stationary hold/release (Linux)".to_string(), "[OFF]", Color::DarkGray)
+                }
+            }
             SettingKind::MiddleClick => {
                 if app.middle_click_enabled {
                     (
@@ -500,7 +523,11 @@ impl SettingItem {
                 // deleted), "artifacts" deletes noise only, "full" also resolves
                 // what the speaker retracted.
                 let (desc, badge, color) = match app.cleanup_mode.as_str() {
-                    "off" => ("Verbatim: keeps every spoken word", "[OFF]", Color::DarkGray),
+                    "off" => (
+                        "Verbatim: keeps every spoken word",
+                        "[OFF]",
+                        Color::DarkGray,
+                    ),
                     "artifacts" => ("Drops 'um' & noise, keeps words", "[NOISE]", Color::Cyan),
                     _ => ("'Tuesday no Wed' -> Wednesday", "[FULL]", Color::Green),
                 };
@@ -522,26 +549,32 @@ impl SettingItem {
             }
             SettingKind::MeetingCapture => {
                 // Mirrors `meeting_capture_status()` / the label arm in t2.py.
-                // The engine owns the capture, so this row only has the app's
-                // state and the sub-text it streams (elapsed timer while
-                // recording, phase + percent while finalizing).
+                // `state` stays MEETING throughout the capture so dictation's
+                // wait/settle logic is not confused; the optional phase tells
+                // this row whether the capture is recording or finalizing.
                 if app.meeting_mode != "on" {
                     (
                         "Switch Meeting Mode on first".to_string(),
                         "[OFF]",
                         Color::DarkGray,
                     )
+                } else if app.state == RunState::Processing
+                    || (app.state == RunState::Meeting
+                        && app.meeting_phase.as_deref() == Some("processing"))
+                {
+                    // The engine's sub-text is "<stage> · <pct>"; the row shows
+                    // only the percentage, like the Rich frontend.
+                    let pct = app
+                        .sub_state_text
+                        .rsplit(" · ")
+                        .next()
+                        .unwrap_or(&app.sub_state_text);
+                    (format!("Finishing · {}", pct), "[BUSY]", Color::Yellow)
                 } else if app.state == RunState::Meeting {
                     (
                         format!("Capturing · {}", app.sub_state_text),
                         "[STOP]",
                         Color::Red,
-                    )
-                } else if app.state == RunState::Processing {
-                    (
-                        format!("Finishing · {}", app.sub_state_text),
-                        "[BUSY]",
-                        Color::Yellow,
                     )
                 } else {
                     (
@@ -665,22 +698,37 @@ impl SettingItem {
                 };
                 (desc.to_string(), badge, color)
             }
-            // Formatter labels (spec): "Off: deterministic cleanup only",
-            // "Rewrites the transcript on this machine", "Model: {value}",
+            // Formatter labels (spec): "Off: fast cleanup; enabling may delay text",
+            // "Local rewrite; may delay text by several seconds", "Model: {value}",
             // "Writing style: {value}", "Context: {value}".
-            SettingKind::Formatter => {
-                // Spec: docs/plan-on-device-formatter.md. The formatter is the
-                // only component in the codebase that may invent text, so "off"
-                // is the shipped default: deterministic cleanup only.
-                if app.formatter == "on" {
+            SettingKind::DictationHistory => {
+                if app.dictation_history == "on" {
                     (
-                        "Rewrites the transcript on this machine".to_string(),
+                        "Saves local audio + text (1 GiB limit)".to_string(),
                         "[ON]",
                         Color::Green,
                     )
                 } else {
                     (
-                        "Off: deterministic cleanup only".to_string(),
+                        "Off: no dictation history saved".to_string(),
+                        "[OFF]",
+                        Color::DarkGray,
+                    )
+                }
+            }
+            SettingKind::Formatter => {
+                // Spec: the formatter design plan. The formatter is the
+                // only component in the codebase that may invent text, so "off"
+                // is the shipped default: deterministic cleanup only.
+                if app.formatter == "on" {
+                    (
+                        "Local rewrite; may delay text by several seconds".to_string(),
+                        "[ON]",
+                        Color::Green,
+                    )
+                } else {
+                    (
+                        "Off: fast cleanup; enabling may delay text".to_string(),
                         "[OFF]",
                         Color::DarkGray,
                     )
@@ -1744,6 +1792,9 @@ pub fn run_settings_picker(
                                     app.cycle_typing_wpm();
                                     ipc::fire(writer, "cycle_typing_wpm", app);
                                 }
+                                SettingKind::MiddleClickLatch => {
+                                    ipc::fire(writer, "toggle_middle_click_latch", app);
+                                }
                                 SettingKind::MiddleClick => {
                                     app.middle_click_enabled = !app.middle_click_enabled;
                                     ipc::fire(writer, "toggle_middle_click", app);
@@ -1812,6 +1863,9 @@ pub fn run_settings_picker(
                                 SettingKind::StructureMode => {
                                     app.cycle_structure_mode();
                                     ipc::fire(writer, "cycle_structure", app);
+                                }
+                                SettingKind::DictationHistory => {
+                                    ipc::fire(writer, "toggle_dictation_history", app);
                                 }
                                 SettingKind::Formatter => {
                                     app.cycle_formatter();
@@ -2387,6 +2441,29 @@ mod tests {
             item.value_and_badge(&app, &idle),
             ("Finishing · 40%".to_string(), "[BUSY]", Color::Yellow)
         );
+
+        // A meeting finalize keeps state MEETING and carries phase=processing;
+        // the row must show Finishing (percent only), not Capturing.
+        app.update_wire_state(
+            RunState::Meeting,
+            "reading · 40%".to_string(),
+            Some("processing".to_string()),
+        );
+        assert_eq!(
+            item.value_and_badge(&app, &idle),
+            ("Finishing · 40%".to_string(), "[BUSY]", Color::Yellow)
+        );
+
+        // Recording phase still shows the elapsed timer and STOP badge.
+        app.update_wire_state(
+            RunState::Meeting,
+            "01:05 · 40%".to_string(),
+            Some("recording".to_string()),
+        );
+        assert_eq!(
+            item.value_and_badge(&app, &idle),
+            ("Capturing · 01:05 · 40%".to_string(), "[STOP]", Color::Red)
+        );
     }
 
     #[test]
@@ -2549,6 +2626,41 @@ mod tests {
     }
 
     #[test]
+    fn stationary_mouse_row_follows_engine() {
+        let mut app = App::new("1.5.1", Theme::Cyan);
+        let picker = SettingsPickerState::new();
+        let item = SETTINGS.iter().find(|i| i.kind == SettingKind::MiddleClickLatch).unwrap();
+        assert_eq!(item.value_and_badge(&app, &picker).1, "[OFF]");
+        let wire = ipc::parse_wire(r#"{"t":"cfg","middle_click_latch":true,"middle_click_enabled":false}"#).unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(item.value_and_badge(&app, &picker).1, "[ON]");
+        assert!(!app.middle_click_enabled);
+    }
+
+    #[test]
+    fn history_row_follows_engine_and_defaults_off() {
+        let mut app = App::new("1.5.1", Theme::Cyan);
+        let picker = SettingsPickerState::new();
+        let item = SETTINGS
+            .iter()
+            .find(|i| i.kind == SettingKind::DictationHistory)
+            .unwrap();
+        assert_eq!(item.value_and_badge(&app, &picker).1, "[OFF]");
+        let wire = ipc::parse_wire(r#"{"t":"cfg","dictation_history":"on"}"#).unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(item.value_and_badge(&app, &picker).1, "[ON]");
+        // A partial update from an older engine must preserve the last state.
+        let wire = ipc::parse_wire(r#"{"t":"cfg","muted":true}"#).unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(app.dictation_history, "on");
+        // An unrelated malformed field uses the tolerant config parser.
+        let wire =
+            ipc::parse_wire(r#"{"t":"cfg","dictation_history":"off","muted":"bad"}"#).unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(item.value_and_badge(&app, &picker).1, "[OFF]");
+    }
+
+    #[test]
     fn test_structure_previews_match_the_spec() {
         // Spec: docs/formatting.md, enforced on the Python side by
         // tests/shared/test_structure_blocks.py and
@@ -2598,7 +2710,7 @@ mod tests {
 
     #[test]
     fn test_formatter_previews_match_the_spec() {
-        // Spec: docs/plan-on-device-formatter.md, enforced on the Python side by
+        // Spec: the formatter design plan, enforced on the Python side by
         // tests/shared/test_formatter.py and tests/shared/test_config_sync.py.
         let mut app = App::new("1.1.1", Theme::Cyan);
         let idle = SettingsPickerState::new();
@@ -2609,11 +2721,11 @@ mod tests {
             .unwrap();
         app.formatter = "off".to_string();
         let (desc, badge, _) = formatter.value_and_badge(&app, &idle);
-        assert_eq!(desc, "Off: deterministic cleanup only");
+        assert_eq!(desc, "Off: fast cleanup; enabling may delay text");
         assert_eq!(badge, "[OFF]");
         app.formatter = "on".to_string();
         let (desc, badge, _) = formatter.value_and_badge(&app, &idle);
-        assert_eq!(desc, "Rewrites the transcript on this machine");
+        assert_eq!(desc, "Local rewrite; may delay text by several seconds");
         assert_eq!(badge, "[ON]");
 
         let model = SETTINGS

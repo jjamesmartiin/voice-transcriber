@@ -41,7 +41,7 @@ DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 ; Per-user install: no UAC prompt, no admin rights, and the app never writes into
-; its own read-only directory anyway (settings/logs/weights go to %APPDATA%\vt).
+; its own read-only directory anyway (settings/logs/weights go to %LOCALAPPDATA%\vt).
 PrivilegesRequired=lowest
 MinVersion=10.0
 ArchitecturesAllowed=x64compatible
@@ -55,6 +55,15 @@ Compression=lzma2/normal
 SolidCompression=yes
 OutputDir=..\..\dist\installer
 OutputBaseFilename=VoiceTranscriber-windows-x86_64-setup
+; Embedded Windows PE metadata: eliminates unversioned anonymous stub penalties
+; in Windows Explorer Properties and improves antivirus/EDR trust scoring.
+VersionInfoVersion={#AppVersion}
+VersionInfoCompany=James Martin
+VersionInfoDescription=Voice Transcriber Setup
+VersionInfoTextVersion={#AppVersion}
+VersionInfoCopyright=Copyright (C) 2024-2026 James Martin
+VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#AppVersion}
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -75,7 +84,7 @@ Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName}"; Flags: nowait
 
 ; Deliberately no [UninstallDelete]. The uninstaller removes only what it
 ; installed, so user data survives an uninstall: weights under
-; %APPDATA%\vt\models, config/logs under %APPDATA%\vt and %LOCALAPPDATA%\vt, and
+; %LOCALAPPDATA%\vt\models and config/logs under %LOCALAPPDATA%\vt, and
 ; any model files a user dropped into <install dir>\models\ by hand (a documented
 ; option). Deleting ~4 GB of weights that the next install would just re-download,
 ; or a hand-placed model, is not worth the tidiness.

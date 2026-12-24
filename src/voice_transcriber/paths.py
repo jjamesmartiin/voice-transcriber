@@ -26,6 +26,9 @@ def _data_dir():
     # tests/shared/test_crossplatform_runtime.py pins to Local; the installer and
     # the app must resolve the same place, or one caches weights where the other
     # never looks.
+    local_appdata = (os.environ.get("LOCALAPPDATA") or "").strip()
+    if local_appdata:
+        return os.path.join(local_appdata, "vt")
     user_home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
     return os.path.join(user_home, "AppData", "Local", "vt")
 

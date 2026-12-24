@@ -2,7 +2,7 @@
 # Copy this file to config/dictionary.local.yaml (which is gitignored).
 #
 # Use this file for:
-# - Personal system hostnames (e.g. "home-jamesm5", "workstation-pro")
+# - Personal system hostnames (e.g. "workstation-1", "workstation-pro")
 # - People's names (friends, family, coworkers)
 # - Private company/client names and internal URLs
 # - Sensitive abbreviations or personal phone/address formatting
@@ -15,18 +15,8 @@
 
 dictionary:
   # Personal Hostnames & Machines
-  home dash james m5: home-jamesm5
-  home dash james m 5: home-jamesm5
-  home dash james m five: home-jamesm5
-  home dash james five: home-jamesm5
-  home dash james-m5: home-jamesm5
-  home-james m5: home-jamesm5
-  home-james m 5: home-jamesm5
-  home-james m five: home-jamesm5
-  home-james-m5: home-jamesm5
-  home james m5: home-jamesm5
-  home james m 5: home-jamesm5
-  home james m five: home-jamesm5
+  work station one: workstation-1
+  work station 1: workstation-1
 
   # Personal & Team Names
   # john doe: John Doe

@@ -1,0 +1,37 @@
+# Voice Transcriber — Voice Command Controller allowlist example
+#
+# Copy to your per-user config path (print it with:
+#   python src/command_controller.py path
+# or pass --commands PATH / set VT_COMMAND_CONFIG).
+#
+# Safety model:
+# - Matching is exact after case/punctuation/whitespace normalisation; there is
+#   no fuzzy match, substring match, regex or transcript interpolation.
+# - argv is executed as a list with shell=False — the shell never parses it.
+# - `run` is dry-run by default. Pass --execute to run actions; confirm:true
+#   actions additionally need a TTY "y" or explicit --yes.
+# - Each action has a default 30s timeout; set timeout: seconds or cwd: path.
+
+version: 1
+commands:
+  - phrase: "open browser"
+    description: "Open the default browser"
+    argv: ["xdg-open", "https://example.com"]
+    confirm: true
+
+  - phrases:
+      - "open terminal"
+      - "new terminal"
+    description: "Open a terminal emulator"
+    argv: ["x-terminal-emulator"]
+    confirm: true
+
+  - phrase: "lock the screen"
+    description: "Lock the current desktop session"
+    argv: ["loginctl", "lock-session"]
+    confirm: false
+
+  - phrase: "what time is it"
+    description: "Show a desktop notification with the time"
+    argv: ["notify-send", "Voice command", "It is time to check the clock."]
+    confirm: false

@@ -1561,6 +1561,29 @@ def test_both_python_tuis_expose_meeting_output_settings():
     assert sent[-1]["meeting_output_format"] == "json"
 
 
+def test_closing_the_rich_settings_modal_without_changes_does_not_save(
+    tmp_path, monkeypatch
+):
+    """Esc/q is a cancel/no-op, not a settings edit.
+
+    It used to call save_audio_config unconditionally and return True, so the
+    first-ever settings open followed by Esc created config/config.yaml and
+    printed "Settings updated successfully!".
+    """
+    config = tmp_path / "config.yaml"
+    monkeypatch.setattr(t2, "CONFIG_FILE", config)
+    saves = []
+    monkeypatch.setattr(
+        t2, "save_audio_config",
+        lambda *a, **k: saves.append(True),
+    )
+    monkeypatch.setattr(t2, "_read_key", lambda: "ESC")
+
+    assert t2.select_settings_picker() is False
+    assert saves == []
+    assert not config.exists()
+
+
 def test_ratatui_speaker_and_output_commands_reach_callbacks():
     from tui_ratatui import RatatuiTui
 
@@ -1643,6 +1666,7 @@ def test_every_mirrored_setting_is_published_by_the_single_entry_point(monkeypat
         monkeypatch.setattr(pp, setter.__name__, make_spy(setter))
 
     pp.apply_settings_from_config(
+        language="en",
         number_mode="digits",
         serial_collapse=False,
         spell_command=False,
@@ -1749,6 +1773,77 @@ def test_a_vt_env_override_is_not_written_into_the_config_file(tmp_path, monkeyp
     assert saved["typing_wpm"] == 55, "a normal setting must still be saved"
 
 
+def test_reset_persists_settings_that_are_mirrored_into_env(tmp_path, monkeypatch):
+    """Reset must persist language and enable_slm, not leave the old values.
+
+    load/reset mirror VT_LANGUAGE and VT_ENABLE_SLM into os.environ for the
+    ASR backend. The save path mistook those mirrors for user overrides and
+    preserved the previous file values, so a reset silently reverted on the
+    next launch.
+    """
+    import os
+
+    import yaml
+
+    saved_env = {k: os.environ.get(k) for k in ("VT_LANGUAGE", "VT_ENABLE_SLM")}
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        yaml.dump({"language": "fr", "enable_slm": True}), encoding="utf-8"
+    )
+    monkeypatch.setattr(t2, "get_config_file", lambda: cfg)
+    monkeypatch.delenv("VT_LANGUAGE", raising=False)
+    monkeypatch.delenv("VT_ENABLE_SLM", raising=False)
+    try:
+        t2.load_audio_config(file_path=str(cfg))
+        assert t2.LANGUAGE == "fr"
+        assert t2.ENABLE_SLM is True
+
+        t2.reset_to_defaults()
+
+        saved = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+        assert saved["language"] == t2.DEFAULT_SETTINGS["LANGUAGE"]
+        assert saved["enable_slm"] is t2.DEFAULT_SETTINGS["ENABLE_SLM"]
+        t2.load_audio_config(file_path=str(cfg))
+        assert t2.LANGUAGE == t2.DEFAULT_SETTINGS["LANGUAGE"]
+        assert t2.ENABLE_SLM is t2.DEFAULT_SETTINGS["ENABLE_SLM"]
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def test_reloading_a_config_is_not_clobbered_by_stale_env_mirrors(tmp_path, monkeypatch):
+    """A previous load's VT_LANGUAGE/VT_ENABLE_SLM mirror is not a user override.
+
+    Loading config B after config A used to re-apply A's mirrored language and
+    SLM values from os.environ, ignoring B's file values.
+    """
+    import os
+
+    import yaml
+
+    saved_env = {k: os.environ.get(k) for k in ("VT_LANGUAGE", "VT_ENABLE_SLM")}
+    a = tmp_path / "a.yaml"
+    b = tmp_path / "b.yaml"
+    a.write_text(yaml.dump({"language": "fr", "enable_slm": True}), encoding="utf-8")
+    b.write_text(yaml.dump({"language": "de", "enable_slm": False}), encoding="utf-8")
+    monkeypatch.delenv("VT_LANGUAGE", raising=False)
+    monkeypatch.delenv("VT_ENABLE_SLM", raising=False)
+    try:
+        t2.load_audio_config(file_path=str(a))
+        assert (t2.LANGUAGE, t2.ENABLE_SLM) == ("fr", True)
+        t2.load_audio_config(file_path=str(b))
+        assert (t2.LANGUAGE, t2.ENABLE_SLM) == ("de", False)
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def test_one_bad_value_does_not_skip_the_rest_of_the_config(tmp_path, monkeypatch):
     """A malformed value used to abort the load *before* the snapshot was published.
 
@@ -1828,3 +1923,51 @@ def test_loading_a_config_replaces_the_device_selection(monkeypatch, tmp_path):
 
     assert t2.PRIMARY_DEVICE_NAME == "Yeti"
     assert t2.INPUT_DEVICE_INDEX == 1, "the config's device must win over the stale global"
+
+
+def test_stationary_mouse_setting_persists_and_is_exclusive(tmp_path, monkeypatch):
+    import hal
+    import hotkeys
+    import json
+    import t2
+    from unittest.mock import Mock
+    path = tmp_path / "mouse.json"
+    path.write_text('{"middle_click_enabled": true, "unknown": 42}')
+    monkeypatch.setenv("VT_CONFIG_FILE", str(path))
+    monkeypatch.setattr(t2, "CONFIG_FILE", path)
+    monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: True)
+    manager = Mock()
+    manager.set_middle_click_latch.return_value = True
+    monkeypatch.setattr(hotkeys, "_current_hotkey_instance", manager)
+    t2.load_audio_config(path)
+    assert not t2.MIDDLE_CLICK_LATCH_ENABLED
+    t2.set_middle_click_latch(True)
+    t2.save_audio_config()
+    saved = json.loads(path.read_text())
+    assert saved["middle_click_latch_enabled"] is True
+    assert saved["middle_click_enabled"] is False
+    assert saved["unknown"] == 42
+    t2.load_audio_config(path)
+    assert t2.MIDDLE_CLICK_LATCH_ENABLED
+    t2.set_middle_click_enabled(True)
+    assert not t2.MIDDLE_CLICK_LATCH_ENABLED
+    assert t2.MIDDLE_CLICK_ENABLED
+    manager.set_middle_click_latch.return_value = False
+    with pytest.raises(ValueError, match="unavailable"):
+        t2.set_middle_click_latch(True)
+    assert t2.MIDDLE_CLICK_ENABLED and not t2.MIDDLE_CLICK_LATCH_ENABLED
+
+
+def test_stationary_mouse_does_not_override_explicit_mouse_environment_off(tmp_path, monkeypatch):
+    import hal
+    import t2
+    path = tmp_path / "mouse.json"
+    path.write_text('{"middle_click_latch_enabled": true}')
+    monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: True)
+    monkeypatch.setenv("VT_MIDDLE_CLICK_ENABLED", "0")
+    t2.load_audio_config(path)
+    assert not t2.MIDDLE_CLICK_LATCH_ENABLED
+    assert not t2.MIDDLE_CLICK_ENABLED
+    t2.save_audio_config()
+    import json
+    assert json.loads(path.read_text())["middle_click_latch_enabled"] is True

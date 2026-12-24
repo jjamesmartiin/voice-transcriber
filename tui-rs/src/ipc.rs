@@ -8,6 +8,7 @@
 //!
 //! Python -> Rust:
 //!   {"t":"state","state":"READY","sub":""}
+//!   {"t":"state","state":"MEETING","sub":"reading · 40%","phase":"processing"}
 //!   {"t":"meeting_text","text":"accumulated transcript so far"}
 //!   {"t":"vu","level":0.42}
 //!   {"t":"vu","level":0.42,"levels":[{"i":4,"level":0.0},{"i":5,"level":0.44}]}
@@ -96,6 +97,10 @@ pub enum Wire {
         state: String,
         #[serde(default)]
         sub: String,
+        /// Meeting lifecycle phase ("recording"/"processing") while `state`
+        /// stays `MEETING`; absent for ordinary states and older engines.
+        #[serde(default)]
+        phase: Option<String>,
     },
     /// Live transcript streamed while a meeting records. `text` is the whole
     /// accumulated transcript so far, not a delta, so the screen can simply
@@ -143,6 +148,8 @@ pub enum Wire {
         /// rewrite when the user opted in *and* deterministic cleanup is on.
         #[serde(default)]
         formatter: Option<String>,
+        #[serde(default)]
+        dictation_history: Option<String>,
         /// Configured formatter backend identifier, e.g. "s1-mini".
         #[serde(default)]
         formatter_model: Option<String>,
@@ -199,6 +206,8 @@ pub enum Wire {
         #[serde(default)]
         middle_click_enabled: Option<bool>,
         #[serde(default)]
+        middle_click_latch: Option<bool>,
+        #[serde(default)]
         typing_wpm: Option<u32>,
         /// Canonical push-to-talk chord spellings, e.g. "alt+shift".
         #[serde(default)]
@@ -251,6 +260,7 @@ pub const MAX_LINE_BYTES: usize = 65536;
 
 fn parse_cfg_tolerant(map: serde_json::Map<String, serde_json::Value>) -> Wire {
     Wire::Cfg {
+        dictation_history: map.get("dictation_history").and_then(|v| v.as_str().map(String::from)),
         mic: map.get("mic").and_then(|v| v.as_str().map(String::from)),
         secondary: map.get("secondary").and_then(|v| v.as_str().map(String::from)),
         backend: map.get("backend").and_then(|v| v.as_str().map(String::from)),
@@ -289,6 +299,7 @@ fn parse_cfg_tolerant(map: serde_json::Map<String, serde_json::Value>) -> Wire {
         serial_collapse: map.get("serial_collapse").and_then(|v| v.as_bool()),
         spell_command: map.get("spell_command").and_then(|v| v.as_bool()),
         middle_click_enabled: map.get("middle_click_enabled").and_then(|v| v.as_bool()),
+        middle_click_latch: map.get("middle_click_latch").and_then(|v| v.as_bool()),
         typing_wpm: map.get("typing_wpm").and_then(|v| v.as_u64().map(|n| n as u32)),
         hotkeys: map.get("hotkeys").and_then(|v| {
             v.as_array().map(|arr| {

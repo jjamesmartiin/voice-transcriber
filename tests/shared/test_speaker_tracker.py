@@ -131,6 +131,40 @@ def test_speaker_tracker_speaker_names_getter():
     assert label2 == "Bob"
 
 
+def test_continuity_bonus_keeps_active_speaker_across_threshold_dip():
+    """A borderline match to the active speaker must stay with them.
+
+    The continuity bonus exists to avoid false turn-splitting during natural
+    pauses; the new-cluster decision must use the bonus-adjusted score, not
+    the raw one, or the same chunk opens a new speaker instead.
+    """
+    tracker = LiveSpeakerTracker(
+        threshold=0.60,
+        continuity_bonus=0.06,
+        min_duration_s=0.1,
+        min_new_cluster_duration_s=0.1,
+    )
+    v1 = np.array([1.0, 0.0], dtype=np.float32)
+    # Raw similarity 0.56 (< 0.60), boosted to 0.62 (>= 0.60) by continuity.
+    v1_dip = np.array([0.56, np.sqrt(1.0 - 0.56**2)], dtype=np.float32)
+    sequence = [v1, v1_dip]
+    curr = [0]
+    tracker.get_embedding = lambda pcm, sr=16000: sequence[
+        curr.__setitem__(0, curr[0] + 1) or curr[0] - 1
+    ]
+    pcm = np.zeros(32000, dtype=np.float32)  # 2.0s, long enough to start a cluster
+
+    first_id, _, _ = tracker.identify(pcm)
+    second_id, _, _ = tracker.identify(pcm)
+
+    assert first_id == 0
+    assert second_id == 0, "continuity bonus was ignored when deciding to split"
+    assert len(tracker.speakers) == 1
+    assert len(tracker.speakers[0]["exemplars"]) == 1, (
+        "a borderline match must not contaminate the speaker exemplars"
+    )
+
+
 def test_speaker_tracker_max_speakers_bound():
     """Clustering caps at max_speakers rather than creating unbounded clusters."""
     tracker = LiveSpeakerTracker(threshold=0.99, max_speakers=2, min_duration_s=0.1, min_new_cluster_duration_s=0.1)

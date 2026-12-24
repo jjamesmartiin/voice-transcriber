@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end proof of the on-device formatter with the real S1-mini GGUF.
 
-Milestone C2/M2 (`docs/plan-on-device-formatter.md` sec 4): the four reference
+Milestone C2/M2 (the formatter design plan sec 4): the four reference
 utterances must come out of the *real* code path -- ``llama-server`` behind the
 ``llama-server`` backend, driven through ``clean_speech_transcription()`` -- the
 way Wispr Flow renders them. This is the only formatter test that needs the
@@ -62,7 +62,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 # ---------------------------------------------------------------------------
-# The four reference fixtures (docs/plan-on-device-formatter.md sec 4)
+# The four reference fixtures (the formatter design plan sec 4)
 # ---------------------------------------------------------------------------
 RETRACTION_IN = ("Hey Michelle, meet me at my apartment lobby at six PM, "
                  "actually no, seven PM.")
@@ -228,7 +228,7 @@ def test_long_fixture_matches_wispr_end_to_end(formatter_on):
 
 
 # NOTE (2026-10-08): these three used to xfail, first on guardrail false-positives
-# (fixed in ceb42d0) and then on two cosmetic deviations (fixed by the two rules
+# (fixed in cbcd185) and then on two cosmetic deviations (fixed by the two rules
 # below). They are plain assertions now - which is exactly the point of having
 # written them as xfail: the gap stayed visible instead of being smoothed over.
 #
@@ -245,7 +245,7 @@ def test_long_fixture_matches_wispr_end_to_end(formatter_on):
 
 
 def test_the_guardrails_no_longer_discard_the_models_answer(formatter_on):
-    """Regression for ceb42d0, from the outside.
+    """Regression for cbcd185, from the outside.
 
     A guardrail rejection is indistinguishable from the formatter being switched
     off: both return the cleaned-but-unformatted transcript. So the honest way to

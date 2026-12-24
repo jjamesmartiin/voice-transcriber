@@ -1,3 +1,4 @@
+import pytest
 import os
 import time
 import numpy as np
@@ -38,6 +39,8 @@ def test_transcribe_known_text_validation(sample_audio_file):
     Test transcription accuracy against known text validation on sample audio file.
     """
     audio_path, expected_text, sample_rate, duration = sample_audio_file
+    if expected_text is None:
+        pytest.skip("no real speech sample (gTTS needs network access)")
 
     # Perform transcription on sample audio file
     transcribed_text = transcribe2.transcribe_audio(audio_path=audio_path, language="en")

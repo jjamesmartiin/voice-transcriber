@@ -242,8 +242,12 @@ class VoiceTranscriberTUI:
         if self.live and self.running:
             self.live.update(self._render_status_bar())
 
-    def set_config_state(self, backend=None, muted=None, auto_type=None, output_mode=None, sound_theme=None, ui_theme=None, punctuation_mode=None, structure_mode=None, cleanup_mode=None, meeting_mode=None, meeting_spill_minutes=None, diarization=None, diarization_speakers=None, diarization_model=None, meeting_output_dir=None, meeting_output_format=None, speakers=None, formatter=None, formatter_model=None, formatter_style=None, formatter_context=None, trailing_space=None, auto_punctuate=None, number_digits=None, number_mode=None, serial_collapse=None, spell_command=None, middle_click_enabled=None, typing_wpm=None, hotkeys=None):
+    def set_config_state(self, backend=None, muted=None, auto_type=None, output_mode=None, sound_theme=None, ui_theme=None, punctuation_mode=None, structure_mode=None, cleanup_mode=None, meeting_mode=None, meeting_spill_minutes=None, diarization=None, diarization_speakers=None, diarization_model=None, meeting_output_dir=None, meeting_output_format=None, speakers=None, formatter=None, formatter_model=None, formatter_style=None, formatter_context=None, trailing_space=None, auto_punctuate=None, number_digits=None, number_mode=None, serial_collapse=None, spell_command=None, middle_click_enabled=None, typing_wpm=None, hotkeys=None, dictation_history=None, middle_click_latch=None):
         with self.lock:
+            if middle_click_latch is not None:
+                self.middle_click_latch = bool(middle_click_latch)
+            if dictation_history is not None:
+                self.dictation_history = dictation_history
             if backend is not None:
                 self.model_backend = backend
             if muted is not None:
@@ -318,7 +322,9 @@ class VoiceTranscriberTUI:
         if self.live and self.running:
             self.live.update(self._render_status_bar())
 
-    def update_state(self, state, sub_text=""):
+    def update_state(self, state, sub_text="", phase=None):
+        # ``phase`` is a wire hint for the ratatui settings row; the Rich TUI
+        # reads the live meeting status directly, so it is accepted and ignored.
         with self.lock:
             self.state = state
             self.sub_state_text = sub_text

@@ -74,6 +74,14 @@ class TestInstallerScript:
         assert "RegQueryStringValue" in iss
         assert "WizardSelectTasks('autostart')" in iss
 
+    def test_installer_carries_pe_version_metadata(self):
+        """PE metadata avoids unversioned stub penalties in AV reputation scoring."""
+        iss = _read(ISS)
+        assert "VersionInfoVersion={#AppVersion}" in iss
+        assert "VersionInfoCompany=James Martin" in iss
+        assert "VersionInfoDescription=Voice Transcriber Setup" in iss
+        assert "VersionInfoProductName={#AppName}" in iss
+
     def test_uninstall_leaves_user_data_alone(self):
         """Weights (~4 GB), config and logs live outside {app}; a hand-placed
         models\\ directory lives inside it. [UninstallDelete] would add deletes
@@ -90,8 +98,8 @@ class TestReleaseWiring:
         assert "installer.iss" in workflow
         assert "ISCC.exe" in workflow
         assert "Inno Setup 6.3+" in workflow  # fails loudly if ISCC is missing
-        assert "./dist/installer/*-setup.exe" in workflow
-        assert "fail_on_unmatched_files: true" in workflow
+        assert "./dist/installer/VoiceTranscriber-windows-x86_64-setup.exe" in workflow
+        assert "gh release upload" in workflow
 
     def test_the_asset_name_and_installer_output_agree(self):
         """A rename on one side only would publish nothing, or publish under a
@@ -105,3 +113,36 @@ class TestReleaseWiring:
         workflow = _read(RELEASE_WORKFLOW)
         assert "import voice_transcriber" in workflow
         assert "/DAppVersion=" in workflow
+
+
+class TestPEVersionMetadata:
+    def test_generate_version_info_formats_pe_resource(self, tmp_path):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("build_offline", BUILD_OFFLINE)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        out_file = tmp_path / "test_version_info.txt"
+        mod.generate_version_info(out_file, "1.4.2")
+
+        content = out_file.read_text(encoding="utf-8")
+        assert "filevers=(1, 4, 2, 0)" in content
+        assert "prodvers=(1, 4, 2, 0)" in content
+        assert "StringStruct('CompanyName', 'James Martin')" in content
+        assert "StringStruct('FileDescription', 'Voice Transcriber')" in content
+        assert "StringStruct('FileVersion', '1.4.2.0')" in content
+        assert "StringStruct('ProductVersion', '1.4.2')" in content
+
+    def test_build_offline_wires_version_file_argument(self):
+        builder = _read(BUILD_OFFLINE)
+        assert "--version-file=" in builder
+        assert "generate_version_info" in builder
+
+    def test_signing_script_structure(self):
+        sign_script = WIN_DIR / "sign.ps1"
+        assert sign_script.exists()
+        text = sign_script.read_text(encoding="utf-8")
+        assert "New-SelfSignedCertificate" in text
+        assert "Set-AuthenticodeSignature" in text
+        assert "Cert:\\CurrentUser\\Root" in text
+

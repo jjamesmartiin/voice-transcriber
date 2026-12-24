@@ -446,6 +446,26 @@ def test_is_model_complete_is_per_spec(monkeypatch, tmp_path):
     assert model_download.is_model_complete("synthetic", str(tmp_path)) is True
 
 
+def test_verify_model_digests_detects_tampering(monkeypatch, tmp_path):
+    spec = _synthetic_spec()
+    for name in spec.required_local:
+        (tmp_path / name).write_text("good", encoding="utf-8")
+    spec = dataclasses.replace(
+        spec,
+        digests={
+            name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()
+            for name in spec.required_local
+        },
+    )
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+    assert model_download.verify_model_digests(spec.name, str(tmp_path)) == []
+
+    first = spec.required_local[0]
+    (tmp_path / first).write_text("tampered", encoding="utf-8")
+    problems = model_download.verify_model_digests(spec.name, str(tmp_path))
+    assert any(first in problem and "mismatch" in problem for problem in problems)
+
+
 def test_a_stale_revision_recorded_in_source_json_is_not_complete(tmp_path, monkeypatch):
     """The weights are keyed by revision, so a bump must re-install, not reuse.
 
@@ -1529,13 +1549,15 @@ def _run_cli(*args):
     )
 
 
-def test_cli_verify_only_uses_the_cohere_spec(tmp_path):
+def test_cli_verify_only_uses_the_cohere_spec_and_hash_checks(tmp_path):
     for req in model_download._REQUIRED_LOCAL:
         (tmp_path / req).write_text("stub", encoding="utf-8")
 
     result = _run_cli("--model", "cohere", "--verify-only", "--dest", str(tmp_path))
-    assert result.returncode == 0, result.stderr
+    # Presence is no longer enough: stub bytes fail the pinned digest check.
+    assert result.returncode == 1, result.stderr
     assert "Cohere model" in result.stdout
+    assert "sha256 mismatch" in result.stdout
 
 
 def test_cli_rejects_an_unknown_model():

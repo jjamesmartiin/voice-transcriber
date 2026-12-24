@@ -3,14 +3,14 @@
 Cross-platform runtime tests for the Windows CPU-speed fixes.
 
 Covers four things that are easy to regress and must behave identically across
-Linux / Windows / WSL:
+Linux / Windows / macOS:
 
 1. ``transcribe_cohere._cpu_supports_bf16()`` — must keep using /proc/cpuinfo on
-   Linux/WSL, and fall back to NumPy's CPUID feature table on Windows (where
+   Linux/macOS, and fall back to NumPy's CPUID feature table on Windows (where
    /proc does not exist). Before the fix Windows always loaded float32.
 2. ``transcribe_cohere._configure_torch_runtime()`` — CPU thread count must use
    physical cores on Windows and keep the historical ``min(cpu_cnt, 8)`` on
-   Linux/WSL.
+   Linux/macOS.
 3. ``SimpleVoiceTranscriber.process_recording()`` — the empty-audio guard must
    accept both a Python list (what ``record_audio_stream`` returns on the
    Windows/native fast path) and a NumPy array, without calling ``.size`` on a
@@ -152,7 +152,7 @@ class TestCpuThreadSelection:
     def test_linux_caps_at_8_threads(self, monkeypatch):
         tc, calls = self._capture(monkeypatch)
         monkeypatch.delenv("VT_CPU_THREADS", raising=False)
-        monkeypatch.setattr(tc.sys, "platform", "linux")
+        monkeypatch.setattr(tc, "_is_windows", lambda: False)
         monkeypatch.setattr(tc.os, "cpu_count", lambda: 32)
         tc._configure_torch_runtime("cpu")
         assert calls == [8]
@@ -160,7 +160,7 @@ class TestCpuThreadSelection:
     def test_windows_uses_physical_cores(self, monkeypatch):
         tc, calls = self._capture(monkeypatch)
         monkeypatch.delenv("VT_CPU_THREADS", raising=False)
-        monkeypatch.setattr(tc.sys, "platform", "win32")
+        monkeypatch.setattr(tc, "_is_windows", lambda: True)
         monkeypatch.setattr(tc.os, "cpu_count", lambda: 24)
         fake_psutil = types.SimpleNamespace(cpu_count=lambda logical=True: 12)
         monkeypatch.setitem(sys.modules, "psutil", fake_psutil)
@@ -170,7 +170,7 @@ class TestCpuThreadSelection:
     def test_windows_falls_back_when_psutil_unavailable(self, monkeypatch):
         tc, calls = self._capture(monkeypatch)
         monkeypatch.delenv("VT_CPU_THREADS", raising=False)
-        monkeypatch.setattr(tc.sys, "platform", "win32")
+        monkeypatch.setattr(tc, "_is_windows", lambda: True)
         monkeypatch.setattr(tc.os, "cpu_count", lambda: 24)
         # A None entry in sys.modules makes ``import psutil`` raise ImportError.
         monkeypatch.setitem(sys.modules, "psutil", None)
@@ -180,7 +180,7 @@ class TestCpuThreadSelection:
     def test_env_override_wins_on_all_platforms(self, monkeypatch):
         tc, calls = self._capture(monkeypatch)
         monkeypatch.setenv("VT_CPU_THREADS", "5")
-        monkeypatch.setattr(tc.sys, "platform", "linux")
+        monkeypatch.setattr(tc, "_is_windows", lambda: False)
         monkeypatch.setattr(tc.os, "cpu_count", lambda: 24)
         tc._configure_torch_runtime("cpu")
         assert calls == [5]
@@ -343,6 +343,7 @@ class TestDataDirSelection:
         monkeypatch.setenv("HOME", str(home))
         monkeypatch.setenv("USERPROFILE", str(home))
         monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+        monkeypatch.delenv("LOCALAPPDATA", raising=False)
         return home
 
     def _pretend_platform(self, monkeypatch, name):
@@ -356,6 +357,19 @@ class TestDataDirSelection:
         home = self._isolate_home(monkeypatch, tmp_path)
         self._pretend_platform(monkeypatch, "nt")
         assert t2.get_data_dir() == home / "AppData" / "Local" / "vt"
+
+    def test_windows_honors_redirected_localappdata(self, monkeypatch, tmp_path):
+        import t2
+        from voice_transcriber import paths
+
+        self._isolate_home(monkeypatch, tmp_path)
+        redirected = tmp_path / "redirected-local"
+        monkeypatch.setenv("LOCALAPPDATA", str(redirected))
+        self._pretend_platform(monkeypatch, "nt")
+        monkeypatch.setattr(paths, "os", types.SimpleNamespace(
+            name="nt", environ=os.environ, path=os.path))
+        assert t2.get_data_dir() == redirected / "vt"
+        assert paths._data_dir() == str(redirected / "vt")
 
     def test_posix_uses_xdg_local_share(self, monkeypatch, tmp_path):
         import t2
@@ -564,3 +578,59 @@ class TestStuckCaptureThread:
         batcher.stop.assert_called_once()          # released without stitching
         batcher.finish_and_get_text.assert_not_called()
         assert app.visual_notification.show_error.called
+
+
+@pytest.mark.parametrize('owned_capture', [False, True])
+def test_stop_worker_keeps_original_audio_when_a_new_recording_publishes(owned_capture):
+    from main import SimpleVoiceTranscriber
+    a = [np.ones(100, dtype=np.float32)]
+    b = [np.zeros(200, dtype=np.float32)]
+    app = SimpleVoiceTranscriber.__new__(SimpleVoiceTranscriber)
+    app.recording = True
+    app.stop_event = threading.Event()
+    app.audio_frames = a
+    app.micro_batcher = types.SimpleNamespace(history_enabled=True)
+    if owned_capture:
+        app._active_capture = {'stop_event': app.stop_event, 'batcher': app.micro_batcher, 'frames': a}
+    app._process_lock = threading.Lock()
+    app.start_time = 1.0
+    received = []
+    app.process_recording = lambda **kw: received.append(kw)
+    app.record_thread = types.SimpleNamespace(
+        join=lambda **kw: setattr(app, 'audio_frames', b), is_alive=lambda: False)
+    app.stop_recording()
+    app.process_thread.join(timeout=2)
+    assert len(received) == 1
+    assert received[0]['audio_frames'] is a
+    assert received[0]['history_enabled'] is True
+    assert app.audio_frames is b
+
+
+def test_capture_worker_uses_its_bound_event_and_batcher(monkeypatch):
+    import main
+    app = main.SimpleVoiceTranscriber.__new__(main.SimpleVoiceTranscriber)
+    old_stop = threading.Event()
+    old_batcher = MagicMock()
+    old_frames = [np.ones(100, dtype=np.float32)]
+    capture = {'stop_event': old_stop, 'batcher': old_batcher, 'frames': []}
+    new_frames = [np.zeros(200, dtype=np.float32)]
+    app.stop_event = threading.Event()
+    app.micro_batcher = MagicMock()
+    app.audio_frames = new_frames
+    def record(*, stream_callback, stop_event):
+        assert stop_event is old_stop
+        assert stream_callback == old_batcher.feed_audio
+        return old_frames
+    monkeypatch.setattr(main, 'record_audio_stream', record)
+    app.record_audio(capture)
+    assert capture['frames'] is old_frames
+    assert app.audio_frames is new_frames
+
+
+def test_cohere_does_not_turn_inference_failure_into_silence(monkeypatch):
+    tc = _import_tc()
+    model = types.SimpleNamespace(transcribe=MagicMock(side_effect=RuntimeError('fake failure')))
+    monkeypatch.setattr(tc, 'get_model', lambda **kw: (model, object()))
+    monkeypatch.setattr(tc, '_configure_torch_runtime', lambda device: None)
+    with pytest.raises(RuntimeError, match='Cohere inference failed'):
+        tc.transcribe_audio(audio_data=np.full(16000, .1, dtype=np.float32), device='cpu')

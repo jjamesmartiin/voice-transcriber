@@ -34,6 +34,7 @@ import json
 import logging
 import math
 import os
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -203,11 +204,17 @@ def _write_file(path: Path, data: dict) -> bool:
     tmp = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f"{path.name}.tmp{os.getpid()}")
+        # mkstemp creates an unpredictable, owner-only (0600) file with O_EXCL,
+        # so a pre-planted symlink at a predictable name cannot redirect the
+        # write onto an arbitrary user-writable file.
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(path.parent), prefix=f"{path.name}.tmp"
+        )
+        tmp = Path(tmp_name)
         # newline="\n" disables text-mode translation, so the bytes written are
         # identical on Windows (which would otherwise emit CRLF) and elsewhere.
         # encoding is explicit for the same reason: never the Windows ANSI default.
-        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(data, fh, indent=2, sort_keys=True)
             fh.write("\n")
         # Same-directory replace is atomic, so a kill mid-write cannot truncate

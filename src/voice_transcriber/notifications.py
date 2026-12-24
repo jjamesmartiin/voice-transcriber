@@ -94,15 +94,6 @@ class VisualNotification:
                 pass
         return tools
 
-    def show_notification(self, text, color="#0066cc", persistent=False, emoji="i"):
-        """Show a notification with the given text and color."""
-
-        if persistent:
-            self.active = True
-
-        self._create_overlay(text, color, persistent)
-        self._show_terminal_notification(text)
-
     def show_recording(self, text="RECORDING"):
         """Show a recording notification."""
         if self.active and not self.tui:
@@ -143,18 +134,18 @@ class VisualNotification:
         if not self.tui:
             self._show_terminal_notification(f"Loading {text}...")
 
-    def show_completed(self, text="COMPLETED", sub_text=None, elapsed_sec=None, rec_duration=None, proc_time=None, time_saved=0.0, session_time_saved=0.0, lifetime_time_saved=0.0, **kwargs):
+    def show_completed(self, text="COMPLETED", sub_text=None, elapsed_sec=None, rec_duration=None, proc_time=None, time_saved=0.0, session_time_saved=0.0, lifetime_time_saved=0.0, copy_success=True, typed_success=None, **kwargs):
         """Show a completion notification."""
         self._cleanup_overlays()
         self._create_overlay("COMPLETED", "#00aaff", persistent=False)
 
         if self.tui and sub_text:
             import t2
-            typed = getattr(t2, 'AUTO_TYPE', False)
+            typed = getattr(t2, 'AUTO_TYPE', False) if typed_success is None else typed_success
             self.tui.print_transcription(
                 sub_text,
                 elapsed_sec=elapsed_sec or 0.0,
-                copy_success=True,
+                copy_success=copy_success,
                 typed_success=typed,
                 device_name=self.active_device,
                 rec_duration=rec_duration or 0.0,
@@ -225,6 +216,7 @@ class VisualNotification:
 import tkinter as tk
 import time
 import sys
+sys.path.insert(0, {os.path.dirname(os.path.dirname(os.path.abspath(__file__)))!r})
 
 def create_overlay():
     try:
@@ -235,15 +227,22 @@ def create_overlay():
         root.attributes('-alpha', 0.85)
         root.configure(bg={color!r})
 
-        # Make window thinner and less intrusive
-        screen_width = root.winfo_screenwidth()
-        screen_height = root.winfo_screenheight()
+        # Query here, in the child, so monitor discovery cannot delay hotkeys.
+        from voice_transcriber import hal
+        bounds = hal.get_overlay_monitor_bounds()
+        screen_x, screen_y, screen_width, screen_height = bounds or (
+            0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
+        )
         window_width = 320
         window_height = 60
-        x = (screen_width - window_width) // 2
-        y = max(80, (screen_height - window_height) // 6)  # Higher up on screen
+        x = screen_x + max(0, (screen_width - window_width) // 2)
+        y = screen_y + min(max(0, screen_height - window_height),
+                          max(80, (screen_height - window_height) // 6))
 
-        root.geometry(f"{{window_width}}x{{window_height}}+{{x}}+{{y}}")
+        # Tk's negative offsets are distances from the right/bottom edge.
+        x_offset = f"+{{x}}" if x >= 0 else f"-{{root.winfo_screenwidth() - x - window_width}}"
+        y_offset = f"+{{y}}" if y >= 0 else f"-{{root.winfo_screenheight() - y - window_height}}"
+        root.geometry(f"{{window_width}}x{{window_height}}{{x_offset}}{{y_offset}}")
 
         # Minimal border frame
         border_frame = tk.Frame(root, bg='#333333', bd=1)
@@ -413,29 +412,3 @@ if __name__ == "__main__":
         self._notification_timers = []
         self.hide_notification()
         self._cleanup_overlays()
-
-
-# Convenience functions for quick usage
-def show_recording_notification(app_name="App", text="RECORDING"):
-    """Quick function to show a recording notification."""
-    notifier = VisualNotification(app_name, enable_logging=False)
-    notifier.show_recording(text)
-    return notifier
-
-def show_processing_notification(app_name="App", text="PROCESSING"):
-    """Quick function to show a processing notification."""
-    notifier = VisualNotification(app_name, enable_logging=False)
-    notifier.show_processing(text)
-    return notifier
-
-def show_completed_notification(app_name="App", text="COMPLETED"):
-    """Quick function to show a completion notification."""
-    notifier = VisualNotification(app_name, enable_logging=False)
-    notifier.show_completed(text)
-    return notifier
-
-def show_error_notification(app_name="App", text="ERROR"):
-    """Quick function to show an error notification."""
-    notifier = VisualNotification(app_name, enable_logging=False)
-    notifier.show_error(text)
-    return notifier

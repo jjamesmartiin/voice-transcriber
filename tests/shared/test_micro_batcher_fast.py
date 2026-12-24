@@ -9,6 +9,7 @@ import sys
 import unittest
 from unittest import mock
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src'))
 
@@ -50,6 +51,32 @@ class TestMicroBatchingEngine(unittest.TestCase):
         self.assertLess(len(trimmed), len(audio))
         expected_len = int(1.0 * sr + 0.1 * sr) # 1s speech + 100ms cushion
         self.assertAlmostEqual(len(trimmed), expected_len, delta=800)
+
+    def test_quiet_consonant_crossing_boundary(self):
+        """Preserve a quiet fricative, but trim low-frequency room hum."""
+        for crossings, expected_end in ((59, 4800), (60, 5200)):
+            with self.subTest(crossings=crossings):
+                quiet = np.full(400, 0.002, dtype=np.float32)
+                quiet[:crossings + 1] *= np.where(np.arange(crossings + 1) % 2 == 0, 1, -1)
+                quiet[crossings + 1:] = quiet[crossings]
+                audio = np.concatenate([
+                    np.full(800, 0.05, dtype=np.float32),
+                    quiet,
+                    np.zeros(16000, dtype=np.float32),
+                ])
+                original = audio.copy()
+                trimmed = trim_trailing_silence(audio)
+                self.assertEqual(len(trimmed), expected_end)
+                np.testing.assert_array_equal(trimmed, original[:expected_end])
+                np.testing.assert_array_equal(audio, original)
+
+    def test_one_sample_trim_frames(self):
+        """A one-sample frame has no crossings and must not divide by zero."""
+        audio = np.array([0.05, 0.05, 0.002, 0, 0], dtype=np.float32)
+        trimmed = trim_trailing_silence(
+            audio, sample_rate=1000, frame_len_ms=1, min_speech_cushion_ms=0,
+        )
+        np.testing.assert_array_equal(trimmed, audio[:2])
 
     def test_post_processor_artifacts(self):
         """Test post processor fixes false breaks, stutters, and trailing mutterings"""
@@ -105,9 +132,8 @@ class TestMicroBatchingEngine(unittest.TestCase):
             self.assertEqual(clean_speech_transcription("She has a eye for detail"), "She has a eye for detail.")
             self.assertEqual(clean_speech_transcription("Her eyes are blue"), "Her eyes are blue.")
 
-            # ASR mis-hearings of "addressing" ("t needs a. dressing." -> "needs addressing.")
-            self.assertEqual(clean_speech_transcription("t needs a. dressing."), "needs addressing.")
-            self.assertEqual(clean_speech_transcription("this issue needs a dressing"), "this issue needs addressing.")
+            # Ambiguous dressing phrases retain their spoken words.
+            self.assertEqual(clean_speech_transcription("this issue needs a dressing"), "this issue needs a dressing.")
             self.assertEqual(clean_speech_transcription("I like salad with a dressing"), "I like salad with a dressing.")
 
             # Comma spacing normalization (missing space after comma, spaces before comma)
@@ -308,15 +334,26 @@ class TestTailAndOverlapDispatch(unittest.TestCase):
     def _quiet(self, seconds):
         return np.full(int(self.SR * seconds), 0.0005, dtype=np.float32)
 
-    def test_short_tail_is_dropped_to_suppress_trailing_hallucinations(self):
-        # Deliberate: sub-utterance tails are mic-release residue that ASR
-        # hallucinates words on. Verified on the 154-clip eval set (eval/README.md).
+    def test_short_spoken_tail_is_kept(self):
+        # A short final word after a pause ("yes"/"okay") is real speech and
+        # must reach ASR; only silence or mic-release residue is dropped.
         b = self._make_batcher()
-        b.audio_buffer = [self._speech(0.4)]
+        b.audio_buffer = [self._quiet(0.25), self._speech(0.25)]
         b.total_samples = len(b.audio_buffer[0])
         b.next_chunk_idx = 1  # a chunk was already dispatched
         b._dispatch_current_chunk(keep_overlap=False, is_tail=True)
-        self.assertTrue(b.chunk_queue.empty(), "sub-utterance tail must be dropped")
+        self.assertFalse(b.chunk_queue.empty(), "short spoken tail must not be lost")
+        _idx, audio, is_tail, _is_forced, _has_overlap = b.chunk_queue.get_nowait()
+        self.assertTrue(is_tail)
+        self.assertGreater(len(audio), 0)
+
+    def test_implausibly_short_residue_is_dropped(self):
+        b = self._make_batcher()
+        b.audio_buffer = [self._speech(0.05)]
+        b.total_samples = len(b.audio_buffer[0])
+        b.next_chunk_idx = 1
+        b._dispatch_current_chunk(keep_overlap=False, is_tail=True)
+        self.assertTrue(b.chunk_queue.empty(), "tiny mic-release residue must be dropped")
 
     def test_short_silent_tail_is_dropped(self):
         b = self._make_batcher()
@@ -333,7 +370,11 @@ class TestTailAndOverlapDispatch(unittest.TestCase):
         b._dispatch_current_chunk(keep_overlap=True, overlap_len=int(0.2 * self.SR))
         _, _, is_tail, _is_forced, has_overlap = b.chunk_queue.get_nowait()
         self.assertFalse(is_tail)
-        self.assertTrue(has_overlap, "overlap containing speech must be de-duplicated")
+        self.assertFalse(has_overlap, "the first chunk has no incoming overlap")
+        b._dispatch_current_chunk(keep_overlap=False, is_tail=True)
+        _, _, is_tail, _is_forced, has_overlap = b.chunk_queue.get_nowait()
+        self.assertTrue(is_tail)
+        self.assertTrue(has_overlap, "the next chunk owns the retained speech overlap")
 
     def test_silence_overlap_is_not_flagged(self):
         b = self._make_batcher()
@@ -385,6 +426,17 @@ class TestLiveTranscript(unittest.TestCase):
         self.assertIsNone(batcher._advance_live_text(2, '', True, False))
         self.assertEqual(batcher.current_text(), 'second')
 
+    def test_boundaries_use_the_previous_chunks_outgoing_cut(self):
+        from post_processor import SEGMENT_SENTINEL, SOFT_SEGMENT_SENTINEL
+
+        batcher = self._fresh()
+        batcher._advance_live_text(0, 'one', False, False)   # clean cut after 0
+        raw = batcher._advance_live_text(1, 'two', False, True)  # forced cut after 1
+        self.assertIn(SEGMENT_SENTINEL, raw)
+        self.assertNotIn(SOFT_SEGMENT_SENTINEL, raw)
+        raw = batcher._advance_live_text(2, 'three', False, False)
+        self.assertIn(SOFT_SEGMENT_SENTINEL, raw)
+
     def test_on_text_fires_per_transcribed_chunk_with_clean_text(self):
         published = []
         with mock.patch.object(micro_batcher.transcribe2, 'transcribe_audio',
@@ -432,3 +484,71 @@ class TestLiveTranscript(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(argv=['first-arg'], exit=False)
+
+
+@pytest.mark.parametrize('pause_peak', [0.0, 0.020])
+def test_later_pause_never_rewrites_an_earlier_nonoverlapping_join(monkeypatch, pause_peak):
+    words = iter(['the project', 'projector failed', 'again'])
+    monkeypatch.setattr(micro_batcher.transcribe2, 'transcribe_audio', lambda **kw: next(words))
+    monkeypatch.setattr(micro_batcher, 'clean_hallucinations', lambda text, **kw: text)
+    batcher = StreamingMicroBatcher(mode='auto')
+    batcher.start()
+    for peak in (0.0, pause_peak):
+        for _ in range(68):
+            batcher.feed_audio(np.full(1024, .1, dtype=np.float32))
+        for _ in range(4):
+            pause = np.zeros(1024, dtype=np.float32)
+            pause[900] = peak
+            batcher.feed_audio(pause)
+    for _ in range(10):
+        batcher.feed_audio(np.full(1024, .1, dtype=np.float32))
+    text = batcher.finish_and_get_text()
+    assert text.split() == 'the project projector failed again'.split()
+
+
+def test_incoming_overlap_is_deduplicated_on_the_tail(monkeypatch):
+    words = iter(['hello world', 'world again'])
+    monkeypatch.setattr(micro_batcher.transcribe2, 'transcribe_audio', lambda **kw: next(words))
+    monkeypatch.setattr(micro_batcher, 'clean_hallucinations', lambda text, **kw: text)
+    batcher = StreamingMicroBatcher()
+    batcher.start()
+    batcher.audio_buffer = [np.full(16000, .1, dtype=np.float32)]
+    batcher.total_samples = 16000
+    batcher._dispatch_current_chunk(keep_overlap=True, overlap_len=3200)
+    batcher.audio_buffer.append(np.full(4800, .1, dtype=np.float32))
+    batcher.total_samples += 4800
+    assert batcher.finish_and_get_text().split() == ['hello', 'world', 'again']
+
+
+def test_failed_chunk_prevents_a_successful_partial_transcript(monkeypatch):
+    def fail(**kw):
+        raise RuntimeError('synthetic decode failure')
+    monkeypatch.setattr(micro_batcher.transcribe2, 'transcribe_audio', fail)
+    batcher = StreamingMicroBatcher()
+    batcher.start()
+    batcher.feed_audio(np.full(16000, .1, dtype=np.float32))
+    with pytest.raises(micro_batcher.TranscriptionIncompleteError, match='failed'):
+        batcher.finish_and_get_text()
+    assert batcher.failed_chunks == [0]
+
+
+def test_timeout_never_returns_successful_partial_text():
+    batcher = StreamingMicroBatcher()
+    batcher.join_timeout = 0
+    batcher.worker_thread = mock.Mock()
+    batcher.worker_thread.is_alive.return_value = True
+    batcher.transcribed_chunks = [(0, 'partial', False, False)]
+    with pytest.raises(micro_batcher.TranscriptionIncompleteError, match='timed out'):
+        batcher.finish_and_get_text()
+    assert batcher.worker_thread.join.call_count == 11
+
+
+def test_history_keeps_decoder_chunks_before_cleanup(monkeypatch):
+    monkeypatch.setattr(micro_batcher.transcribe2, 'transcribe_audio', lambda **kw: 'Original model words')
+    monkeypatch.setattr(micro_batcher, 'clean_hallucinations', lambda text, **kw: 'cleaned')
+    batcher = StreamingMicroBatcher()
+    batcher.history_enabled = True
+    batcher.start()
+    batcher.feed_audio(np.full(16000, .1, dtype=np.float32))
+    batcher.finish_and_get_text()
+    assert batcher.asr_chunks == [{'index': 0, 'text': 'Original model words'}]

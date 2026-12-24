@@ -200,7 +200,9 @@ impl Runtime {
         let width = self.width();
         match wire {
             Wire::Devices { devices } => app.update_devices(devices),
-            Wire::State { state, sub } => app.update_state(RunState::from_wire(&state), sub),
+            Wire::State { state, sub, phase } => {
+                app.update_wire_state(RunState::from_wire(&state), sub, phase)
+            }
             Wire::MeetingText { text } => app.meeting_live_text = text,
             Wire::Vu { level, levels } => app.apply_vu_wire(level, levels.as_deref()),
             Wire::Cfg {
@@ -215,6 +217,7 @@ impl Runtime {
                 punctuation_mode,
                 structure_mode,
                 formatter,
+                dictation_history,
                 formatter_model,
                 formatter_style,
                 formatter_context,
@@ -228,6 +231,7 @@ impl Runtime {
                 serial_collapse,
                 spell_command,
                 middle_click_enabled,
+                middle_click_latch,
                 typing_wpm,
                 hotkeys,
                 diarization,
@@ -236,40 +240,48 @@ impl Runtime {
                 meeting_output_dir,
                 meeting_output_format,
                 speakers,
-            } => app.apply_config(
-                mic,
-                backend,
-                muted,
-                auto_type,
-                output_mode,
-                ui_theme,
-                punctuation_mode,
-                structure_mode,
-                formatter,
-                formatter_model,
-                formatter_style,
-                formatter_context,
-                cleanup_mode,
-                meeting_mode,
-                meeting_spill_minutes,
-                trailing_space,
-                auto_punctuate,
-                number_digits,
-                number_mode,
-                serial_collapse,
-                spell_command,
-                middle_click_enabled,
-                typing_wpm,
-                hotkeys,
-                diarization,
-                diarization_speakers,
-                diarization_model,
-                meeting_output_dir,
-                meeting_output_format,
-                speakers,
-                secondary,
-                sound_theme,
-            ),
+            } => {
+                if let Some(value) = middle_click_latch {
+                    app.middle_click_latch = value;
+                }
+                if let Some(value) = dictation_history {
+                    app.dictation_history = value;
+                }
+                app.apply_config(
+                    mic,
+                    backend,
+                    muted,
+                    auto_type,
+                    output_mode,
+                    ui_theme,
+                    punctuation_mode,
+                    structure_mode,
+                    formatter,
+                    formatter_model,
+                    formatter_style,
+                    formatter_context,
+                    cleanup_mode,
+                    meeting_mode,
+                    meeting_spill_minutes,
+                    trailing_space,
+                    auto_punctuate,
+                    number_digits,
+                    number_mode,
+                    serial_collapse,
+                    spell_command,
+                    middle_click_enabled,
+                    typing_wpm,
+                    hotkeys,
+                    diarization,
+                    diarization_speakers,
+                    diarization_model,
+                    meeting_output_dir,
+                    meeting_output_format,
+                    speakers,
+                    secondary,
+                    sound_theme,
+                );
+            }
             Wire::Tx {
                 text,
                 rec,

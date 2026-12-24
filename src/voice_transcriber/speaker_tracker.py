@@ -188,13 +188,24 @@ class LiveSpeakerTracker:
 
         best_spk_id, best_effective, raw_sim = max(scores, key=lambda x: x[1])
 
-        # A new cluster requires meeting the threshold AND enough duration (>=1.4s)
-        # to ensure stable vocal characteristics rather than a transient burst.
-        if raw_sim >= self.threshold or len(self.speakers) >= self.max_speakers:
+        # Match an existing speaker when its effective similarity (raw score
+        # plus the continuity bonus for the active speaker) meets the
+        # threshold. Using raw_sim here would discard that bonus and split a
+        # returning active speaker into a new cluster on a borderline chunk.
+        # A new cluster also requires enough duration (>=1.4s) to ensure stable
+        # vocal characteristics rather than a transient burst.
+        if best_effective >= self.threshold or len(self.speakers) >= self.max_speakers:
             # Match existing speaker
             spk = next(s for s in self.speakers if s["id"] == best_spk_id)
             spk["count"] += 1
-            if dur_s >= 1.2 and len(spk["exemplars"]) < MAX_EXEMPLARS_PER_SPEAKER:
+            # Only add an exemplar when the raw similarity alone clears the
+            # threshold; a borderline chunk matched via the continuity bonus
+            # must not contaminate this speaker's voice profile.
+            if (
+                raw_sim >= self.threshold
+                and dur_s >= 1.2
+                and len(spk["exemplars"]) < MAX_EXEMPLARS_PER_SPEAKER
+            ):
                 spk["exemplars"].append(emb)
             self.last_speaker_id = best_spk_id
             return best_spk_id, self.format_label(best_spk_id), raw_sim

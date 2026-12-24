@@ -4,7 +4,7 @@
 The ratatui frontend is Unix-only on both sides of the socket — `tui_available()`
 requires `socket.AF_UNIX` (absent from stock CPython on Windows, bpo-33408) and
 the whole `tui-rs` crate imports `std::os::unix`. That gate is what keeps
-Linux/WSL-only frontend work (e.g. the mic picker's per-device level meters) from
+Linux/macOS frontend work (e.g. the mic picker's per-device level meters) from
 reaching native Windows, so it is pinned here rather than assumed. Note this is a
 separate gate from the control API, which now works on native Windows over
 loopback TCP. See the frontend note in docs/TODO.md.

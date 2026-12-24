@@ -5,7 +5,7 @@ This file lives in the shared tier, so it runs in all three CI jobs:
 
     Linux   -> tests/shared + tests/linux
     Windows -> tests/shared + tests/windows
-    WSL     -> tests/shared + tests/wsl
+    macOS   -> tests/shared + tests/macos
 
 It pins the invariants every backend must honour regardless of OS:
 
@@ -19,11 +19,11 @@ It pins the invariants every backend must honour regardless of OS:
 The behavioural checks drive each backend through its native injection seam and
 skip cleanly when that seam is unavailable on the host. The Linux-only
 suppression extras (tap-passthrough replay, left+right -> Enter, no X11 paste)
-are covered in ``tests/linux/test_middle_click_hotkey.py``; the Windows host
-bridge script is covered in ``tests/wsl/test_mouse_mode.py``.
+are covered in ``tests/linux/test_middle_click_hotkey.py``.
 """
 from __future__ import annotations
 
+import inspect
 import sys
 import time
 from pathlib import Path
@@ -42,7 +42,12 @@ import hal  # noqa: E402
 CLASS_NAMES = {
     hal.LINUX: "LinuxHotkeyManager",
     hal.WINDOWS: "WindowsHotkeyManager",
-    hal.WSL: "WSLHotkeyManager",
+}
+
+# Backends CI cannot execute on this host are pinned structurally instead.
+UNEXECUTABLE_CLASS_NAMES = {
+    "windows": "WindowsHotkeyManager",
+    "macos": "MacOSHotkeyManager",
 }
 
 
@@ -95,6 +100,30 @@ class TestMouseModeApi:
         assert manager.middle_click_enabled is True
         manager.set_middle_click_enabled(False)
         assert manager.middle_click_enabled is False
+
+
+class TestLatchResetOnTeardown:
+    """A hands-free latch must never outlive the recording that set it.
+
+    ``latch_release`` is set by a Space tap and cleared only inside the release
+    handler, so any teardown that ends a recording *without* going through that
+    handler has to clear it too. Left set, the next chord press+release is read
+    as "latched", its stop is dropped, and the mic stays hot for one extra
+    utterance with nothing but a second chord press to close it.
+    """
+
+    @pytest.mark.parametrize("platform", sorted(UNEXECUTABLE_CLASS_NAMES))
+    def test_teardown_paths_clear_the_latch(self, platform):
+        cls = getattr(
+            hal.load_backend(platform, "hotkeys"),
+            UNEXECUTABLE_CLASS_NAMES[platform],
+        )
+        for name in ("stop", "set_middle_click_enabled"):
+            body = inspect.getsource(getattr(cls, name))
+            assert "self.latch_release = False" in body, (
+                f"{cls.__name__}.{name} ends a recording without clearing "
+                "latch_release, so the next chord release is swallowed"
+            )
 
 
 class TestGlobalToggleShim:
@@ -179,9 +208,9 @@ def _make_manager(platform: str):
         def inject(pressed: bool):
             manager._on_mouse_click(0, 0, mouse.Button.middle, pressed)
 
-    else:  # pragma: no cover - WSL events arrive from the host bridge
+    else:  # pragma: no cover - macOS has no mouse-mode backend
         manager.cleanup()
-        pytest.skip("WSL middle-click comes from the PowerShell host bridge")
+        pytest.skip("this platform has no mouse-mode backend")
 
     return manager, inject, cb_start, cb_stop
 

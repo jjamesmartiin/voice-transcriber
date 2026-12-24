@@ -33,6 +33,7 @@ import meeting
 import meeting_pipeline
 import stats
 import console_text
+from micro_batcher import TranscriptionIncompleteError
 from tui import VoiceTranscriberTUI
 
 # Import transcription functionality.
@@ -102,12 +103,20 @@ class SimpleVoiceTranscriber:
 
     def __init__(self):
         self.recording = False
+        self._recording_lock = threading.RLock()
         self.record_thread = None
         self.process_thread = None
         self.hotkey_system = None
         self.running = False
         self.audio_frames = []
+        from voice_transcriber.dictation_history import HistoryWriter
+        self.history_writer = HistoryWriter(on_error=self._on_history_error)
         self.copy_to_clipboard = False
+        # Session-only voice-command mode. While enabled, recordings use a
+        # non-injecting capture path: transcripts are exposed through the
+        # control API only, never typed into a window or copied to clipboard.
+        self.command_mode = False
+        self.command_capture = False
         self.start_time = 0
         self.stop_event = threading.Event()
         self._process_lock = threading.Lock()
@@ -174,6 +183,15 @@ class SimpleVoiceTranscriber:
         # Initialize the TUI frontend (ratatui if available, else Rich).
         self.tui = create_tui()
         self._wire_tui_callbacks()
+        # Surface first-run model-download progress and make sure no background
+        # download thread can ever call input() into a full-screen TUI. This must
+        # happen before the preload thread starts (preload can trigger a download).
+        try:
+            import model_download
+            model_download.set_status_handler(self._on_model_download_status)
+            model_download.set_prompt_allowed(False)
+        except Exception:
+            pass
         # Let the settings modal start/stop the meeting capture, which the engine
         # owns (it needs the mic and the TUI).
         t2.register_meeting_hooks(
@@ -229,19 +247,12 @@ class SimpleVoiceTranscriber:
         # State tracking for SLM On-Demand Quick-Tap retro-polishing
         self.last_transcription = ""
         self.last_finish_time = 0.0
-
-        # Surface first-run model-download progress (GitHub release assets) in the TUI.
-        try:
-            import model_download
-            model_download.set_status_handler(self._on_model_download_status)
-            # A full-screen TUI owns the terminal in raw mode and consumes
-            # keystrokes, so a consent prompt on stdin from a download thread would
-            # be invisible and would block. The engine never prompts; the
-            # `formatter-download` verb is the explicit way to fetch the optional
-            # formatter model (required models still install on their own).
-            model_download.set_prompt_allowed(False)
-        except Exception:
-            pass
+        # Completion counter/outcome for every capture, including empty/error
+        # ones. `last_transcription` intentionally keeps the last non-empty text,
+        # so consumers such as command_controller need a separate freshness
+        # signal to avoid replaying an old transcript.
+        self.last_capture_seq = 0
+        self.last_capture_outcome = None
 
         # Watch the background model load without ever blocking: the watcher sets
         # _model_ready_event and flips the TUI to READY once loading finishes (or
@@ -346,6 +357,7 @@ class SimpleVoiceTranscriber:
             # screen, pushed so the ratatui editor seeds from the engine's list.
             speakers=self.get_speaker_names(),
             formatter=getattr(t2, 'get_formatter', lambda: 'off')(),
+            dictation_history=t2.get_dictation_history(),
             formatter_model=getattr(t2, 'get_formatter_model', lambda: 's1-mini')(),
             formatter_style=getattr(t2, 'get_formatter_style', lambda: 'semi-formal')(),
             formatter_context=getattr(t2, 'get_formatter_context', lambda: 'general')(),
@@ -356,6 +368,7 @@ class SimpleVoiceTranscriber:
             serial_collapse=getattr(t2, 'SERIAL_COLLAPSE', True),
             spell_command=getattr(t2, 'SPELL_COMMAND', True),
             middle_click_enabled=getattr(t2, 'MIDDLE_CLICK_ENABLED', False),
+            middle_click_latch=getattr(t2, 'MIDDLE_CLICK_LATCH_ENABLED', False),
             typing_wpm=getattr(t2, 'TYPING_WPM', 40),
             hotkeys=[
                 b.chord for b in keybinds.parse_binds(getattr(t2, 'HOTKEY_BINDS', None))
@@ -393,6 +406,7 @@ class SimpleVoiceTranscriber:
         self.tui.on_cycle_typing_wpm = self._on_tui_cycle_typing_wpm
         self.tui.on_set_typing_wpm = self._on_tui_set_typing_wpm
         self.tui.on_toggle_middle_click = self._on_tui_toggle_middle_click
+        self.tui.on_toggle_middle_click_latch = self._on_tui_toggle_middle_click_latch
         self.tui.on_hotkey_add = self._on_tui_hotkey_add
         self.tui.on_hotkey_remove = self._on_tui_hotkey_remove
         self.tui.on_cycle_punctuation = self._on_tui_cycle_punctuation_mode
@@ -410,6 +424,7 @@ class SimpleVoiceTranscriber:
         self.tui.on_open_speaker_editor = self.open_speaker_editor
         self.tui.on_set_speaker_names = self._on_tui_set_speaker_names
         self.tui.on_cycle_formatter = self._on_tui_cycle_formatter
+        self.tui.on_toggle_dictation_history = self._on_tui_toggle_dictation_history
         self.tui.on_cycle_formatter_model = self._on_tui_cycle_formatter_model
         self.tui.on_cycle_formatter_style = self._on_tui_cycle_formatter_style
         self.tui.on_cycle_formatter_context = self._on_tui_cycle_formatter_context
@@ -474,8 +489,16 @@ class SimpleVoiceTranscriber:
     def _on_model_download_status(self, stage, pct, text):
         """Show first-run model-download progress in the TUI prompt line.
 
-        Never clobbers the state of an in-progress recording/processing.
+        Never clobbers the state of an in-progress recording/processing. The
+        consent notice is printed to scrollback, which does not touch state.
         """
+        import model_download
+        if stage == model_download.CONSENT_STAGE:
+            try:
+                self.tui.print_warning(stage, text)
+            except Exception:
+                logger.warning(text)
+            return
         if self.recording:
             return
         process = getattr(self, 'process_thread', None)
@@ -517,8 +540,9 @@ class SimpleVoiceTranscriber:
             loaded = False
         if not loaded and not timed_out:
             self.model_load_error = (
-                "model weights failed to load (check your connection to "
-                "huggingface.co, then restart the app to retry)"
+                "model weights failed to load or download (check the network "
+                "connection, or set VT_MODEL_SOURCE_DIR for an offline bundle, "
+                "then restart the app to retry)"
             )
         elif not loaded:
             logger.info(
@@ -642,6 +666,14 @@ class SimpleVoiceTranscriber:
         self._sync_tui_state()
         status = "ENABLED" if t2.MIDDLE_CLICK_ENABLED else "DISABLED"
         self.tui.print_event("🖱️ Mouse Hotkey", f"Middle click hold mode is now {status}", level="info")
+
+    def _on_tui_toggle_middle_click_latch(self):
+        if not hal.supports_middle_click_latch():
+            self.tui.print_warning("Mouse Hands-free", "Unavailable on this platform")
+            return
+        t2.set_middle_click_latch(not t2.MIDDLE_CLICK_LATCH_ENABLED)
+        t2.save_audio_config()
+        self._sync_tui_state()
 
     def _push_binds_at_hotkeys(self):
         """Hand the current binds to the live manager, not just to ``t2``.
@@ -804,7 +836,7 @@ class SimpleVoiceTranscriber:
                 # is still running; the session's own ticker refreshes it.
                 session = self._meeting_session()
                 if session is not None and session.status().state == "recording":
-                    self.tui.update_state("MEETING")
+                    self.tui.update_state("MEETING", phase="recording")
                 else:
                     self.tui.update_state("READY")
 
@@ -815,6 +847,18 @@ class SimpleVoiceTranscriber:
         # it here means no stop path can leave the display batcher running.
         if status.state != "recording":
             self._stop_meeting_live_batcher()
+        # Arm/cancel the opt-in meeting ceiling on state transitions, so a
+        # meeting started from the settings modal is bounded like a
+        # control-API start. Ticker callbacks repeat "recording" ~1 Hz, so only
+        # the entry into recording arms (re-arming would push the deadline out).
+        previous = getattr(self, "_last_meeting_state", None)
+        self._last_meeting_state = status.state
+        server = getattr(self, "control_server", None)
+        if server is not None:
+            if status.state == "recording" and previous != "recording":
+                server.note_meeting_started()
+            elif status.state != "recording" and previous == "recording":
+                server.note_meeting_stopped()
         tui = getattr(self, "tui", None)
         if tui is None:
             return
@@ -823,10 +867,15 @@ class SimpleVoiceTranscriber:
                 tui.update_state(
                     "MEETING",
                     f"{t2.meeting_elapsed_label(status.elapsed_s)} · {status.progress_pct}%",
+                    phase="recording",
                 )
             elif status.state == "processing":
                 stage = getattr(status, "stage", "") or "processing"
-                tui.update_state("MEETING", f"{stage} · {status.progress_pct}%")
+                tui.update_state(
+                    "MEETING",
+                    f"{stage} · {status.progress_pct}%",
+                    phase="processing",
+                )
             elif not getattr(self, "recording", False):
                 ready = getattr(self, "_model_ready_event", None)
                 if ready is None or ready.is_set():
@@ -895,12 +944,15 @@ class SimpleVoiceTranscriber:
             )
             return
         try:
-            session.start(spill_minutes=t2.get_meeting_spill_minutes())
+            session.start(
+                spill_minutes=t2.get_meeting_spill_minutes(),
+                device=getattr(t2, "INPUT_DEVICE_INDEX", None),
+            )
         except meeting.MeetingStateError as exc:
             self.tui.print_warning("Meeting", str(exc))
             return
         self._start_meeting_live_batcher()
-        self.tui.update_state("MEETING", "00:00 · 0%")
+        self.tui.update_state("MEETING", "00:00 · 0%", phase="recording")
         self.tui.print_event(
             "⏺ Meeting",
             "Meeting capture started — audio is held, nothing is typed.",
@@ -994,6 +1046,14 @@ class SimpleVoiceTranscriber:
             level="info",
         )
 
+    def _on_history_error(self, message):
+        if getattr(self, "tui", None):
+            self.tui.print_warning("Dictation History", message)
+
+    def _on_tui_toggle_dictation_history(self):
+        t2.toggle_dictation_history()
+        self._sync_tui_state()
+
     def _on_tui_cycle_formatter(self):
         import t2
         new_mode = t2.toggle_formatter()
@@ -1080,6 +1140,8 @@ class SimpleVoiceTranscriber:
         # Re-apply the settings that are mirrored into hardware-facing objects.
         hotkeys = getattr(self, 'hotkey_system', None)
         if hotkeys:
+            if hasattr(hotkeys, "set_middle_click_latch"):
+                hotkeys.set_middle_click_latch(False)
             if hasattr(hotkeys, "set_middle_click_enabled"):
                 hotkeys.set_middle_click_enabled(getattr(t2, 'MIDDLE_CLICK_ENABLED', False))
             if hasattr(hotkeys, "set_sound_theme"):
@@ -1254,14 +1316,22 @@ class SimpleVoiceTranscriber:
         instead of by quitting the app.
         """
         import t2
-        if getattr(self, 'recording', False):
+        meeting_state = "idle"
+        session = getattr(self, "meeting", None)
+        if session is not None:
+            try:
+                meeting_state = session.status().state
+            except Exception:
+                meeting_state = "idle"
+        if getattr(self, 'recording', False) or meeting_state == "recording":
+            active_kind = "recording" if getattr(self, 'recording', False) else "meeting capture"
             self.tui.print_warning(
                 "Settings Locked",
-                "Cannot re-scan audio devices while recording is active.",
+                f"Cannot re-scan audio devices while a {active_kind} is active.",
             )
             return {
                 "ok": False, "count": 0, "devices": [], "device": None,
-                "missing": [], "notice": "", "message": "recording in progress",
+                "missing": [], "notice": "", "message": f"{active_kind} in progress",
             }
 
         summary = t2.rescan_audio_devices()
@@ -1299,24 +1369,77 @@ class SimpleVoiceTranscriber:
         os._exit(0)
 
     def cleanup(self):
-        """Clean up all resources."""
+        """Clean up all resources, independently guarded per teardown step."""
+        try:
+            if getattr(self, "history_writer", None) is not None:
+                self.history_writer.close()
+        except Exception:
+            logger.debug("history cleanup failed", exc_info=True)
+        # Stop an in-flight dictation without blocking on recording/transcription
+        # teardown; the daemon workers exit on their own once stopped.
+        try:
+            if getattr(self, "recording", False):
+                self.recording = False
+                stop_event = getattr(self, "stop_event", None)
+                if stop_event is not None:
+                    stop_event.set()
+                import t2
+                t2.stop_recording.set()
+            batcher = getattr(self, "micro_batcher", None)
+            if batcher is not None:
+                batcher.stop()
+        except Exception:
+            logger.debug("dictation cleanup failed", exc_info=True)
+        try:
+            self._stop_meeting_live_batcher()
+        except Exception:
+            logger.debug("meeting live batcher cleanup failed", exc_info=True)
         if getattr(self, 'meeting', None) is not None:
             try:
                 self.meeting.close()
             except Exception:
-                pass
+                logger.debug("meeting cleanup failed", exc_info=True)
         if getattr(self, 'control_server', None):
-            self.control_server.stop()
+            try:
+                self.control_server.stop()
+            except Exception:
+                logger.debug("control server cleanup failed", exc_info=True)
         if hasattr(self, 'tui') and self.tui:
-            self.tui.stop()
+            try:
+                self.tui.stop()
+            except Exception:
+                logger.debug("TUI cleanup failed", exc_info=True)
         if hasattr(self, 'visual_notification'):
-            self.visual_notification.cleanup()
+            try:
+                self.visual_notification.cleanup()
+            except Exception:
+                logger.debug("notification cleanup failed", exc_info=True)
         if hasattr(self, 'hotkey_system') and self.hotkey_system:
-            self.hotkey_system.cleanup()
-            # Publish the teardown through the shim: it clears the registration
-            # only if this is still the registered manager.
-            import hotkeys
-            hotkeys.release_manager(self.hotkey_system)
+            try:
+                self.hotkey_system.cleanup()
+                # Publish the teardown through the shim: it clears the
+                # registration only if this is still the registered manager.
+                import hotkeys
+                hotkeys.release_manager(self.hotkey_system)
+            except Exception:
+                logger.debug("hotkey cleanup failed", exc_info=True)
+        # Explicit lifecycle teardown: TUI quit calls os._exit(0), which skips
+        # atexit handlers. These must therefore run here, not only in hooks.
+        try:
+            import formatter
+            formatter.shutdown()
+        except Exception:
+            logger.debug("formatter cleanup failed", exc_info=True)
+        try:
+            import t2
+            t2.restore_bluetooth_autoswitch()
+            t2._close_cached_input_streams()
+        except Exception:
+            logger.debug("system state cleanup failed", exc_info=True)
+        try:
+            control.release_instance_lock()
+        except Exception:
+            logger.debug("instance lock cleanup failed", exc_info=True)
 
     def init_hotkeys(self):
         """Initialize the global hotkey system via the HAL."""
@@ -1329,6 +1452,7 @@ class SimpleVoiceTranscriber:
                 callback_stop=self.stop_recording,
                 binds=getattr(t2, "HOTKEY_BINDS", None),
             )
+            self.hotkey_system.recording_getter = lambda: bool(self.recording)
             # The engine builds its manager from the HAL, so the shim has to be
             # told: ``t2.set_hotkey_binds`` and the middle-click/sound-theme
             # setters propagate through it.
@@ -1344,12 +1468,9 @@ class SimpleVoiceTranscriber:
                     if hasattr(self.audio_cues, 'set_sound_theme'):
                         self.audio_cues.set_sound_theme(theme)
                 if hasattr(self.hotkey_system, 'set_middle_click_enabled'):
-                    self.hotkey_system.set_middle_click_enabled(getattr(t2, 'MIDDLE_CLICK_ENABLED', False))
-                # WSL forwards earcons through the same bridge process.
-                if hasattr(self.audio_cues, 'set_bridge'):
-                    self.audio_cues.set_bridge(self.hotkey_system)
-                if hasattr(self.clipboard_sink, 'set_bridge'):
-                    self.clipboard_sink.set_bridge(self.hotkey_system)
+                    self.hotkey_system.set_middle_click_latch(t2.MIDDLE_CLICK_LATCH_ENABLED)
+                    self.hotkey_system.set_middle_click_enabled(
+                        t2.MIDDLE_CLICK_ENABLED or t2.MIDDLE_CLICK_LATCH_ENABLED)
                 return True
             else:
                 logger.error("Failed to initialize global hotkey system")
@@ -1361,38 +1482,81 @@ class SimpleVoiceTranscriber:
 
     def start_recording(self):
         """Start recording audio"""
-        if self.recording:
-            return
+        lock = getattr(self, "_recording_lock", None)
+        if lock is None:
+            lock = self._recording_lock = threading.RLock()
+        batcher = None
+        with lock:
+            if self.recording:
+                return
+            self.command_capture = bool(getattr(self, 'command_mode', False))
 
-        # NEVER block on the model here: audio capture is independent of the ASR
-        # weights. If the model is still loading (slow first load, flaky network),
-        # recording starts right away and transcription waits for the load in a
-        # background thread (_watch_model_load flips the UI to READY when done).
-        # This keeps the hotkeys and TUI fully responsive during the load.
-        if not self._model_ready_event.is_set():
-            self.tui.print_event("⏳ Model Loading",
-                "Model is still loading — recording now; it will transcribe automatically once the model is ready.")
+            # NEVER block on the model here: audio capture is independent of the
+            # ASR weights. If the model is still loading (slow first load, flaky
+            # network), recording starts right away and transcription waits for
+            # the load in a background thread (_watch_model_load flips the UI to
+            # READY when done).
+            if not self._model_ready_event.is_set():
+                try:
+                    self.tui.print_event(
+                        "⏳ Model Loading",
+                        "Model is still loading — recording now; it will transcribe "
+                        "automatically once the model is ready.",
+                    )
+                except Exception:
+                    pass
 
-        self.recording = True
-        self.start_time = time.time()
-        self.stop_event = threading.Event()
-        stop_recording.clear()
-        self.audio_frames = []
+            self.recording = True
+            self.start_time = time.time()
+            self.stop_event = threading.Event()
+            stop_recording.clear()
+            self.audio_frames = []
+            try:
+                # Start streaming micro-batcher
+                from micro_batcher import StreamingMicroBatcher
+                batcher = StreamingMicroBatcher(sample_rate=16000, tui=self.tui)
+                batcher.history_enabled = t2.get_dictation_history() == "on"
+                self.micro_batcher = batcher
+                batcher.start()
 
-        # Start streaming micro-batcher
-        from micro_batcher import StreamingMicroBatcher
-        self.micro_batcher = StreamingMicroBatcher(sample_rate=16000, tui=self.tui)
-        self.micro_batcher.start()
+                # Start recording in background thread IMMEDIATELY
+                capture = {"stop_event": self.stop_event, "batcher": batcher, "frames": []}
+                self._active_capture = capture
+                self.record_thread = threading.Thread(
+                    target=lambda capture=capture: self.record_audio(capture))
+                self.record_thread.daemon = True
+                self.record_thread.start()
+            except Exception as exc:
+                # Roll the engine back to idle: a failed start must not wedge
+                # the app in RECORDING or leak a batcher worker.
+                self.recording = False
+                self.command_capture = False
+                self.stop_event.set()
+                stop_recording.set()
+                if batcher is not None:
+                    try:
+                        batcher.stop()
+                    except Exception:
+                        pass
+                logger.error("Could not start recording: %s", exc)
+                try:
+                    self.visual_notification.show_error(f"Could not start recording: {exc}")
+                except Exception:
+                    pass
+                try:
+                    self.tui.update_state("READY")
+                except Exception:
+                    pass
+                return
 
-        # Start recording in background thread IMMEDIATELY
-        self.record_thread = threading.Thread(target=self.record_audio)
-        self.record_thread.daemon = True
-        self.record_thread.start()
+        # Update notification (outside the state lock; a UI hiccup must not
+        # leave the recording state held)
+        try:
+            self.visual_notification.show_recording()
+        except Exception:
+            pass
 
-        # Update notification
-        self.visual_notification.show_recording()
-
-        # Play the platform start earcon (WSL forwards to the Windows host).
+        # Play the platform start earcon.
         try:
             if not t2.IS_MUTED:
                 self.audio_cues.play_cue("start")
@@ -1401,20 +1565,32 @@ class SimpleVoiceTranscriber:
 
     def stop_recording(self, copy_to_clipboard=False):
         """Stop recording and start processing"""
-        if not self.recording:
-            return
+        lock = getattr(self, "_recording_lock", None)
+        if lock is None:
+            lock = self._recording_lock = threading.RLock()
+        with lock:
+            if not self.recording:
+                return
 
-        self.release_time = time.time()
-        self.recording = False
-        self.copy_to_clipboard = copy_to_clipboard
-        self.stop_event.set()
-        stop_recording.set()
+            self.release_time = time.time()
+            self.recording = False
+            self.copy_to_clipboard = copy_to_clipboard
+            self.stop_event.set()
+            stop_recording.set()
 
-        active_batcher = getattr(self, 'micro_batcher', None)
-        active_record_thread = self.record_thread
-        active_copy_clipboard = self.copy_to_clipboard
-        active_start_time = getattr(self, 'start_time', self.release_time)
-        active_release_time = self.release_time
+            active_batcher = getattr(self, 'micro_batcher', None)
+            active_record_thread = self.record_thread
+            active_copy_clipboard = self.copy_to_clipboard
+            active_start_time = getattr(self, 'start_time', self.release_time)
+            active_release_time = self.release_time
+            active_command = bool(getattr(self, 'command_capture', False))
+            active_capture = getattr(self, '_active_capture', None)
+            if active_capture is not None and active_capture['stop_event'] is not self.stop_event:
+                active_capture = None
+            active_frames = getattr(self, 'audio_frames', None)
+            if active_frames is None:
+                active_frames = []
+            self.command_capture = False
 
         # Start processing in a separate thread, joining the recording thread
         # there so the hotkey monitoring loop is never blocked.
@@ -1444,37 +1620,89 @@ class SimpleVoiceTranscriber:
                     except Exception:
                         pass
                     return
-            captured_frames = getattr(self, 'audio_frames', None)
-            with self._process_lock:
-                self.process_recording(
-                    micro_batcher=active_batcher,
-                    copy_to_clipboard=active_copy_clipboard,
-                    start_time=active_start_time,
-                    release_time=active_release_time,
-                    audio_frames=captured_frames,
-                )
+            captured_frames = active_capture['frames'] if active_capture is not None else active_frames
+            try:
+                with self._process_lock:
+                    self.process_recording(
+                        micro_batcher=active_batcher,
+                        copy_to_clipboard=active_copy_clipboard,
+                        start_time=active_start_time,
+                        release_time=active_release_time,
+                        audio_frames=captured_frames,
+                        command=active_command,
+                        history_enabled=bool(getattr(active_batcher, 'history_enabled', False)),
+                    )
+            finally:
+                if active_capture is not None:
+                    active_capture['frames'] = []  # Drop ownership, not the writer's queued buffers.
 
         self.process_thread = threading.Thread(target=_process_worker)
         self.process_thread.daemon = True
         self.process_thread.start()
 
-    def record_audio(self):
+    def record_audio(self, capture=None):
         """Recording worker thread"""
+        stop_event = capture['stop_event'] if capture is not None else getattr(self, "stop_event", None)
+        batcher = capture['batcher'] if capture is not None else getattr(self, "micro_batcher", None)
         try:
-            cb = self.micro_batcher.feed_audio if hasattr(self, 'micro_batcher') and self.micro_batcher else None
-            self.audio_frames = record_audio_stream(stream_callback=cb, stop_event=self.stop_event)
+            cb = batcher.feed_audio if batcher and hasattr(batcher, 'feed_audio') else None
+            frames = record_audio_stream(
+                stream_callback=cb,
+                stop_event=stop_event if stop_event is not None else self.stop_event,
+            )
+            if capture is not None:
+                capture['frames'] = frames if frames is not None else []
+            if stop_event is None or getattr(self, "stop_event", None) is stop_event:
+                self.audio_frames = frames
         except Exception as e:
             logger.error(f"Recording error: {e}")
-            self.recording = False
+            lock = getattr(self, "_recording_lock", None) or threading.RLock()
+            self._recording_lock = lock
+            with lock:
+                if stop_event is not None and getattr(self, "stop_event", None) is not stop_event:
+                    return  # a newer recording owns the state now
+                self.recording = False
+                self.command_capture = False
+                current_stop = getattr(self, "stop_event", None)
+                if current_stop is not None:
+                    current_stop.set()
+                stop_recording.set()
+            if batcher is not None:
+                try:
+                    batcher.stop()
+                except Exception:
+                    pass
+            try:
+                if hasattr(self, "visual_notification"):
+                    self.visual_notification.show_error(f"Recording failed: {e}")
+            except Exception:
+                pass
+            try:
+                if hasattr(self, "tui"):
+                    self.tui.update_state("READY")
+            except Exception:
+                pass
 
-    def process_recording(self, micro_batcher=None, copy_to_clipboard=None, start_time=None, release_time=None, audio_frames=None):
+    def process_recording(self, micro_batcher=None, copy_to_clipboard=None, start_time=None, release_time=None, audio_frames=None, command=None, history_enabled=False):
         """Process the recorded audio frames"""
+        _capture_marked = False
+
+        def _mark_capture(outcome: str) -> None:
+            nonlocal _capture_marked
+            if _capture_marked:
+                return
+            self.last_capture_seq = int(getattr(self, "last_capture_seq", 0)) + 1
+            self.last_capture_outcome = outcome
+            _capture_marked = True
+
         if start_time is None:
             start_time = getattr(self, 'start_time', time.time())
         if release_time is None:
             release_time = getattr(self, 'release_time', time.time())
         if copy_to_clipboard is None:
             copy_to_clipboard = getattr(self, 'copy_to_clipboard', False)
+        if command is None:
+            command = bool(getattr(self, 'command_capture', False))
         if micro_batcher is None:
             micro_batcher = getattr(self, 'micro_batcher', None)
         if audio_frames is None:
@@ -1488,8 +1716,13 @@ class SimpleVoiceTranscriber:
         # Check for Quick-Tap SLM On-Demand retro-polish trigger (only if SLM is enabled and audio is empty tap)
         import t2
         slm_enabled = bool(getattr(t2, 'ENABLE_SLM', False)) and os.environ.get("VT_ENABLE_SLM", "0") == "1"
-        if slm_enabled and rec_duration < 0.35 and time_since_last < 15.0 and last_text and (self.audio_frames is None or len(self.audio_frames) == 0):
+        if slm_enabled and not command and rec_duration < 0.35 and time_since_last < 15.0 and last_text and (audio_frames is None or len(audio_frames) == 0):
             logger.info("🤖 Quick-Tap SLM On-Demand retro-polish triggered!")
+            if micro_batcher is not None:
+                try:
+                    micro_batcher.stop()
+                except Exception:
+                    pass
             self.visual_notification.show_processing()
             from slm_client import process_slm_llm_rewrite
             from post_processor import clean_speech_transcription
@@ -1524,9 +1757,11 @@ class SimpleVoiceTranscriber:
                 # Spawn background thread to queue up clipboard copy and notification
                 threading.Thread(target=finalize_slm, daemon=True).start()
 
+                _mark_capture("ok")
                 return
             else:
                 print("⚠️ [vLLM SLM On-Demand Polish] No changes made or guardrail triggered: Clipboard preserved.")
+                _mark_capture("ok" if polished else "empty")
                 return
 
         if not micro_batcher and (audio_frames is None or len(audio_frames) == 0):
@@ -1541,11 +1776,31 @@ class SimpleVoiceTranscriber:
             else:
                 logger.info("No audio recorded")
                 self.offer_device_change()
+            _mark_capture("empty")
             return
 
         logger.info("Processing recording...")
         self.visual_notification.show_processing()
 
+        history_audio = audio_frames if history_enabled else None
+        history_record = {
+            "started_at": start_time,
+            "released_at": release_time,
+            "model": getattr(t2, "MODEL_BACKEND", "cohere"),
+            "language": getattr(t2, "LANGUAGE", "en"),
+            "device": getattr(t2, "LAST_USED_DEVICE_NAME", None),
+            "cleanup_mode": t2.get_cleanup_mode(),
+            "formatter": t2.get_formatter(),
+            "formatter_model": t2.get_formatter_model(),
+            "formatter_style": t2.get_formatter_style(),
+            "formatter_context": t2.get_formatter_context(),
+            "number_mode": getattr(t2, "NUMBER_MODE", "auto"),
+            "structure_mode": t2.get_structure_mode(),
+            "punctuation_mode": getattr(t2, "PUNCTUATION_MODE", "full"),
+            "capture_mode": "command" if command else "dictation",
+            "raw_text": "", "text": "", "outcome": "error",
+            "raw_text_stage": "chunk_cleaned_before_final_cleanup" if micro_batcher else "asr_output",
+        } if history_enabled else None
         try:
             # Wait for the model on this background thread ONLY — never on the UI
             # or hotkey threads. If the load ultimately fails, report it clearly
@@ -1559,22 +1814,33 @@ class SimpleVoiceTranscriber:
                     self.model_load_error = (
                         "the model never finished loading (restart the app to retry)"
                     )
-                if self.model_load_error:
-                    logger.error(f"Model load failed: {self.model_load_error}")
-                    try:
-                        self.visual_notification.show_error(f"Model load failed: {self.model_load_error}")
-                    except Exception:
-                        pass
-                    return
+            load_error = getattr(self, "model_load_error", None)
+            if load_error:
+                logger.error(f"Model load failed: {load_error}")
+                try:
+                    self.visual_notification.show_error(f"Model load failed: {load_error}")
+                except Exception:
+                    pass
+                _mark_capture("error")
+                return
 
             t0_proc = time.time()
-            # Retrieve text from micro-batcher or fallback (skip_slm=True for instant ASR dictation)
+            # Retrieve text from micro-batcher or fallback. The SLM pass remains
+            # gated by config (enable_slm + cleanup_mode=full) and runs outside
+            # the ASR inference lock once the final text is stitched.
             if micro_batcher:
-                transcription = micro_batcher.finish_and_get_text(skip_slm=True).strip()
+                transcription = micro_batcher.finish_and_get_text(skip_slm=False).strip()
+                if history_record is not None:
+                    history_record["raw_text"] = getattr(micro_batcher, 'last_raw_text', "")
             else:
                 result, transcribe_time = process_audio_stream(audio_frames)
+                if history_record is not None:
+                    history_record["raw_text"] = result
                 from post_processor import clean_speech_transcription
-                transcription = clean_speech_transcription(result.strip(), skip_slm=True)
+                from micro_batcher import has_clear_speech
+                transcription = clean_speech_transcription(
+                    result.strip(), skip_slm=False,
+                    clear_speech=has_clear_speech(audio_frames, t2.ACTUAL_RATE))
             proc_time = time.time() - t0_proc
 
             # Explicitly free the audio data memory after processing
@@ -1583,13 +1849,14 @@ class SimpleVoiceTranscriber:
             del audio_frames
 
             if transcription:
+                _mark_capture("ok")
                 import t2
                 effective_mode = getattr(t2, 'OUTPUT_MODE', 'clipboard')
                 # If Ctrl was held during push-to-talk activation, override to clipboard only
                 if copy_to_clipboard:
                     effective_mode = "clipboard"
 
-                if effective_mode in ("type", "type_fast"):
+                if effective_mode in ("type", "type_fast") and not command:
                     canon_preset = getattr(t2, 'get_canonical_preset_name', lambda x: x)(getattr(t2, 'PUNCTUATION_MODE', 'full'))
                     if getattr(t2, 'AUTO_TYPE_AUTO_PUNCTUATE', True) and canon_preset == 'full':
                         # Ensure terminal punctuation (period if missing) on transcription
@@ -1600,6 +1867,8 @@ class SimpleVoiceTranscriber:
                             transcription = trimmed
 
                 self.last_transcription = transcription
+                if history_record is not None:
+                    history_record.update(text=transcription, outcome="ok")
                 self.last_finish_time = time.time()
 
                 words = len(transcription.strip().split())
@@ -1611,6 +1880,21 @@ class SimpleVoiceTranscriber:
                 # Fold this dictation into the persistent all-time totals.
                 self._refresh_lifetime_stats(words=words, time_saved_sec=time_saved)
 
+                if command:
+                    # Voice-command capture: publish the transcript for the
+                    # control API only. Never type into the focused window,
+                    # touch the clipboard, or show the normal completion card.
+                    try:
+                        self.visual_notification.hide_notification()
+                    except Exception as e:
+                        logger.warning(f"Visual notification error: {e}")
+                    logger.info(
+                        "Command transcript ready (non-injecting, %d chars)",
+                        len(transcription),
+                    )
+                    return
+
+                typed = False
                 if effective_mode in ("type", "type_fast"):
                     try:
                         logger.debug("Waiting for modifier release before typing...")
@@ -1630,6 +1914,7 @@ class SimpleVoiceTranscriber:
                         safe_text = re.sub(r'[\r\n]+', ' ', transcription).strip()
                         text_to_type = (safe_text + ' ') if add_space else safe_text
                         if self.hotkey_system and self.hotkey_system.type_text(text_to_type, fast=is_fast):
+                            typed = True
                             logger.info("Typed (%s, %d chars)", 'fast' if is_fast else 'slow', len(text_to_type))
                             logger.debug("Typed text: %s", text_to_type)
                         else:
@@ -1652,35 +1937,42 @@ class SimpleVoiceTranscriber:
                     if copy_success:
                         logger.info("Copied transcription to clipboard (%d chars)", len(transcription))
                         logger.debug("Copied text: %s", transcription)
+                    else:
+                        logger.error("Failed to copy transcription to clipboard")
 
-                        # Show completion notification only after clipboard successfully copies
-                        try:
-                            post_release_latency = time.time() - getattr(self, 'release_time', time.time())
-                            self.visual_notification.show_completed(
-                                sub_text=transcription,
-                                elapsed_sec=post_release_latency,
-                                rec_duration=audio_rec_duration,
-                                proc_time=proc_time,
-                                time_saved=time_saved,
-                                session_time_saved=self.session_time_saved_sec,
-                                lifetime_time_saved=self.lifetime_time_saved_sec,
-                            )
-                        except Exception as e:
-                            logger.warning(f"Visual notification error: {e}")
+                    # The card is shown either way: a failed copy must not hide
+                    # the words.
+                    try:
+                        post_release_latency = time.time() - release_time
+                        self.visual_notification.show_completed(
+                            sub_text=transcription,
+                            copy_success=copy_success,
+                            typed_success=typed,
+                            elapsed_sec=post_release_latency,
+                            rec_duration=audio_rec_duration,
+                            proc_time=proc_time,
+                            time_saved=time_saved,
+                            session_time_saved=self.session_time_saved_sec,
+                            lifetime_time_saved=self.lifetime_time_saved_sec,
+                        )
+                    except Exception as e:
+                        logger.warning(f"Visual notification error: {e}")
 
+                    if copy_success:
                         # Play the platform completion earcon.
                         try:
                             if not getattr(t2, 'IS_MUTED', False):
                                 self.audio_cues.play_cue("complete")
                         except Exception:
                             pass
-                    else:
-                        logger.error("Failed to copy transcription to clipboard")
 
                 # Spawn background thread to wait for clipboard access
                 threading.Thread(target=finalize_transcription, daemon=True).start()
 
             else:
+                _mark_capture("empty")
+                if history_record is not None:
+                    history_record["outcome"] = "empty"
                 # Hide processing notification
                 try:
                     self.visual_notification.hide_notification()
@@ -1693,6 +1985,7 @@ class SimpleVoiceTranscriber:
                 self.offer_device_change()
 
         except Exception as e:
+            _mark_capture("error")
             # Hide processing notification on error
             try:
                 self.visual_notification.hide_notification()
@@ -1701,8 +1994,25 @@ class SimpleVoiceTranscriber:
 
             logger.error(f"Transcription error: {e}")
 
-            # Also offer device change on error
-            self.offer_device_change()
+            if isinstance(e, TranscriptionIncompleteError):
+                if history_record is not None:
+                    history_record['error'] = str(e)
+                try:
+                    self.visual_notification.show_error(str(e))
+                except Exception:
+                    logger.warning("Could not display transcription failure")
+            else:
+                self.offer_device_change()
+        finally:
+            if history_enabled and t2.get_dictation_history() == "on":
+                if micro_batcher is not None:
+                    chunks = getattr(micro_batcher, 'asr_chunks', [])
+                    failed = getattr(micro_batcher, 'failed_chunks', [])
+                    history_record['asr_chunks'] = list(chunks) if isinstance(chunks, list) else []
+                    history_record['failed_chunks'] = list(failed) if isinstance(failed, list) else []
+                writer = getattr(self, "history_writer", None)
+                if writer is not None:
+                    writer.submit(history_audio, history_record)
 
     def offer_device_change(self):
         """Show non-blocking notice for audio device change/retry"""
@@ -1717,6 +2027,9 @@ class SimpleVoiceTranscriber:
     # ------------------------------------------------------------------
     def _control_status(self, verb: str = "status", **extra) -> dict:
         """Snapshot returned by control-API ``status``-style replies."""
+        mouse_devices = getattr(getattr(self, "hotkey_system", None), "middle_click_latch_devices", [])
+        if not isinstance(mouse_devices, list):
+            mouse_devices = []
         return {
             "ok": True,
             "cmd": verb,
@@ -1726,6 +2039,9 @@ class SimpleVoiceTranscriber:
             "model": getattr(t2, "MODEL_BACKEND", "cohere"),
             "muted": bool(getattr(t2, "IS_MUTED", False)),
             "output_mode": getattr(t2, "OUTPUT_MODE", "clipboard"),
+            "command_mode": bool(getattr(self, "command_mode", False)),
+            "dictation_history": t2.get_dictation_history(),
+            "history_error": getattr(getattr(self, "history_writer", None), "last_error", None),
             "number_mode": getattr(t2, "NUMBER_MODE", "auto"),
             "punctuation_mode": getattr(t2, "PUNCTUATION_MODE", "full"),
             "structure_mode": getattr(t2, "get_effective_structure_mode", lambda: "off")(),
@@ -1746,7 +2062,13 @@ class SimpleVoiceTranscriber:
             "formatter_context": getattr(t2, "get_formatter_context", lambda: "general")(),
             "ui_theme": getattr(t2, "UI_THEME", "auto"),
             "middle_click": bool(getattr(t2, "MIDDLE_CLICK_ENABLED", False)),
+            "middle_click_latch": bool(t2.MIDDLE_CLICK_LATCH_ENABLED),
+            "middle_click_latch_ready": bool(
+                t2.MIDDLE_CLICK_LATCH_ENABLED and mouse_devices),
+            "middle_click_latch_devices": mouse_devices,
             "last_transcription": getattr(self, "last_transcription", ""),
+            "last_capture_seq": int(getattr(self, "last_capture_seq", 0)),
+            "last_capture_outcome": getattr(self, "last_capture_outcome", None),
             "session_words": getattr(self, "session_words", 0),
             "session_time_saved_sec": getattr(self, "session_time_saved_sec", 0.0),
             "lifetime_words": getattr(self, "lifetime_words", 0),
@@ -1950,10 +2272,17 @@ class SimpleVoiceTranscriber:
         if getattr(self, "recording", False):
             raise ValueError("a dictation recording is active")
         try:
-            session.start(spill_minutes=t2.get_meeting_spill_minutes())
+            session.start(
+                spill_minutes=t2.get_meeting_spill_minutes(),
+                device=getattr(t2, "INPUT_DEVICE_INDEX", None),
+            )
         except meeting.MeetingStateError as exc:
             raise ValueError(str(exc)) from None
-        self.tui.update_state("MEETING", "00:00 · 0%")
+        # Same wiring as the settings-modal toggle: the live meeting screen
+        # should show the provisional transcript for a control-started capture
+        # too. This is display-only and never fails the capture.
+        self._start_meeting_live_batcher()
+        self.tui.update_state("MEETING", "00:00 · 0%", phase="recording")
 
     def _control_meeting_stop(self):
         session = self._meeting_session()
@@ -2116,6 +2445,23 @@ class SimpleVoiceTranscriber:
             self._sync_tui_state()
             return self._control_status(verb, output_mode=mode)
 
+        if verb in ("command-mode", "command_mode"):
+            state = self._control_on_off(value)
+            current = bool(getattr(self, "command_mode", False))
+            self.command_mode = (not current) if state is None else state
+            logger.info("Command mode %s", "ON" if self.command_mode else "OFF")
+            try:
+                self.tui.print_event(
+                    "🎙️ Voice command mode",
+                    "ON — transcripts are not typed or copied"
+                    if self.command_mode
+                    else "OFF — normal dictation output restored",
+                    level="info",
+                )
+            except Exception:
+                pass
+            return self._control_status(verb, command_mode=self.command_mode)
+
         if verb in ("numbers", "number-digits"):
             need_value()
             t2.set_number_digits(value)
@@ -2224,6 +2570,12 @@ class SimpleVoiceTranscriber:
                 self.set_speaker_names(value)
             return self._control_status(verb, speakers=self.get_speaker_names())
 
+        if verb == "history":
+            need_value()
+            t2.set_dictation_history(value)
+            self._sync_tui_state()
+            return self._control_status(verb)
+
         if verb in ("formatter", "formatter-mode"):
             need_value()
             t2.set_formatter(value)
@@ -2307,6 +2659,14 @@ class SimpleVoiceTranscriber:
             return self._control_hotkey(verb, value)
 
         # -- toggles -------------------------------------------------------
+        if verb == "middle-click-latch":
+            state = self._control_on_off(value)
+            t2.set_middle_click_latch(
+                not t2.MIDDLE_CLICK_LATCH_ENABLED if state is None else state)
+            t2.save_audio_config()
+            self._sync_tui_state()
+            return self._control_status(verb)
+
         if verb == "middle-click":
             state = self._control_on_off(value)
             t2.set_middle_click_enabled(
@@ -2344,7 +2704,11 @@ class SimpleVoiceTranscriber:
 
     def run(self):
         """Run the voice transcriber with Live TUI"""
-        if not self.hotkey_system or not self.hotkey_system.devices:
+        no_hotkeys = not self.hotkey_system or not self.hotkey_system.devices
+        # On Linux this is nearly always the missing 'input' group, and the
+        # terminal and control API still record, so start without hotkeys.
+        degraded = no_hotkeys and hal.detect_platform() == hal.LINUX
+        if no_hotkeys and not degraded:
             if hasattr(self, 'tui') and self.tui:
                 self.tui.print_error("Hotkey System Error", "No global hotkey system available.\nMake sure you're running as root or in the input group.\nRun: sudo usermod -aG input $USER")
             return False
@@ -2352,6 +2716,11 @@ class SimpleVoiceTranscriber:
         # Start TUI live dashboard & input listener
         if hasattr(self, 'tui') and self.tui:
             self.tui.start()
+            if degraded:
+                self.tui.print_warning(
+                    "Global hotkeys are off",
+                    "Press Space here to record. For hotkeys run: "
+                    "sudo usermod -aG input $USER, then log out and back in.")
 
         # Enter the hotkey loop IMMEDIATELY, without waiting for the model (the
         # model-load watcher was already started in __init__). A slow or stalled
@@ -2368,6 +2737,10 @@ class SimpleVoiceTranscriber:
 
         try:
             # Run the hotkey monitoring system
+            if self.hotkey_system is None:
+                while self.running:
+                    time.sleep(0.5)
+                return True
             hotkey_result = self.hotkey_system.run()
             return hotkey_result
         except KeyboardInterrupt:
@@ -2383,10 +2756,9 @@ class SimpleVoiceTranscriber:
                 self.hotkey_system.stop()
 
 def check_permissions():
-    """Check if user has proper permissions for input device access"""
+    """Report input device access. Lacking the group only costs global hotkeys."""
     # Only native Linux needs the input group: Windows and macOS inject input a
-    # different way, and WSL goes through the host bridge. Ask the HAL, which is
-    # the only place that decides a platform.
+    # different way. Ask the HAL, which is the only place that decides a platform.
     if hal.detect_platform() != hal.LINUX:
         return True
 
@@ -2421,14 +2793,14 @@ def check_permissions():
                 except Exception:
                     group_names.append(str(gid))
 
-            logger.error(f"User {current_user} is NOT in the 'input' group.")
-            logger.error(f"Current groups: {', '.join(group_names)}")
-            logger.error(f"Run: sudo usermod -aG input {current_user}")
-            logger.error("Then LOG OUT and LOG BACK IN for changes to take effect.")
-            return False
+            logger.warning(f"User {current_user} is NOT in the 'input' group; global hotkeys will not work.")
+            logger.warning(f"Current groups: {', '.join(group_names)}")
+            logger.warning(f"Run: sudo usermod -aG input {current_user}")
+            logger.warning("Then LOG OUT and LOG BACK IN for changes to take effect.")
+            return True
     except Exception as e:
-        logger.error(f"Error checking permissions: {e}")
-        return False
+        logger.warning(f"Error checking permissions: {e}")
+        return True
 
 
 def cli():
@@ -2441,15 +2813,22 @@ def cli():
         logger.info("Log file: %s", LOG_FILE)
 
     # `python src/main.py <verb>` drives an already-running instance instead of
-    # launching a second one. A leading `-` means "not a control verb", so
-    # bare/flagged launches keep behaving exactly as before.
+    # launching a second one. `--help`/`--version` are local CLI flags answered
+    # by the same parser; other leading-`-` arguments are left for the app
+    # launch path, so bare and flagged launches keep behaving as before.
     _argv = sys.argv[1:]
-    if _argv and not _argv[0].startswith("-"):
-        _control_exit = control.run_cli(_argv)
+    if control.wants_cli(_argv):
+        try:
+            _control_exit = control.run_cli(_argv)
+        except SystemExit as exc:
+            # argparse exits for `--help`/`--version`; normalise so the entry
+            # point returns the same status whether imported or run directly.
+            sys.exit(exc.code if isinstance(exc.code, int) else 0)
         if _control_exit is not None:
             sys.exit(_control_exit)
 
     _mutex_handle = None
+    _instance_lock = False
     if hal.detect_platform() == hal.WINDOWS:
         try:
             from voice_transcriber.platform.windows.single_instance import (
@@ -2465,9 +2844,35 @@ def cli():
                 sys.exit(0)
         except Exception as e:
             logger.debug("Single-instance check bypassed: %s", e)
+    elif not control.acquire_instance_lock():
+        try:
+            existing = control.send_command("ping")
+            pid = existing.get("pid") if existing.get("ok") else None
+        except Exception:
+            pid = None
+        detail = f" (pid {pid})" if pid else ""
+        console_text.safe_print(
+            f"Voice Transcriber is already running{detail}. "
+            "Use the running instance, or set VT_CONTROL_SOCKET to run an isolated one."
+        )
+        sys.exit(0)
+    else:
+        _instance_lock = True
 
     app = None
     try:
+        # First run on Windows: a double-clicked EXE has no terminal to explain
+        # a 2.9 GB download in, so offer it (or an existing bundle folder) in a
+        # window first. Best-effort -- any failure falls through to normal
+        # startup, which downloads or reports as it always did.
+        if hal.detect_platform() == hal.WINDOWS:
+            try:
+                from voice_transcriber import setup_window
+                if setup_window.should_prompt() and setup_window.run() == "quit":
+                    sys.exit(0)
+            except Exception as e:
+                logger.debug("First-run setup window skipped: %s", e)
+
         if check_permissions():
             app = SimpleVoiceTranscriber()
             sys.exit(0 if app.run() else 1)
@@ -2481,6 +2886,8 @@ def cli():
                 pass
         sys.exit(0)
     finally:
+        if _instance_lock:
+            control.release_instance_lock()
         if _mutex_handle is not None:
             try:
                 from voice_transcriber.platform.windows.single_instance import (

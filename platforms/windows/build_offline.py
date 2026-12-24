@@ -89,7 +89,7 @@ LOCAL_COHERE = PROJECT_ROOT / "models" / "cohere"
 # (``formatters/llama_server.py::_binary``); the build must not, because whatever
 # the build machine's PATH -- and on Windows an empty or ``.`` PATH component
 # means the CWD -- answers would then be shipped inside the release. See
-# docs/audit-2026-10-11.md 3.5 and docs/TODO.md (uncontrolled search path,
+# the 2026-10-11 audit 3.5 and docs/TODO.md (uncontrolled search path,
 # CWE-427).
 #
 # The artifact is a *file set*, not a file: ``llama-server.exe`` is a ~9 KB stub
@@ -309,6 +309,64 @@ def prepare_bundled_models():
     print(f"Total bundle size: {total_size / (1024*1024):.1f} MB")
     print()
 
+
+def generate_version_info(out_path: Path, version_str: str | None = None) -> Path:
+    """Generate a PyInstaller VSVersionInfo file so the compiled EXE has PE metadata.
+
+    Without PE metadata (Company, Description, FileVersion, Copyright), Windows
+    SmartScreen, VirusTotal, and enterprise EDRs (e.g. FortiClient EMS) penalize
+    the binary's reputation as an anonymous executable stub.
+    """
+    if version_str is None:
+        import voice_transcriber
+        version_str = voice_transcriber.__version__
+
+    parts: list[int] = []
+    for part in version_str.split("."):
+        try:
+            parts.append(int(part))
+        except ValueError:
+            break
+    while len(parts) < 4:
+        parts.append(0)
+    version_tuple = tuple(parts[:4])
+    version_dotted = ".".join(str(p) for p in version_tuple)
+
+    content = f"""# UTF-8
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers={version_tuple},
+    prodvers={version_tuple},
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo(
+      [
+      StringTable(
+        '040904B0',
+        [StringStruct('CompanyName', 'James Martin'),
+        StringStruct('FileDescription', 'Voice Transcriber'),
+        StringStruct('FileVersion', '{version_dotted}'),
+        StringStruct('InternalName', 'VoiceTranscriber'),
+        StringStruct('LegalCopyright', 'Copyright (C) 2024-2026 James Martin'),
+        StringStruct('OriginalFilename', 'VoiceTranscriber.exe'),
+        StringStruct('ProductName', 'Voice Transcriber'),
+        StringStruct('ProductVersion', '{version_str}')])
+      ]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
+"""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(content, encoding="utf-8")
+    return out_path
+
+
 def build_exe(noconsole: bool = False):
     """Build the EXE with PyInstaller"""
     print("=" * 60)
@@ -351,7 +409,6 @@ def build_exe(noconsole: bool = False):
         "--hidden-import=voice_transcriber.hal",
         "--hidden-import=voice_transcriber.audio_state",
         "--hidden-import=voice_transcriber.accent",
-        "--hidden-import=voice_transcriber.check_devices",
         "--hidden-import=voice_transcriber.console_text",
         "--hidden-import=voice_transcriber.control",
         "--hidden-import=voice_transcriber.dictionary",
@@ -360,6 +417,13 @@ def build_exe(noconsole: bool = False):
         "--hidden-import=voice_transcriber.logging_setup",
         "--hidden-import=voice_transcriber.micro_batcher",
         "--hidden-import=voice_transcriber.model_download",
+        # Imported lazily (setup_window, notifications), so PyInstaller cannot see
+        # it: without these the first-run window is silently dead in the EXE.
+        "--hidden-import=voice_transcriber.setup_window",
+        "--hidden-import=tkinter",
+        "--hidden-import=tkinter.ttk",
+        "--hidden-import=tkinter.filedialog",
+        "--hidden-import=tkinter.messagebox",
         "--hidden-import=voice_transcriber.notifications",
         "--hidden-import=voice_transcriber.post_processor",
         "--hidden-import=voice_transcriber.stats",
@@ -424,6 +488,11 @@ def build_exe(noconsole: bool = False):
     icon_path = PROJECT_ROOT / "packaging" / "icon.ico"
     if icon_path.exists():
         pyinstaller_args.append(f"--icon={icon_path}")
+
+    # Attach PE version resource so the binary carries publisher/version metadata
+    version_file = BUILD_DIR / "file_version_info.txt"
+    generate_version_info(version_file)
+    pyinstaller_args.append(f"--version-file={version_file}")
 
     # Filter out NONE value
     pyinstaller_args = [arg for arg in pyinstaller_args if arg != "NONE"]

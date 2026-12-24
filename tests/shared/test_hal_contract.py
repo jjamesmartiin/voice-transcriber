@@ -2,7 +2,7 @@
 """Cross-platform HAL contract tests (``src/platform/``).
 
 Platform detection + factory selection, plus the guarantee that every backend
-module imports cleanly on any host. These run on Linux, Windows, and WSL.
+module imports cleanly on any host. These run on Linux, Windows, and macOS.
 """
 from __future__ import annotations
 
@@ -21,8 +21,38 @@ if str(SRC_DIR) not in sys.path:
 import hal  # noqa: E402
 
 
+def test_only_the_hal_branches_on_sys_platform():
+    """AGENTS.md invariant: no OS branch on ``sys.platform`` outside the HAL.
+
+    The parse is AST-based so comments and docstrings that mention
+    ``sys.platform`` do not count as branches. Files under
+    ``voice_transcriber/platform/`` are the HAL itself and are allowed.
+    """
+    import ast
+
+    pkg = SRC_DIR / "voice_transcriber"
+    offenders = []
+    for path in sorted(pkg.rglob("*.py")):
+        rel = path.relative_to(pkg)
+        if rel.parts and rel.parts[0] == "platform":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr == "platform"
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "sys"
+            ):
+                offenders.append(f"{rel}:{node.lineno}")
+    assert not offenders, (
+        "sys.platform is read outside the HAL; use hal.detect_platform() "
+        "or a HAL backend instead: " + ", ".join(offenders)
+    )
+
+
 class TestDetectPlatform:
-    @pytest.mark.parametrize("value", [hal.LINUX, hal.WSL, hal.WINDOWS, hal.MACOS])
+    @pytest.mark.parametrize("value", [hal.LINUX, hal.WINDOWS, hal.MACOS])
     def test_env_override_wins(self, monkeypatch, value):
         monkeypatch.setenv("VT_PLATFORM", value)
         assert hal.detect_platform() == value
@@ -43,7 +73,6 @@ class TestFactories:
         [
             (hal.LINUX, "LinuxClipboardSink"),
             (hal.WINDOWS, "WindowsClipboardSink"),
-            (hal.WSL, "WSLClipboardSink"),
             (hal.MACOS, "MacOSClipboardSink"),
         ],
     )
@@ -55,7 +84,6 @@ class TestFactories:
         [
             (hal.LINUX, "LinuxAudioCuePlayer"),
             (hal.WINDOWS, "WindowsAudioCuePlayer"),
-            (hal.WSL, "WSLAudioCuePlayer"),
             (hal.MACOS, "MacOSAudioCuePlayer"),
         ],
     )
@@ -67,7 +95,6 @@ class TestFactories:
         [
             (hal.LINUX, "LinuxHotkeyManager"),
             (hal.WINDOWS, "WindowsHotkeyManager"),
-            (hal.WSL, "WSLHotkeyManager"),
             (hal.MACOS, "MacOSHotkeyManager"),
         ],
     )
@@ -100,7 +127,6 @@ class TestFactories:
         [
             (hal.LINUX, "VisualNotification"),
             (hal.WINDOWS, "WindowsVisualNotification"),
-            (hal.WSL, "VisualNotification"),
             (hal.MACOS, "MacOSVisualNotification"),
         ],
     )
@@ -123,9 +149,6 @@ class TestImportSafety:
             (hal.WINDOWS, "clipboard"),
             (hal.WINDOWS, "audio_cues"),
             (hal.WINDOWS, "notifications"),
-            (hal.WSL, "hotkeys"),
-            (hal.WSL, "clipboard"),
-            (hal.WSL, "audio_cues"),
             (hal.MACOS, "hotkeys"),
             (hal.MACOS, "clipboard"),
             (hal.MACOS, "audio_cues"),
@@ -205,17 +228,13 @@ class TestHotkeysShimBackwardCompatibility:
         assert callable(hotkeys.is_running_in_wsl)
         assert callable(hotkeys.set_global_sound_theme)
         assert hotkeys.WaylandGlobalHotkeys is not None
-        assert hotkeys.WSLGlobalHotkeys is not None
         assert hotkeys.WindowsGlobalHotkeys is not None
         assert hotkeys.MacOSGlobalHotkeys is not None
         assert hotkeys.MacOSHotkeyManager is not None
 
-    def test_is_running_in_wsl_tracks_hal(self, monkeypatch):
+    def test_is_running_in_wsl_is_always_false(self):
         import hotkeys
 
-        monkeypatch.setenv("VT_PLATFORM", hal.WSL)
-        assert hotkeys.is_running_in_wsl() is True
-        monkeypatch.setenv("VT_PLATFORM", hal.LINUX)
         assert hotkeys.is_running_in_wsl() is False
 
 
@@ -245,7 +264,7 @@ class TestNoStalePlatformImports:
     def test_no_module_imports_the_hal_by_the_bare_stdlib_name(self):
         import re
 
-        stale = re.compile(r"^\s*(?:from|import)\s+platform\.(linux|macos|windows|wsl)\b")
+        stale = re.compile(r"^\s*(?:from|import)\s+platform\.(linux|macos|windows)\b")
         offenders = []
         for path in sorted(SRC_DIR.rglob("*.py")):
             for lineno, line in enumerate(
@@ -356,21 +375,3 @@ class TestOneFileIsOneModule:
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "OK", result.stdout
-
-
-def test_t2s_wsl_detector_is_the_hal(monkeypatch):
-    """`t2` must not answer "are we WSL" with its own detector.
-
-    It used a second, subtly different one (DISTRO_NAME/WSL_INTEROP/uname), which
-    missed the HAL's binfmt_misc marker: with ``VT_PLATFORM=wsl`` on a host that
-    has no ``/mnt/wslg`` the HAL said WSL while ``t2`` said Linux, so the WSL ALSA
-    setup silently did not run.
-    """
-    import t2
-
-    monkeypatch.setenv("VT_PLATFORM", hal.WSL)
-    assert t2._is_wsl() is True
-    monkeypatch.setenv("VT_PLATFORM", hal.LINUX)
-    assert t2._is_wsl() is False
-    monkeypatch.setenv("VT_PLATFORM", hal.WINDOWS)
-    assert t2._is_wsl() is False

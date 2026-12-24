@@ -72,7 +72,7 @@ Introducers: a colon, or `like`, `as follows`, `the following [things]`,
   what follows is a *list item* — that still needs a cue, an ordinal label or a
   shared head word. Turning a run of pause-separated short fragments into bullets
   is the next refinement (Phase A3 follow-up in
-  `docs/plan-structured-formatting.md`).
+  the structured-formatting plan).
 
 ### Microphone pauses
 
@@ -92,9 +92,18 @@ weaker one) travel with the text as in-band control characters —
 The marker is in band precisely so that no function signature had to change, and
 it is a control character precisely so it can never be typed by accident. Two
 rules keep it contained: no mode may ever let a sentinel reach the output, and a
-live intermediate chunk (which the TUI renders) is flattened to spaces. When the
-structure mode is `off` the result is byte-identical to the behaviour before
-boundaries existed, which the tests pin.
+live intermediate chunk (which the TUI renders) is flattened to spaces. With
+structure `off`, the layout stage only flattens markers to spaces.
+
+Before flattening, English cleanup conservatively repairs two observed
+chunk-start capitals: `Fill up` and `In the` (also `in a/an/my/our/your/their`).
+This applies only after a forced cut following an unfinished function word,
+such as `we` or `the`. It changes casing only, without guessing commas, changing
+words, or invoking a model. Sentence starts, punctuation before the cut, hard
+pauses, quoted labels, and bare product names retain their existing behavior.
+For example, `we<soft cut>Fill up the list` becomes `we fill up the list`, while
+`use the<soft cut>Fill plugin` stays unchanged. This casing rule is separate from
+the structure mode's layout guarantees.
 
 Only the *clean cut* branch of `deduplicate_text_overlap()` carries a boundary.
 The overlap branches splice two chunks mid-phrase, which is evidence of speech
@@ -146,4 +155,4 @@ Okay … I can list them like:
 | Mode names and aliases | `post_processor.normalize_structure_mode()` |
 | Cue vocabulary | `post_processor._LIST_CUE_BODY`, `_SPOKEN_BREAK_REGEX`, `_NUMBER_LABEL_PREFIX_REGEX` |
 | Enforcement | `tests/shared/test_structure_blocks.py` |
-| Design and phasing | `docs/plan-structured-formatting.md` |
+| Design and phasing | the structured-formatting plan |

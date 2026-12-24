@@ -146,6 +146,10 @@ pub struct App {
     pub version: String,
     pub state: RunState,
     pub sub_state_text: String,
+    /// Meeting lifecycle phase from the engine ("recording"/"processing");
+    /// `state` stays `Meeting` for both so dictation `wait`/settle logic is
+    /// unaffected. None for non-meeting states and older engines.
+    pub meeting_phase: Option<String>,
     pub state_started: Option<Instant>,
     pub rec_started: Option<Instant>,
     pub vu_level: f32,
@@ -178,11 +182,13 @@ pub struct App {
     /// `["alt+shift", "f13"]`. Empty until the first `cfg` payload arrives.
     pub hotkeys: Vec<String>,
     pub middle_click_enabled: bool,
+    pub middle_click_latch: bool,
     pub punctuation_mode: String,
     /// Configured list-formatting mode ("off"/"inline"/"blocks").
     pub structure_mode: String,
     /// Configured formatter toggle ("off"/"on").
     pub formatter: String,
+    pub dictation_history: String,
     /// Configured formatter backend identifier (e.g. "s1-mini").
     pub formatter_model: String,
     /// Configured formatter writing style ("casual"/"semi-casual"/"semi-formal"/"formal").
@@ -234,6 +240,7 @@ impl App {
             version: version.to_string(),
             state: RunState::Ready,
             sub_state_text: String::new(),
+            meeting_phase: None,
             state_started: None,
             rec_started: None,
             vu_level: 0.0,
@@ -275,13 +282,15 @@ impl App {
             typing_wpm: 40,
             hotkeys: Vec::new(),
             middle_click_enabled: false,
+            middle_click_latch: false,
             punctuation_mode: "full".to_string(),
             structure_mode: "off".to_string(),
             formatter: "off".to_string(),
+            dictation_history: "off".to_string(),
             // `s1-mini` is the shipped *model* name, matching Python's default.
             // It is not a backend: the backend axis is separate (the
             // `llama-server` runtime) and was split from the model when the
-            // in-process C4 backend was dropped (docs/TODO-parity.md §4C). The
+            // in-process C4 backend was dropped (the parity tracker §4C). The
             // engine overwrites this from cfg either way.
             formatter_model: "s1-mini".to_string(),
             formatter_style: "semi-formal".to_string(),
@@ -359,8 +368,23 @@ impl App {
         if state == RunState::Recording {
             self.rec_started = Some(Instant::now());
         }
+        if state != RunState::Meeting {
+            self.meeting_phase = None;
+        }
         self.state = state;
         self.sub_state_text = sub_text;
+    }
+
+    /// Apply an engine state message, carrying the optional meeting phase.
+    pub fn update_wire_state(&mut self, state: RunState, sub_text: String, phase: Option<String>) {
+        if state == RunState::Meeting {
+            if phase.is_some() {
+                self.meeting_phase = phase;
+            }
+        } else {
+            self.meeting_phase = None;
+        }
+        self.update_state(state, sub_text);
     }
 
     /// Synthesise a plausible mic level so the VU meter animates in the demo.
@@ -632,7 +656,9 @@ impl App {
             Wire::Tx { .. } | Wire::Ev { .. } => self.pending_output.push(wire),
             Wire::MeetingText { text } => self.meeting_live_text = text,
             Wire::Devices { devices } => self.update_devices(devices),
-            Wire::State { state, sub } => self.update_state(RunState::from_wire(&state), sub),
+            Wire::State { state, sub, phase } => {
+                self.update_wire_state(RunState::from_wire(&state), sub, phase)
+            }
             Wire::Vu { level, levels } => self.apply_vu_wire(level, levels.as_deref()),
             Wire::Cfg {
                 mic,
@@ -646,6 +672,7 @@ impl App {
                 punctuation_mode,
                 structure_mode,
                 formatter,
+                dictation_history,
                 formatter_model,
                 formatter_style,
                 formatter_context,
@@ -659,6 +686,7 @@ impl App {
                 serial_collapse,
                 spell_command,
                 middle_click_enabled,
+                middle_click_latch,
                 typing_wpm,
                 hotkeys,
                 diarization,
@@ -667,40 +695,48 @@ impl App {
                 meeting_output_dir,
                 meeting_output_format,
                 speakers,
-            } => self.apply_config(
-                mic,
-                backend,
-                muted,
-                auto_type,
-                output_mode,
-                ui_theme,
-                punctuation_mode,
-                structure_mode,
-                formatter,
-                formatter_model,
-                formatter_style,
-                formatter_context,
-                cleanup_mode,
-                meeting_mode,
-                meeting_spill_minutes,
-                trailing_space,
-                auto_punctuate,
-                number_digits,
-                number_mode,
-                serial_collapse,
-                spell_command,
-                middle_click_enabled,
-                typing_wpm,
-                hotkeys,
-                diarization,
-                diarization_speakers,
-                diarization_model,
-                meeting_output_dir,
-                meeting_output_format,
-                speakers,
-                secondary,
-                sound_theme,
-            ),
+            } => {
+                if let Some(value) = middle_click_latch {
+                    self.middle_click_latch = value;
+                }
+                if let Some(value) = dictation_history {
+                    self.dictation_history = value;
+                }
+                self.apply_config(
+                    mic,
+                    backend,
+                    muted,
+                    auto_type,
+                    output_mode,
+                    ui_theme,
+                    punctuation_mode,
+                    structure_mode,
+                    formatter,
+                    formatter_model,
+                    formatter_style,
+                    formatter_context,
+                    cleanup_mode,
+                    meeting_mode,
+                    meeting_spill_minutes,
+                    trailing_space,
+                    auto_punctuate,
+                    number_digits,
+                    number_mode,
+                    serial_collapse,
+                    spell_command,
+                    middle_click_enabled,
+                    typing_wpm,
+                    hotkeys,
+                    diarization,
+                    diarization_speakers,
+                    diarization_model,
+                    meeting_output_dir,
+                    meeting_output_format,
+                    speakers,
+                    secondary,
+                    sound_theme,
+                );
+            }
             Wire::Quit => self.should_quit = true,
             Wire::Header | Wire::Suspend | Wire::Resume => {}
         }
@@ -1014,5 +1050,30 @@ mod tests {
         // Returning to Ready clears the timer, exactly as dictation does.
         app.update_state(RunState::Ready, String::new());
         assert!(app.state_started.is_none());
+    }
+
+    #[test]
+    fn wire_state_carries_meeting_phase_and_clears_outside_meetings() {
+        let mut app = App::new("1.1.1", Theme::Cyan);
+
+        let wire: Wire = serde_json::from_str(
+            r#"{"t":"state","state":"MEETING","sub":"reading · 40%","phase":"processing"}"#,
+        )
+        .unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(app.state, RunState::Meeting);
+        assert_eq!(app.meeting_phase.as_deref(), Some("processing"));
+
+        // A tick without a phase keeps the current meeting phase.
+        let wire: Wire =
+            serde_json::from_str(r#"{"t":"state","state":"MEETING","sub":"reading · 50%"}"#)
+                .unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(app.meeting_phase.as_deref(), Some("processing"));
+
+        // Leaving MEETING clears it.
+        let wire: Wire = serde_json::from_str(r#"{"t":"state","state":"READY","sub":""}"#).unwrap();
+        app.handle_modal_wire(wire);
+        assert_eq!(app.meeting_phase, None);
     }
 }

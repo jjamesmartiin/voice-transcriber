@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Settings menu: every toggle round-trips to disk, and the modal opens/exits cleanly.
 
-These are model-free and run on Linux, Windows, and WSL.
+These are model-free and run on Linux, Windows, and macOS.
 """
 import sys
 from pathlib import Path

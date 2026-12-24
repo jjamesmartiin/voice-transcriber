@@ -15,7 +15,7 @@ Two invariants hold no matter what goes wrong:
 * Importing this module loads no model and imports no backend. A model-free test
   run never pays for ``llama_cpp``.
 
-Design and rationale: ``docs/plan-on-device-formatter.md``. The backend registry
+Design and rationale: the formatter design plan. The backend registry
 mirrors :mod:`transcribe2`'s on purpose — hardwiring a single backend caused
 problems there the first time, and the same fix applies here.
 """
@@ -59,7 +59,7 @@ BACKENDS: dict[str, str] = {
 #: Backend used when none is named. Must be a key of :data:`BACKENDS`.
 #:
 #: This is the **subprocess** backend, and it is the default because
-#: docs/plan-on-device-formatter.md sec 6.1 made it the primary shipping path:
+#: the formatter design plan sec 6.1 made it the primary shipping path:
 #: it is the only option that is both portable and fast today, since the
 #: ``llama-cpp-python`` bindings cannot use llama.cpp's runtime CPU dispatch at
 #: all (upstream issue #2069 - "no backends are loaded"), leaving the Nix
@@ -143,6 +143,28 @@ def warm(backend: str | None = None, model: str | None = None) -> bool:
         return False
 
 
+def shutdown() -> None:
+    """Terminate any spawned backend process. Never raises.
+
+    Called from engine cleanup (the TUI quit path uses os._exit, which skips
+    atexit handlers) and safe to call when no backend was ever loaded.
+    """
+    modules = list(_loaded.values())
+    try:
+        default_module = load_backend()
+        if default_module is not None and default_module not in modules:
+            modules.append(default_module)
+    except Exception:
+        pass
+    for module in modules:
+        hook = getattr(module, "shutdown", None)
+        if callable(hook):
+            try:
+                hook()
+            except Exception:
+                logger.debug("formatter backend shutdown failed", exc_info=True)
+
+
 def may_run(cleanup_mode: str) -> bool:
     """False when deterministic cleanup is off.
 
@@ -154,7 +176,7 @@ def may_run(cleanup_mode: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# The exact integration contract (docs/plan-on-device-formatter.md sec 5.3)
+# The exact integration contract (the formatter design plan sec 5.3)
 # ---------------------------------------------------------------------------
 
 #: Mandatory system prompt, verbatim from the model card. Getting this wording

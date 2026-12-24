@@ -4,9 +4,9 @@ This is the join between the two halves of meeting mode. :mod:`voice_transcriber
 captures a long recording and hands the read-back audio to an ``on_audio``
 consumer; this module is that consumer. It runs **after the user stops**, as a
 background batch job, and it must never block dictation
-(``docs/plan-diarization.md`` sec 7; ``docs/agent_testing_workflow.md``).
+(the diarization design plan sec 7; ``docs/agent_testing_workflow.md``).
 
-The central design decision (``docs/plan-diarization.md`` sec 3) is **diarize
+The central design decision (the diarization design plan sec 3) is **diarize
 first, then transcribe each turn**:
 
 1. resample the recording to 16 kHz mono;
@@ -551,7 +551,7 @@ class MeetingPipeline:
             return self._post_processor(text)
         from voice_transcriber import post_processor
 
-        return post_processor.clean_speech_transcription(text, skip_slm=True)
+        return post_processor.clean_speech_transcription(text, skip_slm=False)
 
     def _should_label(self, turns: list) -> bool:
         if self._label_override is not None:

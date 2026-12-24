@@ -5,7 +5,7 @@ The implementation now lives in the Hardware/OS Abstraction Layer under
 ``src/platform/``. This module is kept as a thin shim so existing callers keep
 working unchanged::
 
-    from hotkeys import create_global_hotkeys, is_running_in_wsl
+    from hotkeys import create_global_hotkeys
 
     create_global_hotkeys(cb_start, cb_stop, cb_config)
     set_global_sound_theme("proximity")
@@ -54,8 +54,8 @@ def release_manager(manager):
 
 
 def is_running_in_wsl() -> bool:
-    """Return ``True`` when running inside WSL (delegates to the HAL)."""
-    return hal.detect_platform() == hal.WSL
+    """Always ``False``; WSL support was removed. Kept for import compatibility."""
+    return False
 
 
 def set_global_sound_theme(theme):
@@ -76,6 +76,21 @@ def set_global_middle_click_enabled(enabled: bool):
             _current_hotkey_instance.set_middle_click_enabled(enabled)
         except Exception as e:
             logger.debug(f"set_global_middle_click_enabled failed: {e}")
+
+
+def set_global_middle_click_latch(enabled: bool, pointer_enabled: bool) -> bool:
+    """Apply mouse gesture mode, without hiding a backend rejection."""
+    manager = _current_hotkey_instance
+    if manager is None:
+        return True  # Config loads before the engine constructs its manager.
+    setter = getattr(manager, 'set_middle_click_latch', None)
+    if setter is None:
+        if enabled:
+            return False
+    elif not setter(bool(enabled)):
+        return False
+    manager.set_middle_click_enabled(bool(pointer_enabled))
+    return True
 
 
 def reset_global_hotkeys():
@@ -128,8 +143,6 @@ def __getattr__(name):
     """
     if name in ("WaylandGlobalHotkeys", "LinuxHotkeyManager"):
         return hal.load_backend("linux", "hotkeys").LinuxHotkeyManager
-    if name in ("WSLGlobalHotkeys", "WSLHotkeyManager"):
-        return hal.load_backend("wsl", "hotkeys").WSLHotkeyManager
     if name in ("WindowsGlobalHotkeys", "WindowsHotkeyManager"):
         return hal.load_backend("windows", "hotkeys").WindowsHotkeyManager
     if name in ("MacOSGlobalHotkeys", "MacOSHotkeyManager"):
@@ -145,8 +158,8 @@ __all__ = [
     "reset_global_hotkeys",
     "set_global_sound_theme",
     "set_global_middle_click_enabled",
+    "set_global_middle_click_latch",
     "WaylandGlobalHotkeys",
-    "WSLGlobalHotkeys",
     "WindowsGlobalHotkeys",
     "MacOSGlobalHotkeys",
     "MacOSHotkeyManager",

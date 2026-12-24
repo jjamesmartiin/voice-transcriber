@@ -31,6 +31,6 @@ def test_a_backend_load_failure_is_not_returned_as_transcript_text(monkeypatch, 
     monkeypatch.setattr(module, "has_speech_activity", lambda data: True)
     monkeypatch.setattr(module, "get_model", _boom)
 
-    text = module.transcribe_audio(audio_data=np.zeros(16000, dtype=np.float32))
-
-    assert text == "", f"{module_name} returned {text!r} as if it were speech"
+    with pytest.raises(RuntimeError, match="model failed to load") as failure:
+        module.transcribe_audio(audio_data=np.zeros(16000, dtype=np.float32))
+    assert str(failure.value.__cause__) == "no local model"

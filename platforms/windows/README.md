@@ -1,5 +1,10 @@
 # Voice Transcriber - Native Windows Guide
 
+Optional **Data: Dictation History** saves local FLAC audio and transcript pairs
+under `%LOCALAPPDATA%\vt\dictation-history`. It is off by default; use Settings
+or `scripts\run.bat history on`. See [privacy](../../docs/privacy.md) for limits and corrections.
+Actual FLAC capture/storage on native Windows still needs host verification.
+
 > **Verification status.** This platform is unit-tested (the suite runs green on a
 > `windows-latest` CI runner) but has **not** been run end-to-end on real hardware by the
 > maintainer — only Linux has. Please treat a first-run problem here as a
@@ -26,7 +31,7 @@ Run Voice Transcriber natively on Windows with global hotkeys, Windows audio cue
 
 There are **two ways to run Voice Transcriber on Windows**: from source (below),
 or from the prebuilt self-contained EXE (see
-[Building a Standalone Offline EXE](#building-a-standalone-offline-exe)). Running
+[Building a Standalone Offline EXE](#building-a-standalone-offline-exe-from-source)). Running
 from source needs Python and a one-time `scripts\setup.bat`; the EXE needs neither.
 
 ### 1. Prerequisites
@@ -158,13 +163,13 @@ To change settings from outside the terminal, use the control API:
 .venv\Scripts\python.exe src\main.py status
 .venv\Scripts\python.exe src\main.py mute
 ```
-See [Control API](../../README.md#control-api).
+See [Control API](../../docs/control_api.md).
 
 ---
 
 ## How it Works on Native Windows
 
-- **Hardware/OS Abstraction Layer (HAL)**: Auto-detects Windows host and loads `src/platform/windows/`.
+- **Hardware/OS Abstraction Layer (HAL)**: Auto-detects Windows host and loads `src/voice_transcriber/platform/windows/`.
 - **Global Hotkeys**: Uses `pynput` and `keyboard` libraries to capture system-wide keystrokes even when Voice Transcriber is minimized or in the background.
 - **Audio Capture**: Captures 16kHz audio from your default Windows microphone via `sounddevice` (WASAPI/DirectSound).
 - **Instant Capture Start**: Keeps the WASAPI input stream constructed (stopped between recordings) so push-to-talk doesn't drop the first syllable while the device opens. Set `VT_WARM_MIC=0` to disable (opens the device fresh on each recording).
@@ -219,7 +224,7 @@ file to download and run:
 
 It is unsigned, so Windows SmartScreen shows "unknown publisher" until you choose
 *More info → Run anyway*. Uninstalling removes the program only: model weights
-(`%APPDATA%\vt`), settings and logs are left alone.
+(`%LOCALAPPDATA%\vt`), settings and logs are left alone.
 
 ### Prebuilt Standalone Windows ZIP (Portable)
 Every GitHub release also attaches **`VoiceTranscriber-windows-x86_64.zip`**, for a
@@ -239,7 +244,7 @@ one Setup.exe with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3+:
 
 ```powershell
 python platforms\windows\build_offline.py --no-model
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.4.1 platforms\windows\installer.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.5.1 platforms\windows\installer.iss
 # -> dist\installer\VoiceTranscriber-windows-x86_64-setup.exe
 ```
 
@@ -276,12 +281,18 @@ scripts\build.bat --no-model
 ```
 
 On first run the app installs the Cohere weights either from the release assets
-(online) or from an offline split bundle. For an airgapped host, copy the split
-bundle next to the executable as `model-bundle\` (a directory of
-`cohere-transcribe-<rev>.partN.xz` + `SHA256SUMS`, or a single `.zip`), or point
-`VT_MODEL_SOURCE_DIR` at it. The app verifies and assembles the parts with its
-own bundled `lzma`/`tarfile` — no `7z`, `xz`, or `unzip` needed. See
-[`docs/offline_install.md`](../../docs/offline_install.md).
+(online) or from an offline split bundle. A **first-run window** asks which: it
+opens only when the weights are missing, and offers **Download now** (progress
+bar, resumable parts from the shared `PREREQUISITES` release) or **I already
+have the files…** (pick the folder holding the bundle), then starts the app in
+the same session. Set `VT_SETUP_WINDOW=0` to skip the window entirely (scripts,
+unattended installs) — startup then behaves as it always did. For an airgapped
+host, copy the split bundle next to the executable as `model-bundle\` (a
+directory of `cohere-transcribe-<rev>.partN.xz` + `SHA256SUMS`, or a single
+`.zip`), or point `VT_MODEL_SOURCE_DIR` at it — either way the window's
+"I already have the files" button installs from it. The app verifies and
+assembles the parts with its own bundled `lzma`/`tarfile` — no `7z`, `xz`, or
+`unzip` needed. See [`docs/offline_install.md`](../../docs/offline_install.md).
 
 ---
 
@@ -350,3 +361,37 @@ ERROR: Could not install packages due to an OSError: [WinError 206] The filename
 1. This is safe and lossless — every glyph has an ASCII stand-in.  
 2. For the full glyph set, use Windows Terminal (UTF-8 by default), or set `PYTHONIOENCODING=utf-8`.  
 3. To force ASCII everywhere *including* UTF-8 consoles, set `VT_ASCII=1`.  
+
+### 7. SmartScreen Warning ("Windows protected your PC") or Antivirus / FortiClient EMS Flags
+**Symptom:**
+- Windows Defender SmartScreen blocks launch with *"Windows protected your PC — Microsoft Defender SmartScreen prevented an unrecognized app from starting."*
+- Corporate endpoint security (FortiClient EMS, CrowdStrike, Defender ATP, SentinelOne) flags the standalone installer or executable as suspicious (e.g. `Unpack.PyInstaller`, `Trojan.Generic`, or a keylogger alert).
+
+**Causes:**
+1. **Unsigned Binary + Mark of the Web:** The prebuilt Windows installer is open-source and not currently signed with an Authenticode certificate. Web browsers attach a Mark of the Web (`Zone.Identifier`) to downloads, triggering SmartScreen until cloud reputation is established or an Authenticode signature is present.
+2. **PyInstaller Bootloader Heuristics:** The prebuilt bundle is packaged with PyInstaller. Malware authors frequently use PyInstaller, so many AV engines use generic heuristics on unsigned PyInstaller stubs.
+3. **Behavioral Keylogger Heuristics:** Voice Transcriber's push-to-talk system registers a low-level global keyboard hook (`SetWindowsHookExW` via `pynput`) to detect push-to-talk chords (`Alt+Shift`) across all desktop applications, and injects transcribed text with Win32 `SendInput` (`KEYEVENTF_UNICODE`; `keybd_event` is used only for virtual-key shortcuts). In an automated EDR sandbox (such as FortiClient EMS), this behavior matches the signature of an input logger / keystroke injector.
+
+**Fixes & Workarounds:**
+
+- **Recommended for Corporate / Work Machines: Run from Source via Python**  
+  Enterprise EDRs like FortiClient EMS heavily scrutinize unsigned standalone `.exe` binaries, but running Python scripts through an official Python interpreter (`python.exe` from python.org or the Microsoft Store, which is digitally signed by Microsoft / the PSF) avoids PyInstaller unpack heuristics:
+  ```cmd
+  git clone https://github.com/jjamesmartiin/voice-transcriber.git
+  cd voice-transcriber
+  scripts\setup.bat
+  scripts\run.bat
+  ```
+  *(Note: If FortiClient EMS has a strict zero-trust or global keyboard hook block policy enforced by your IT administrator, submit a software request to IT referencing the open-source repository for an approved whitelist.)*
+
+- **Bypassing SmartScreen (Personal / Unmanaged Machines):**
+  - Click **More info** on the SmartScreen dialog, then click **Run anyway**.
+  - Or unblock before running via PowerShell:
+    ```powershell
+    Unblock-File -Path .\VoiceTranscriber-windows-x86_64-setup.exe
+    ```
+  - Or right-click the setup file → **Properties** → check the **Unblock** box at the bottom → **Apply**.
+
+- **Antivirus Exclusion (Personal Machines):**
+  If FortiClient or Windows Defender flags the installed program folder, add an exclusion for `%LOCALAPPDATA%\VoiceTranscriber` in your antivirus management console.
+  

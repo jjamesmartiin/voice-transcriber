@@ -1,16 +1,16 @@
 # Meeting Mode (long, non-injecting capture)
 
 **Status:** capture lifecycle (D2), diarization + per-turn ASR + the transcript
-artifact (D3/D4) and the diarization settings (D6) are shipped. The renamable
-speakers map, JSON/Markdown forms and the output-directory setting are D5 — see
-[`plan-diarization.md`](plan-diarization.md), especially §5.2 and §8. One
+artifact (D3/D4), the renamable speakers map, JSON/Markdown forms and the
+output-directory setting (D5), and the diarization settings (D6) are shipped — see
+the diarization design plan, especially §5.2 and §8. One
 prerequisite gap remains: the diarization model has no download path yet (see
 "Prerequisite gap" below).
 
 Meeting mode is a **second capture lifecycle**. Dictation is push-to-talk and
 seconds long: it captures, transcribes and *injects* typed text. Meeting mode is
-start/stop and minutes-to-hours long: it captures, **holds** the audio, and will
-produce a document (a speaker-labelled transcript) rather than keystrokes. The
+start/stop and minutes-to-hours long: it captures, **holds** the audio, and
+produces a document (a speaker-labelled transcript) rather than keystrokes. The
 two lifecycles share no state: a long meeting capture cannot clear the dictation
 stop flag, and the dictation path is untouched while a meeting runs.
 
@@ -39,7 +39,7 @@ never raises into the engine and never starts a partial capture.
 
 Meeting capture does **not** inject: it never calls the typing or clipboard
 paths. It is also exempt from the ≤1.5 s release-to-clipboard SLA
-(`plan-diarization.md` §7) — it is a batch job, not dictation.
+(the diarization design plan §7) — it is a batch job, not dictation.
 
 ## Settings
 
@@ -96,9 +96,9 @@ implied away.
 The **speakers map** turns a numeric label into a name: `Speaker 2` becomes
 `Priya`. It is an **ordered, editable list of names** — entry 1 names speaker 1,
 entry 2 names speaker 2, and so on. There is deliberately no `S1`/`S2` concept in
-the UI; it is just names. A slot left blank, or a speaker past the end of the
-list, falls back to the readable `Speaker N` label, so a partial map still
-renders.
+the UI; it is just names. Clearing a name removes that slot and shifts later
+names up; a speaker past the end of the list falls back to the readable
+`Speaker N` label, so a partial map still renders.
 
 **This is the one editable thing that is not in the settings modal, and that is
 on purpose.** The repo invariant is "the settings modal is the only
@@ -143,10 +143,10 @@ This is the one rule every artifact form shares; it lives in
 `meeting_pipeline.MeetingPipeline.speaker_label()`:
 
 * a turn's numeric speaker index *i* (zero-based) is labelled with `names[i]`
-  when that slot holds a non-empty name;
-* a blank slot, or an index past the end of the list, falls back to the
-  readable **`Speaker N`** with `N = i + 1` — a partial map still renders and a
-  transcript is never label-less;
+  when that slot holds a non-zero-length name;
+* an index past the end of the list falls back to the readable **`Speaker N`**
+  with `N = i + 1` — a partial map still renders and a transcript is never
+  label-less;
 * with diarization off, or labelling overridden off, the transcript is
   unlabelled: `text`/`markdown` emit the bare text, `json` sets `name` to
   `null` and `labelled` to `false`.
@@ -276,7 +276,7 @@ Three things about it are deliberate:
   holding the ASR lock any longer than it must.
 - **It has no speaker labels and never will, until a streaming diarizer exists.**
   Offline clustering cannot know the speaker count from the first seconds of a
-  meeting, so labels are assigned after the stop (see `plan-diarization.md`
+  meeting, so labels are assigned after the stop (see the diarization design plan
   §4.5 for the one model that would change that). The screen says so rather than
   leaving the reader to wonder why every line looks like it came from one person.
 - **It is tapped, not captured twice.** `MeetingSession(on_chunk=…)` forwards each
@@ -290,6 +290,12 @@ part of the `state` update, which carries the elapsed timer and is re-sent on
 every progress tick. The Rust side renders a **fixed number of lines** holding
 the wrapped *tail* of the text: the row feeds the front end's reserved status
 height, so a growing transcript must not move the layout.
+
+While a meeting records or finalizes, the engine keeps the run state at
+`MEETING` and adds an optional `phase` (`recording` / `processing`) to the
+`state` wire message. The Rust settings row uses it for the `Finishing · N%` /
+`[BUSY]` arm during finalize without changing the state that dictation's
+`wait`/settle logic sees.
 
 The **Rich** front end does not render this block: it is a scrolling REPL rather
 than a fixed layout, and printing on every chunk would fight the prompt. It gets
@@ -328,14 +334,12 @@ reason it was chosen.
    only one temp file.
 2. **How capture is started.** The control verbs are the contract
    (`meeting-start` / `meeting-stop`) because that is how the app is scripted
-   and tested. On top of that, the settings modal exposes a *Meeting Capture*
-   action row in the Rich TUI, backed by the wired `on_toggle_meeting` callback.
-   No new global hotkey and no new terminal key are added: the terminal key set
-   is fixed (Space/Enter, s/S/`,`, r, q/Esc/Ctrl+C) and meeting mode must not
-   disturb it. Both frontends render the `MEETING` state (the ratatui frontend
-   has a dedicated run state for it), and both mirror the two *settings* rows;
-   only the Rich modal has the capture *action* row so far. A ratatui user
-   starts a meeting through the control API. This is the one known parity gap.
+   and tested. Both frontends' settings modals also expose a *Meeting Capture*
+   action row, backed by the wired `on_toggle_meeting` callback, and both render
+   the `MEETING` state (with a `recording`/`processing` phase). No new global
+   hotkey and no new terminal key is added: while a meeting screen is active a
+   scoped key map (`Space`/`Enter`, `s` speakers, `q`/`Esc` quit) applies, and
+   mode is reset on leaving the meeting screen.
 3. **What `status` reports while running.** The sub-state above. `meeting` /
    `meeting_setting` for the configured-vs-effective pair, `meeting_state` for
    idle/recording/processing, `meeting_elapsed_s` for the live timer, and
@@ -349,8 +353,7 @@ reason it was chosen.
 
 * Diarization and turn slicing — D4 shipped these (`meeting_pipeline.py`).
 * The transcript artifact, speaker labels and the speakers map — D4 shipped the
-  artifact and the speaker labels; the renamable speakers map is D5's
-  remaining work (`docs/plan-diarization.md` §8).
+  artifact and speaker labels; D5 shipped the renamable map.
 * The diarization settings (`diarization`, `diarization_speakers`,
   `diarization_model`) — D6 shipped these; the model download path is the
   prerequisite gap noted above.

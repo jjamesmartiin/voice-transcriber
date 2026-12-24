@@ -44,7 +44,7 @@
     "component_gate": 0.025,
     "passed": true,
     "progress_calls": 24,
-    "git_rev": "0f8296265cee2fd62fee9365f9359f652038b484",
+    "git_rev": "c600fb9ec84f6935589183bd3a8a10befba5f569",
     "git_dirty": true,
     "invocation": [
       "python",

@@ -233,6 +233,53 @@ def test_number_words_mode_keeps_all_words(number_mode):
     assert pp.convert_number_words_to_digits("call one two three now") == "call one two three now"
 
 
+def test_trigger_words_pick_the_clock_reading(number_mode):
+    """A stated clock word turns any spoken H+MM into H:MM, not a cardinal."""
+    pp.set_number_digits_mode("digits")
+    assert pp.convert_number_words_to_digits("at one forty nine") == "at 1:49"
+    assert pp.convert_number_words_to_digits("meet me at nine thirty") == "meet me at 9:30"
+    assert pp.convert_number_words_to_digits("at eleven fifty five") == "at 11:55"
+    assert pp.convert_number_words_to_digits("at two fifteen") == "at 2:15"
+    # The spoken zero before single-digit minutes is a "0", not a digit string.
+    assert pp.convert_number_words_to_digits("at one oh five") == "at 1:05"
+    assert pp.convert_number_words_to_digits("come around seven forty five") == "come around 7:45"
+
+
+def test_untriggered_numbers_are_never_guessed(number_mode):
+    """Bare "one forty nine" is 1:49 / $1.49 / 149 alike, so it stays as spoken."""
+    pp.set_number_digits_mode("digits")
+    assert pp.convert_number_words_to_digits(
+        "he owes me one forty nine today") == "he owes me one forty nine today"
+    assert pp.convert_number_words_to_digits("149 today") == "149 today"
+    # No regression in the readings that already worked.
+    assert pp.convert_number_words_to_digits("five pm") == "5 PM"
+    assert pp.convert_number_words_to_digits("five cents") == "5 cents"
+    assert pp.convert_number_words_to_digits("the fifth item") == "the 5th item"
+
+
+def test_a_money_word_makes_it_a_dollar_amount(number_mode):
+    """Money words carry the `$`, and the dollars/cents pair becomes a decimal."""
+    pp.set_number_digits_mode("digits")
+    assert pp.convert_number_words_to_digits("twenty five dollars") == "$25"
+    assert pp.convert_number_words_to_digits("a hundred dollars") == "$100"
+    assert pp.convert_number_words_to_digits("three hundred and fifty bucks") == "$350"
+    assert pp.convert_number_words_to_digits("a dollar forty nine") == "$1.49"
+    assert pp.convert_number_words_to_digits("one dollar five") == "$1.05"
+    assert pp.convert_number_words_to_digits("one forty nine dollars") == "$1.49"
+    assert pp.convert_number_words_to_digits("twenty five dollars fifty") == "$25.50"
+    # An already-numeric amount is only given the symbol, never re-parsed.
+    assert pp.convert_number_words_to_digits("$1.49 today") == "$1.49 today"
+
+
+def test_clock_and_money_readings_are_off_outside_digits_mode(number_mode):
+    """auto/words keep their promise: no clock or currency formatting."""
+    pp.set_number_digits_mode("auto")
+    assert pp.convert_number_words_to_digits("at one forty nine") == "at one forty nine"
+    assert pp.convert_number_words_to_digits("twenty five dollars") == "twenty five dollars"
+    pp.set_number_digits_mode("words")
+    assert pp.convert_number_words_to_digits("at one forty nine") == "at one forty nine"
+
+
 def test_number_mode_transitions(number_mode):
     """Runtime mode transitions update the active mode and conversion behaviour."""
     pp.set_number_digits_mode("auto")
@@ -492,6 +539,15 @@ def test_nato_phonetic_collapse(serial_settings, text, expected):
     "three a day",
     "we need 5 an hour",
     "paid 170 a month",
+    # A number word beside a single English word-letter is prose. "oh" means
+    # zero, so "oh I see" looked alphanumeric and collapsed to "0I".
+    "oh I see",
+    "oh I dont know",
+    # Two NATO words read as ordinary words far more often than as a dictated
+    # initialism: "delta hotel" and "victor hotel" became "DH" and "VH".
+    "I stayed at the delta hotel",
+    "we stayed at the victor hotel",
+    "the alpha bravo test",
     # Contractions ending in 's followed by 'a' must not collapse to 'SA (e.g. "It's a" -> "It'SA").
     "It's a dog",
     "That's a good idea",
@@ -562,6 +618,34 @@ def test_one_non_prose_letter_restores_the_initialism(serial_settings, text, exp
 ])
 def test_a_trigger_noun_still_collapses(serial_settings, text, expected):
     assert pp.process_serial_numbers(text) == expected
+
+
+def test_two_nato_words_need_a_trigger(serial_settings):
+    """Two NATO words alone are prose; a trigger noun or a third word restores the code.
+
+    The untriggered path cannot tell "the delta hotel" from a dictated D-H run,
+    and prose is the common case, so two words is not enough evidence. This is
+    the same trade Case 3 makes for all-{a,i,o} runs: the trigger path never
+    consults this guard, so the escape hatch is available.
+    """
+    assert pp.process_serial_numbers("the alpha bravo test") == "the alpha bravo test"
+    assert pp.process_serial_numbers("code Sierra Tango") == "code ST"
+    # Three words cannot be read as a sentence, so they stay a code.
+    assert pp.process_serial_numbers("Alpha Bravo Charlie") == "ABC"
+
+
+def test_number_word_beside_a_pronoun_is_prose(serial_settings):
+    """"oh I" is a number word (zero) next to the pronoun "I", not a code.
+
+    The full pipeline must not emit "0I" - that was the default path for a
+    very common spoken opener.
+    """
+    assert pp.process_serial_numbers("oh I see") == "oh I see"
+    out = pp.clean_speech_transcription("oh I see", skip_slm=True)
+    assert "0I" not in out
+    assert out.lower().startswith("oh i see")
+    # A real identifier next to the same letters still collapses.
+    assert pp.process_serial_numbers("code I 2 B") == "code I2B"
 
 
 def test_the_trigger_must_be_adjacent_known_limitation(serial_settings):
@@ -764,7 +848,7 @@ def test_small_standalone_cardinals_become_words(text, expected):
 
 
 @pytest.mark.parametrize("text", [
-    # Chains, decimals, times, fractions, ranges, currency and identifiers are untouched.
+    # Chains, decimals, times, fractions, ranges, currency, identifiers and comma-separated thousands are untouched.
     "call 7025551234",
     "the value is 3.14",
     "meet at 5:30",
@@ -773,6 +857,9 @@ def test_small_standalone_cardinals_become_words(text, expected):
     "it costs $5 total",
     "that is #2 on the list",
     "in 2020 there were 1200 people",
+    "about 10,000 tickets",
+    "exactly 1,000 items",
+    "20,000 leagues under the sea",
     "ios 18 is out",
     "version 2 shipped",
     "chapter 7 was good",
@@ -987,7 +1074,7 @@ def test_digit_string_guards_unit(number_mode):
 # the *same kind of value* (both weekdays, both clock times, both amounts), or
 # when the marker is "I mean" — never a verb phrase, and names have no category
 # to compare. The first case below is the demo advertised in README.md and
-# docs/blog_post.md, so it is pinned verbatim: v1.3.1 turned it into "remind
+# the launch blog post, so it is pinned verbatim: v1.3.1 turned it into "remind
 # make that wednesday and also add a note to the GitHub issue.", losing
 # "me tuesday" and leaving the marker "make that" in the text.
 
@@ -1150,6 +1237,16 @@ def test_slm_output_sanitizer_exists_and_scrubs():
     assert slm._sanitize_slm_output("hi", "<cleaned_text>hi there.</cleaned_text>") == "hi there."
     assert slm._sanitize_slm_output("hi", '"hi there."') == "hi there."
     assert slm._sanitize_slm_output("hi", "<b>hi</b> there") == "hi there"
+    assert slm._sanitize_slm_output("version two point five", "version 2.5") == "version 2.5"
+    assert slm._sanitize_slm_output("example dot com", "example.com") == "example.com"
+    assert slm._sanitize_slm_output("ten thirty", "10:30") == "10:30"
+    assert slm._sanitize_slm_output("it is fine", "it’s fine") == "it's fine"
+
+
+def test_slm_guardrail_rejects_a_truncated_prefix():
+    long_input = " ".join(f"word{i}" for i in range(30))
+    truncated = " ".join(f"word{i}" for i in range(10))
+    assert slm._is_valid_speech_rewrite(long_input, truncated) is False
 
 
 # ---------------------------------------------------------------------------

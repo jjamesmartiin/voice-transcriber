@@ -6,17 +6,198 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Entries are grouped as Added / Changed / Fixed / Security.
 
-The model weights are versioned **separately** from the app, on a
-model-revision-derived tag (`model-<name>-<rev>` for `cohere`, `formatter` and
-`diarization`). They are republished only when the underlying model revision
-changes — never per app release — so a new app version normally reuses the
-existing bundle. See [`docs/releasing.md`](docs/releasing.md).
+Prerequisites are versioned **separately** from the app: the ASR weights, the
+formatter's weights and the pinned `llama-server` all live in the shared
+`PREREQUISITES` release, addressed by content (model revision / upstream pin)
+rather than by app release. They are republished only when that content changes
+— never per app release — so a new app version normally reuses the existing
+assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
-Everything below is in the tree but not yet in a tagged release.
+### Added
+
+- Opt-in dictation history (audio and transcript pairs), off by default.
+- Linux one-button hands-free dictation with the middle mouse button
+  (`middle-click-latch`), off by default.
+
+- **Voice-command mode (session-only, non-injecting).** The `command-mode`
+  control verb (`on`/`off`, or omit the value to toggle) makes captures started
+  while it is on transcribe without typing into the focused window, touching
+  the clipboard, or showing the normal completion card; the transcript is
+  exposed only as `last_transcription` on `status`/`wait`. `status` reports
+  `command_mode`. It is never persisted, so an engine restart restores normal
+  dictation output. See [`docs/control_api.md`](docs/control_api.md).
+
+- **Voice command controller (`src/command_controller.py`).** A safe,
+  allowlist-only client for command mode: exact normalised phrase matching from
+  a YAML file to `argv` actions, `shell=False`, dry-run by default,
+  confirmation for `confirm: true` actions (TTY prompt or explicit `--yes`),
+  per-action timeout/cwd, and automatic restoration of the engine's
+  command-mode setting on exit. See [`docs/command_mode.md`](docs/command_mode.md)
+  and [`config/example-config/commands.yaml.example`](config/example-config/commands.yaml.example).
+
+- **POSIX formatter spawn uses a private `AF_UNIX` socket.** `llama-server`
+  spawn mode on Linux/macOS now binds inside an owner-only `0700` directory and
+  refuses TCP on that path, removing the shared-loopback-port squatter boundary
+  for POSIX; Windows keeps the loopback TCP fallback. See
+  [`docs/TODO.md`](docs/TODO.md) for the remaining Windows note.
+
+- **Local CLI flags and KDE accent support.** `--help`/`-h` and
+  `--version`/`-V` are answered without launching the engine. `ui_theme: auto`
+  now also reads KDE Plasma's `kdeglobals` `AccentColor` (GNOME continues via
+  `gsettings`). The Python wheel now ships the compatibility shims and sound
+  assets, and adds `vt-dictionary` / `vt-command-controller` console scripts.
+- **Single-instance enforcement on Linux/macOS** via an advisory lock beside the
+  control socket, matching the existing Windows mutex.
+
+### Changed
+
+- The README is now a short overview. Installation, usage, configuration,
+  privacy and testing details moved to their own pages under `docs/`.
+- Old plans, audits and drafts in `docs/archive/` were removed from the tree.
 
 ### Fixed
+
+- The transcript is shown even when the clipboard copy fails.
+- `hotkey add ctrl+shift` works without quotes.
+- Flags before the verb (`--json status`) no longer launch the app.
+- The formatter "not installed" notice is no longer dropped during processing.
+- `test.sh e2e` runs serially.
+- A spoken "Thank you.", "Thanks.", "Bye." or "You." on its own is no longer
+  deleted as a silence hallucination when the audio is clearly speech.
+- Linux without the `input` group starts without global hotkeys instead of
+  exiting.
+
+- **Reset to Defaults now persists `language` and `enable_slm`.** The resolved
+  values are mirrored into `VT_LANGUAGE` / `VT_ENABLE_SLM` for the ASR backend,
+  and the save path mistook those mirrors for user-supplied environment
+  overrides, preserving the old file values. The same confusion made loading a
+  second config file re-apply the previous file's mirrored values.
+- **Meetings started through `meeting-start` now show the live transcript**
+  while recording, matching the settings-modal action; previously the control
+  path skipped starting the live-view micro-batcher.
+- **Live speaker tracking respects the continuity bonus** when deciding whether
+  to split off a new speaker, so a borderline chunk from the active speaker no
+  longer creates a duplicate cluster.
+- **Control-API TCP sockets pick `SO_EXCLUSIVEADDRUSE` by availability** instead
+  of branching on `sys.platform` outside the HAL.
+- **The Meeting Capture settings row now says "Finishing" while the batch pass
+  runs** (Rust frontend): the `state` wire message carries an optional `phase`
+  (`recording`/`processing`) while the run state stays `MEETING`.
+- **`VT_MEETING_MAX_SECONDS` now bounds TUI/settings-modal meeting captures too**,
+  not only control-API starts; the engine arms/cancels the watchdog on meeting
+  state transitions.
+- **Remaining direct `sys.platform` branches moved behind the HAL**
+  (`llama_server.py`, `transcribe_cohere.py`, `t2.py`), with an AST guard in
+  `test_hal_contract.py` preventing new ones.
+- **Language config now reaches every ASR path** (previously the default
+  `language="en"` shadowed `VT_LANGUAGE`), and non-English transcripts no
+  longer have English filler/retraction/number rules applied. Cleanup-mode
+  overrides no longer leak globally between calls.
+- **Core lifecycle hardening:** recording start/stop is lock-protected and rolls
+  back on capture failure; model-load errors are surfaced after the ready event;
+  TUI quit performs explicit formatter/Bluetooth/stream cleanup before
+  `os._exit`; spawned `llama-server` is terminated/reaped on exit and timeout
+  (with an atexit backstop); quick-tap SLM no longer leaks a batcher thread.
+- **Speech pipeline fixes:** short final words after a pause are no longer
+  dropped by the micro-batcher; pause/forced boundary metadata is applied to the
+  correct chunk; ASR backends return raw text so cleanup/formatter runs once at
+  the consumer; the SLM sanitizer preserves decimals/domains/times/apostrophes
+  and rejects truncated responses; stereo diarization duration and speaker
+  exemplar contamination are fixed.
+- **Command controller no longer replays the previous command after an
+  empty/error capture** (capture sequence/outcome in status) and can see
+  captures that complete between polls.
+- **Device selection fixes:** `override_mode: secondary` and auto fallback keep
+  the selected device; rescan clears stale missing indices; index `0` is a
+  valid default-device fallback; meeting capture uses the configured mic; and
+  default-rate capture reports the true rate when scipy is unavailable.
+- **Control API validates catalogue choices/required values**, rejects invalid
+  values before mutating state, and resolves the no-XDG control socket fallback
+  deterministically in the per-user data dir instead of leaking random temp dirs.
+  `rescan-mics` is refused during a meeting capture.
+- **Security/state hygiene:** stats writes use `mkstemp` (no predictable symlink
+  target); macOS clipboard/typing subprocesses are timeout-bounded;
+  `reset_terminal` no longer `pkill`s other apps' `wl-copy`/`wl-paste`
+  processes; `TEMP`-based control/socket paths check ownership and mode.
+- **First-run/packaging/release:** prompt policy is set before model preload and
+  under the first-run window; `LOCALAPPDATA` is honored consistently; the Nix
+  wrapper no longer puts an empty CWD entry on `PYTHONPATH` and sets the
+  bundled `llama-server`; release workflow checks out the tag, verifies
+  tag==version, runs Linux/Windows/macOS gates, uploads to a private draft and
+  publishes only after checksum verification; `REQUIREMENTS.txt` lists hosted
+  bundle URLs and tag-pinned licence references.
+- **Explicit model verification now hashes required files** (`--verify-only`
+  cannot pass a truncated/corrupted file), Windows frozen installs download new
+  weights into `%LOCALAPPDATA%\vt` as documented, and packaged installs seed the
+  editable common dictionary from a bundled copy. The final SLM pass is now
+  wired into normal final delivery when enabled with `cleanup_mode: full`.
+
+## [1.5.1] — 2026-11-29
+
+### Added
+
+- **`VT_FORMATTER_TIMEOUT_S`** sets the formatter's request budget (default
+  `3` seconds). It is a latency promise, not a model limit: past it the rewrite
+  is discarded and the cleaned transcript is used, silently. On a machine busy
+  enough the two longest generations — a whole email, a whole list — need longer
+  than 3 s while the ASR model is resident, and the feature then simply looks
+  switched off. Raise this if formatted text stops appearing.
+
+- **`VT_CONFIG_FILE`** overrides the settings file, the way `VT_STATS_FILE` and
+  `VT_LOG_FILE` already override theirs. It exists because the test suite needed
+  it: in a checkout with no `config/config.yaml`, the app falls back to the
+  per-user `audio_device_config.json` — the file a packaged install *and a
+  running engine* share — so a test that called any setting setter rewrote the
+  developer's microphone, output mode and theme and still passed. The suite now
+  points this at a temp file, and a new guard in `tests/conftest.py` fails any
+  test that writes real user state (it also caught a Bluetooth borrow record
+  being left in the live data dir, and 19 tests that asserted on a config save
+  which had silently failed).
+
+### Changed
+
+- **`docs/` now holds only living documentation.** Completed plans, audits,
+  session notes and superseded trackers moved to `docs/archive/` (which says so
+  at the top); every link was rewritten to match.
+- **The Windows installer and executable carry PE version metadata**
+  (`VersionInfo*` in `installer.iss`, a generated `VSVersionInfo` file passed to
+  PyInstaller), so they are no longer anonymous stubs to reputation scoring.
+  `platforms/windows/sign.ps1` self-signs a local build and can trust the cert in
+  `Cert:\CurrentUser\Root` without administrator rights.
+
+### Removed
+
+- **Windows-via-WSL2 support.** The `wsl` HAL platform, `platforms/wsl/`, the
+  PowerShell hotkey bridge, `scripts/{setup,run}_wsl.bat`, the simulated WSL CI
+  job and `tests/wsl/` are gone. Native Windows is the supported path; the
+  `hal.WSL` constant, `WSL*` backend classes and `keybinds.encode_vk_binds` no
+  longer exist. `hotkeys.is_running_in_wsl()` is kept as an always-`False`
+  import shim. `VT_PLATFORM=wsl` is now a hard error, as every unknown value is.
+- **Stale evaluation dumps.** Six superseded comparison sweeps
+  (`eval/A2_overlapfix_int8.json`, `baseline.json`, `current.json`,
+  `D_oldchunk_newpost.json`, `E_overlaponly.json`, `fp32.json`) were deleted.
+  `eval/results.json` and `eval/diarization_results.json` stay: tests pin them.
+- **Duplicate Windows launchers.** `platforms/windows/{run,setup}.bat` were
+  byte-identical forwarders to the canonical `scripts/` verb entries.
+
+### Fixed
+
+- **A missing audio backend no longer kills the process at import.**
+  `import sounddevice` calls `Pa_Initialize()`, which raises where no audio stack
+  answers (a container, a headless session, an AppImage whose private `/nix`
+  store cannot resolve the host's ALSA config). That aborted the whole app with a
+  traceback, so even `help` and `doctor` — neither of which touches audio — died
+  with it. The failure is now reported where audio is used, and as a doctor
+  warning, instead of as an import crash.
+- **The AppImage had no microphone on NixOS.** It runs in a private `/nix`
+  chroot, so a NixOS `/etc/alsa/conf.d` (symlinks into the host store) is
+  unreadable there and ALSA aborted the entire config load: PortAudio then
+  reported no host API at all. The bundle now ships its own ALSA config, picked
+  up only where the host one is an unreachable NixOS store path; other distros
+  keep using their own pipewire/pulse config. Verified with `doctor` inside the
+  built AppImage: 2 input devices found where there were none.
 
 - **A config-file `dictionary:` block no longer replaces the dictionaries.** It is
   now one *layer* of the merge, so copying the documented example config keeps the
@@ -64,45 +245,6 @@ Everything below is in the tree but not yet in a tagged release.
 
 - The control socket's `/tmp` fallback directory must belong to the user and be
   private, and the value-length cap now covers `name`/`mode` as well as `value`.
-
-### Added
-
-- **`VT_FORMATTER_TIMEOUT_S`** sets the formatter's request budget (default
-  `3` seconds). It is a latency promise, not a model limit: past it the rewrite
-  is discarded and the cleaned transcript is used, silently. On a machine busy
-  enough the two longest generations — a whole email, a whole list — need longer
-  than 3 s while the ASR model is resident, and the feature then simply looks
-  switched off. Raise this if formatted text stops appearing.
-
-- **`VT_CONFIG_FILE`** overrides the settings file, the way `VT_STATS_FILE` and
-  `VT_LOG_FILE` already override theirs. It exists because the test suite needed
-  it: in a checkout with no `config/config.yaml`, the app falls back to the
-  per-user `audio_device_config.json` — the file a packaged install *and a
-  running engine* share — so a test that called any setting setter rewrote the
-  developer's microphone, output mode and theme and still passed. The suite now
-  points this at a temp file, and a new guard in `tests/conftest.py` fails any
-  test that writes real user state (it also caught a Bluetooth borrow record
-  being left in the live data dir, and 19 tests that asserted on a config save
-  which had silently failed).
-
-## [1.5.1] — 2026-11-05
-
-### Fixed
-
-- **A missing audio backend no longer kills the process at import.**
-  `import sounddevice` calls `Pa_Initialize()`, which raises where no audio stack
-  answers (a container, a headless session, an AppImage whose private `/nix`
-  store cannot resolve the host's ALSA config). That aborted the whole app with a
-  traceback, so even `help` and `doctor` — neither of which touches audio — died
-  with it. The failure is now reported where audio is used, and as a doctor
-  warning, instead of as an import crash.
-- **The AppImage had no microphone on NixOS.** It runs in a private `/nix`
-  chroot, so a NixOS `/etc/alsa/conf.d` (symlinks into the host store) is
-  unreadable there and ALSA aborted the entire config load: PortAudio then
-  reported no host API at all. The bundle now ships its own ALSA config, picked
-  up only where the host one is an unreachable NixOS store path; other distros
-  keep using their own pipewire/pulse config. Verified with `doctor` inside the
-  built AppImage: 2 input devices found where there were none.
 
 ## [1.5.0] — 2026-11-05
 
@@ -169,11 +311,6 @@ Everything below is in the tree but not yet in a tagged release.
   a falsy/UTF-8 stream encoding, safe terminal notification fallback, atomic
   meeting transcript writes (`mkstemp`), and control-socket endpoint trust
   validation.
-
-## [Unreleased]
-
-### Fixed
-
 - **Model bundle extraction allowlist**: allow `LICENSE`, `NOTICE`, and declared subdirectory members in release tarballs so clean online installs succeed.
 - **Keystroke injection newline sanitization**: collapse newlines before synthetic typing and reject formatter candidates with line breaks under prose/inline structure modes so Enter never inadvertently executes in a terminal.
 - **Control API robustness**: wrap `sendall`/`recv` in `(OSError, TimeoutError)`, scale client timeout for `wait`, and validate dictionary responses.
@@ -356,7 +493,7 @@ Everything below is in the tree but not yet in a tagged release.
 
 > A full audit of the 2026-10-10/11 security work — what was verified, what was
 > pre-existing that it missed, and what is deliberately left open — is in
-> [`docs/audit-2026-10-11.md`](docs/audit-2026-10-11.md).
+> the 2026-10-11 audit.
 
 - **The optional LLM polish pass can no longer POST your transcript to another
   host by default.** `VT_VLLM_URL` was used as-is, so a copied config or a typo
@@ -640,7 +777,7 @@ Everything below is in the tree but not yet in a tagged release.
   a failed `vu` parse previously stayed invisible until release.
 - Documentation: added `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
   this changelog, issue/PR templates, and a companion blog post
-  (`docs/blog_post.md`).
+  (the launch blog post).
 
 ## [1.2.1] — 2026-10-05
 
@@ -759,7 +896,8 @@ First tagged release: offline Cohere ASR, global `Alt+Shift` push-to-talk with a
 hands-free latch, streaming VAD, the English post-processor, and text injection
 on Linux.
 
-[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.4...HEAD
+[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.3...v1.4.4
 [1.4.3]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.1...v1.4.2

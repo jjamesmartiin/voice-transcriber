@@ -260,7 +260,7 @@ class TestSetBindsRefusesWhatItCannotHonour:
     """`set_binds` must report failure, not save a chord that can never fire.
 
     AGENTS.md: "a backend that cannot honour a change returns ``False`` from
-    ``set_binds`` rather than silently keeping the old chord". The WSL and macOS
+    ``set_binds`` rather than silently keeping the old chord". The macOS
     backends each pinned their half of that; the Linux one had no test, so the
     mutation that made it return ``True`` on an unparseable chord survived the
     whole suite. It matters more here than anywhere: `vt hotkey add` reports the

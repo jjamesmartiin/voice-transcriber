@@ -1,7 +1,7 @@
 """Hardware/OS Abstraction Layer (HAL) for Voice Transcriber.
 
 This package is the single place that knows whether the process is running on
-native Linux, inside WSL, or on native Windows. Everything else in the codebase
+native Linux or native Windows. Everything else in the codebase
 asks this package for the right clipboard sink, audio-cue player and hotkey
 manager instead of branching on ``os.uname()`` / ``sys.platform`` itself.
 
@@ -64,37 +64,18 @@ if __name__ == "platform":  # pragma: no cover - depends on import order
         pass
 
 LINUX = "linux"
-WSL = "wsl"
 WINDOWS = "windows"
 MACOS = "macos"
 
-VALID_PLATFORMS = (LINUX, WSL, WINDOWS, MACOS)
-
-
-def _detect_wsl() -> bool:
-    """Host-level WSL detection (mirrors ``hotkeys.is_running_in_wsl``)."""
-    if os.path.exists("/mnt/wslg"):
-        return True
-    if os.environ.get("WSL_DISTRO_NAME"):
-        return True
-    if os.path.exists("/proc/sys/fs/binfmt_misc/WSLInterop"):
-        return True
-    try:
-        if "microsoft" in os.uname().release.lower():
-            return True
-    except AttributeError:
-        # os.uname() is not available on Windows.
-        pass
-    return False
+VALID_PLATFORMS = (LINUX, WINDOWS, MACOS)
 
 
 def detect_platform() -> str:
-    """Return the active target platform: ``linux`` | ``wsl`` | ``windows`` | ``macos``.
+    """Return the active target platform: ``linux`` | ``windows`` | ``macos``.
 
     ``VT_PLATFORM`` (set by tests / CI / launchers) always wins. When unset we
     auto-detect the host: macOS by ``sys.platform == "darwin"``, native Windows
-    by ``sys.platform``, WSL by the same heuristics as
-    ``hotkeys.is_running_in_wsl``, otherwise native Linux.
+    by ``sys.platform``, otherwise native Linux.
 
     An unknown ``VT_PLATFORM`` value is a hard error: silently guessing across
     platforms is exactly the class of bug the HAL exists to eliminate.
@@ -111,8 +92,6 @@ def detect_platform() -> str:
         return MACOS
     if sys.platform.startswith("win"):
         return WINDOWS
-    if _detect_wsl():
-        return WSL
     return LINUX
 
 
@@ -126,8 +105,6 @@ def get_clipboard_sink(platform: str | None = None):
         from .linux.clipboard import LinuxClipboardSink as _Cls
     elif platform == WINDOWS:
         from .windows.clipboard import WindowsClipboardSink as _Cls
-    elif platform == WSL:
-        from .wsl.clipboard import WSLClipboardSink as _Cls
     elif platform == MACOS:
         from .macos.clipboard import MacOSClipboardSink as _Cls
     else:
@@ -142,8 +119,6 @@ def get_audio_cue_player(platform: str | None = None):
         from .linux.audio_cues import LinuxAudioCuePlayer as _Cls
     elif platform == WINDOWS:
         from .windows.audio_cues import WindowsAudioCuePlayer as _Cls
-    elif platform == WSL:
-        from .wsl.audio_cues import WSLAudioCuePlayer as _Cls
     elif platform == MACOS:
         from .macos.audio_cues import MacOSAudioCuePlayer as _Cls
     else:
@@ -170,8 +145,6 @@ def create_hotkey_manager(
         from .linux.hotkeys import LinuxHotkeyManager as _Cls
     elif platform == WINDOWS:
         from .windows.hotkeys import WindowsHotkeyManager as _Cls
-    elif platform == WSL:
-        from .wsl.hotkeys import WSLHotkeyManager as _Cls
     elif platform == MACOS:
         from .macos.hotkeys import MacOSHotkeyManager as _Cls
     else:
@@ -183,12 +156,26 @@ def create_hotkey_manager(
     )
 
 
+def supports_middle_click_latch():
+    """Stationary-pointer suppression is currently implemented only on Linux."""
+    return detect_platform() == LINUX
+
+
+def get_overlay_monitor_bounds():
+    """Bounds for the generic Tk overlay, or None for Tk's screen fallback."""
+    if detect_platform() == LINUX:
+        from .linux.display import primary_monitor_bounds
+
+        return primary_monitor_bounds()
+    return None
+
+
 def get_visual_notification(*, app_name: str = "Voice Transcriber", tui=None,
                             on_quit=None, on_device_changed=None):
     """Return a platform-appropriate visual notification backend.
 
     Windows uses the native Win32 overlay + system tray; macOS uses native user
-    notifications via osascript; Linux and WSL use the generic TUI-aware
+    notifications via osascript; Linux uses the generic TUI-aware
     notification object from :mod:`notifications`.
 
     ``on_quit`` / ``on_device_changed`` are optional engine callbacks. Only the
@@ -216,7 +203,6 @@ def get_visual_notification(*, app_name: str = "Voice Transcriber", tui=None,
 
 __all__ = [
     "LINUX",
-    "WSL",
     "WINDOWS",
     "MACOS",
     "VALID_PLATFORMS",
@@ -225,4 +211,6 @@ __all__ = [
     "get_audio_cue_player",
     "create_hotkey_manager",
     "get_visual_notification",
+    "get_overlay_monitor_bounds",
+    "supports_middle_click_latch",
 ]

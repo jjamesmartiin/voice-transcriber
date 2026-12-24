@@ -7,7 +7,7 @@ Everything here is model-free except the single smoke test guarded by
 ``available()``, the lazy dependency import, argument mapping (``num_speakers``
 -> ``num_clusters``), threshold forwarding, progress adaptation and the
 "missing weights degrade to unavailable" rule - is pinned without loading the
-~47 MB of ONNX graphs (``docs/plan-diarization.md`` sec 9).
+~47 MB of ONNX graphs (the diarization design plan sec 9).
 
 The fake ``sherpa_onnx`` module used here mirrors the real 1.12.25 API recorded
 in ``docs/diarization-benchmark.md``; in particular the pyannote segmentation
@@ -250,6 +250,26 @@ def test_overlap_detection_flags_concurrent_speakers(monkeypatch, tmp_path):
     assert turns[0].overlap is True
     assert turns[1].overlap is True
     assert turns[2].overlap is False
+
+
+def test_overlap_detection_flags_exactly_the_threshold(monkeypatch, tmp_path):
+    """E12: an overlap of exactly 0.15 s must still be flagged.
+
+    The sweep breaks out of the inner loop on ``j.start >= i.end - 0.15``
+    *before* evaluating ``dur >= 0.15``, so the one pair whose overlap is
+    exactly the threshold was discarded without being counted. Times are
+    chosen so the subtraction is exact in binary (4.0 - 3.85), keeping the
+    test off a floating-point knife edge.
+    """
+    fake, _ = make_fake_sherpa(result=[
+        _item(0.0, 4.0, 0),
+        _item(3.85, 6.0, 1),
+    ])
+    _install(monkeypatch, fake, tmp_path)
+    turns = so.diarize([0.0] * 16000 * 6, 16000)
+    assert turns[0].overlap is True, "0.15 s overlap on the lower turn was dropped"
+    assert turns[1].overlap is True, "0.15 s overlap on the upper turn was dropped"
+
 
 
 # ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@ Contract (locked by ``tests/e2e/test_end_to_end_crossplatform.py``):
 * ``copy_text`` uses ``pyperclip``.
 * ``type_text`` injects keystrokes via ``user32.keybd_event`` (no extra deps).
 
-Both imports are lazy so this module is importable on Linux/WSL hosts where
+Both imports are lazy so this module is importable on Linux hosts where
 ``pyperclip`` or ``ctypes.windll`` are unavailable.
 """
 from __future__ import annotations

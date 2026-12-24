@@ -1,5 +1,10 @@
 # Voice Transcriber - macOS Guide
 
+Optional **Data: Dictation History** saves local FLAC audio and transcript pairs
+under the per-user data directory. It is off by default; use Settings or
+`./scripts/run.sh history on`. See [privacy](../../docs/privacy.md) for limits and corrections.
+Actual FLAC capture/storage on macOS still needs host verification.
+
 > **Verification status.** This platform is unit-tested (the suite runs green on a
 > `macos-latest` CI runner) but has **not** been run end-to-end on real hardware by the
 > maintainer — only Linux has. Please treat a first-run problem here as a
@@ -89,7 +94,7 @@ Voice Transcriber can be queried and controlled programmatically from another te
 
 ## Apple Silicon Performance
 
-On Apple Silicon (M1/M2/M3/M4), PyTorch runs dynamic INT8 quantized CPU inference leveraging high-performance Performance-cores and Apple Accelerate/NEON SIMD vector extensions, delivering ultra-low-latency transcription (~0.15x RTF) without requiring dedicated GPU memory allocations.
+On Apple Silicon (M1/M2/M3/M4), PyTorch runs CPU inference using Apple Accelerate/NEON. Dynamic INT8 quantization is optional (`VT_INT8_DYNAMIC=1`) and off by default. Speed on Apple Silicon has not been measured by the maintainer.
 
 ---
 

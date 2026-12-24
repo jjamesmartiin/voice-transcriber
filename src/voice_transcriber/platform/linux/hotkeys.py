@@ -32,6 +32,24 @@ def _grab_opted_out() -> bool:
         "0", "false", "no", "off")
 
 
+class _EvdevMouseClone:
+    """Keep input properties (notably pointing-stick scrolling) on a clone."""
+
+    def __init__(self, device):
+        self.device = device
+
+    def emit(self, code, value, syn=True):
+        self.device.write(code[0], code[1], value)
+        if syn:
+            self.device.syn()
+
+    def syn(self):
+        self.device.syn()
+
+    def destroy(self):
+        self.device.close()
+
+
 class LinuxHotkeyManager(BaseHotkeyManager):
     """Wayland/X11-compatible global hotkeys via evdev + uinput.
 
@@ -78,6 +96,8 @@ class LinuxHotkeyManager(BaseHotkeyManager):
         self.MIDDLE_CLICK_HOLD_DELAY = 0.25
         self._middle_click_timer = None
         self.middle_click_active = False
+        self._stationary_middle = {}
+        self.MIDDLE_LATCH_MIN_HOLD = 0.100
 
         # A middle tap shorter than this passes through as a normal click; once
         # the window elapses while still held we promote it to push-to-talk.
@@ -616,10 +636,6 @@ class LinuxHotkeyManager(BaseHotkeyManager):
         middle_pressed = self.is_middle_click_pressed()
         return alt_pressed or shift_pressed or ctrl_pressed or meta_pressed or middle_pressed
 
-    def is_hotkey_released(self):
-        """Check if the hotkey combination is no longer fully pressed."""
-        return not self.is_hotkey_pressed()
-
     def set_middle_click_enabled(self, enabled: bool):
         """Toggle middle click push-to-talk mode."""
         release_mice = False
@@ -635,6 +651,8 @@ class LinuxHotkeyManager(BaseHotkeyManager):
                     self.middle_click_active = False
                     if not self.is_alt_shift_pressed():
                         self.hotkey_active = False
+                        # A surviving latch would swallow the next chord release.
+                        self.latch_release = False
                         if self.callback_stop:
                             self.callback_stop(copy_to_clipboard=self.copy_to_clipboard_mode)
                 release_mice = True
@@ -645,6 +663,72 @@ class LinuxHotkeyManager(BaseHotkeyManager):
 
         if release_mice:
             self._release_all_mice()
+
+    def set_middle_click_latch(self, enabled):
+        enabled = bool(enabled)
+        if enabled and not callable(self.recording_getter):
+            return False
+        with self._lock:
+            if enabled == self.middle_click_latch_enabled:
+                return True
+            if self.middle_click_active:
+                return False  # Do not change the gesture owning an active hold.
+            if self._middle_click_timer:
+                self._middle_click_timer.cancel()
+                self._middle_click_timer = None
+        self._release_all_mice()
+        self.middle_click_latch_enabled = enabled
+        self._grab_sync_pending = True
+        return True
+
+    @property
+    def middle_click_latch_devices(self):
+        if not self.middle_click_latch_enabled or not self.middle_click_enabled:
+            return []
+        return [entry["device"].name for entry in list(self._mouse_forwards.values())]
+
+    def _handle_stationary_middle(self, device, forwarder, event):
+        """Decide only on release; motion at ANY time preserves normal scrolling."""
+        path = device.path
+        timestamp = getattr(event, "timestamp", None)
+        event_time = timestamp() if callable(timestamp) else time.monotonic()
+        if event.value == 1:
+            self._stationary_middle[path] = {
+                "at": event_time, "moved": False, "forwarder": forwarder,
+            }
+            return
+        if event.value != 0:
+            return
+        gesture = self._stationary_middle.pop(path, None)
+        if gesture is None:
+            # Unknown press (e.g. mode changed while held): do not toggle.
+            self._forward_button(forwarder, event.code, 0)
+            return
+        if gesture["moved"]:
+            self._forward_button(forwarder, event.code, 0)
+            return
+        recording = bool(self.recording_getter and self.recording_getter())
+        elapsed = event_time - gesture["at"]
+        if not self.hotkey_active and (recording or elapsed >= self.MIDDLE_LATCH_MIN_HOLD):
+            if recording:
+                if self.callback_stop:
+                    self.callback_stop(copy_to_clipboard=self.is_ctrl_pressed())
+            elif self.callback_start:
+                self.callback_start()
+            return
+        # An idle short tap is still a normal click. Reuse the nonblocking
+        # release replay gap so the compositor sees both halves of the click.
+        self._expire_click_releases(force=True)
+        self._forward_button(forwarder, event.code, 1)
+        self._defer_click_release(forwarder, event.code)
+
+    def _stationary_middle_moved(self, device):
+        gesture = self._stationary_middle.get(device.path)
+        if gesture is not None and not gesture["moved"]:
+            gesture["moved"] = True
+            # Deliver the held button BEFORE the first motion, preserving the
+            # TrackPoint's native button-scroll interpretation.
+            self._forward_button(gesture["forwarder"], self.MIDDLE_MOUSE_KEYS[0], 1)
 
     def _on_middle_click_hold_timeout(self):
         """Called when middle click has been held for >= 0.25s."""
@@ -661,7 +745,7 @@ class LinuxHotkeyManager(BaseHotkeyManager):
 
     def _handle_middle_mouse_event(self, event):
         """Handle middle mouse button event for push-to-talk."""
-        if not self.middle_click_enabled:
+        if not self.middle_click_enabled or self.middle_click_latch_enabled:
             return
 
         key_state = event.value  # 1 = press, 0 = release
@@ -729,6 +813,16 @@ class LinuxHotkeyManager(BaseHotkeyManager):
         if not self.uinput:
             return None
         try:
+            if self.middle_click_latch_enabled:
+                capabilities = {kind: values for kind, values in device.capabilities().items()
+                                if kind in (self.EV_KEY, self.EV_REL, self.EV_ABS)}
+                info = device.info
+                clone = self.evdev.UInput(
+                    capabilities, name="vt-mouse", vendor=info.vendor,
+                    product=info.product, version=info.version, bustype=info.bustype,
+                    input_props=device.input_props(),
+                )
+                return _EvdevMouseClone(clone)
             specs = self._uinput_specs_for(device)
             if not specs:
                 return None
@@ -757,6 +851,12 @@ class LinuxHotkeyManager(BaseHotkeyManager):
             return False
         try:
             name = getattr(device, "name", "").lower()
+            if self.middle_click_latch_enabled and not (
+                    set(self.MIDDLE_MOUSE_KEYS) & set(device.capabilities().get(self.EV_KEY, []))):
+                return False  # Do not clone auxiliary touchpad/two-button interfaces.
+            if (self.middle_click_latch_enabled and "forwarded" in name
+                    and 5 in device.input_props()):  # INPUT_PROP_POINTING_STICK
+                return self.EV_ABS not in device.capabilities()
             if any(
                 k in name
                 for k in (
@@ -825,6 +925,15 @@ class LinuxHotkeyManager(BaseHotkeyManager):
         # Give udev/libinput a moment to enumerate the clone before we take the
         # physical device exclusively, otherwise the pointer can stutter.
         time.sleep(0.15)
+        if self.middle_click_latch_enabled:
+            try:
+                held = device.active_keys()
+                if any(key in held for key in self.MOUSE_BUTTON_KEYS + self.MIDDLE_MOUSE_KEYS):
+                    virtual.destroy()
+                    return False  # Retry after release; never hide a live button-up.
+            except Exception:
+                virtual.destroy()
+                return False
         try:
             device.grab()
         except OSError as e:
@@ -858,6 +967,9 @@ class LinuxHotkeyManager(BaseHotkeyManager):
         entry = self._mouse_forwards.pop(path, None)
         if not entry:
             return
+        gesture = self._stationary_middle.pop(path, None)
+        if gesture is not None and gesture["moved"]:
+            self._forward_button(entry["virtual"], self.MIDDLE_MOUSE_KEYS[0], 0)
         try:
             entry["device"].ungrab()
         except Exception:
@@ -936,6 +1048,16 @@ class LinuxHotkeyManager(BaseHotkeyManager):
 
     def _handle_grabbed_event(self, device, forwarder, event):
         """Handle an event from a grabbed mouse, forwarding everything else."""
+        if self.middle_click_latch_enabled:
+            if event.type == self.EV_KEY and event.code in self.MIDDLE_MOUSE_KEYS:
+                self._record_key_state(device, event.code, event.value)
+                self._handle_stationary_middle(device, forwarder, event)
+                return
+            if ((event.type in (self.EV_REL, self.EV_ABS) and event.value)
+                    or (event.type == self.EV_KEY and event.value == 1)):
+                self._stationary_middle_moved(device)
+            self._forward_event(forwarder, event)
+            return
         if event.type == self.EV_KEY:
             # Grabbed devices never reach ``handle_key_event``, so this is the
             # seam that feeds their button state to the chord queries.
@@ -1284,6 +1406,9 @@ class LinuxHotkeyManager(BaseHotkeyManager):
                 self._middle_click_timer = None
             self.middle_click_active = False
             self.hotkey_active = False
+            # No session outlives stop(): a stale latch would swallow the next
+            # chord release and leave the mic hot.
+            self.latch_release = False
 
         self._release_all_mice()
 

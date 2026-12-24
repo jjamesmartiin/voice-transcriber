@@ -434,9 +434,9 @@ def test_the_model_list_is_not_a_backend_list():
 # ---------------------------------------------------------------------------
 def test_formatter_labels():
     assert t2.formatter_setting_state("off") == (
-        "Off: deterministic cleanup only", "[OFF]", "dim white")
+        "Off: fast cleanup; enabling may delay text", "[OFF]", "dim white")
     assert t2.formatter_setting_state("on") == (
-        "Rewrites the transcript on this machine", "[ON]", "green")
+        "Local rewrite; may delay text by several seconds", "[ON]", "green")
     # C9: the stored value stays the machine id, but the settings row names the
     # model the way its licence requires.
     assert t2.get_formatter_model() == "s1-mini"
@@ -466,8 +466,8 @@ def test_ratatui_formatter_labels_match_python():
         "the parity guard is looking in the wrong place")
 
     # Literal labels: must appear exactly.
-    for label in ("Off: deterministic cleanup only",
-                  "Rewrites the transcript on this machine"):
+    for label in ("Off: fast cleanup; enabling may delay text",
+                  "Local rewrite; may delay text by several seconds"):
         assert label in implementation, f"ratatui no longer shows {label!r}"
     # Interpolated labels: match the prefix the format string carries.
     for prefix in ("Model: ", "Writing style: ", "Context: "):

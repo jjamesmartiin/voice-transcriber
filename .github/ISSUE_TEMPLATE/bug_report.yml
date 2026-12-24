@@ -21,7 +21,6 @@ body:
         - Linux — Wayland
         - Linux — X11
         - Windows (native)
-        - Windows via WSL2
         - macOS (Apple Silicon)
         - macOS (Intel)
     validations:
@@ -33,7 +32,8 @@ body:
       label: How did you install it?
       options:
         - Linux AppImage (vt-x86_64.AppImage)
-        - Windows release ZIP (VoiceTranscriber.exe)
+        - Windows installer (VoiceTranscriber-windows-x86_64-setup.exe)
+        - Windows portable ZIP (VoiceTranscriber.exe)
         - Nix (`nix run`)
         - From source (`./scripts/setup.sh` / `scripts\setup.bat`)
         - Other (describe below)
@@ -45,7 +45,7 @@ body:
     attributes:
       label: Version
       description: The release tag, or the commit you built from.
-      placeholder: v1.2.1
+      placeholder: v1.5.1
     validations:
       required: true
 
@@ -73,8 +73,10 @@ body:
     attributes:
       label: Output of the built-in doctor check
       description: |
-        Run `./scripts/run.sh doctor` (Linux/macOS) or `scripts\run.bat doctor` (Windows) and
-        paste the output. This is the single most useful thing in the report —
+        Run `doctor`: `vt doctor` (Nix/AppImage), `VoiceTranscriber.exe doctor`
+        (Windows EXE), `./scripts/run.sh doctor` (checkout, Linux/macOS), or
+        `scripts\run.bat doctor` (checkout, Windows) and paste the output.
+        This is the single most useful thing in the report —
         it reports microphone state, permissions, hardware acceleration and the
         model cache.
       render: text

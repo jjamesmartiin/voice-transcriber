@@ -6,8 +6,8 @@ A *bind* is a chord of keys plus the action it triggers::
 
 The chord is spelled the way a user thinks of it -- ``alt+shift``,
 ``rightctrl+shift``, ``f13`` -- and this module is the single place that knows
-what those names mean. The three backends (Linux ``evdev``, native Windows
-``pynput`` and the WSL PowerShell host bridge) translate the *same* canonical
+what those names mean. The two backends (Linux ``evdev`` and native Windows
+``pynput``) translate the *same* canonical
 names through the *same* tables, so a user who rebinds cannot get three
 different keyboards depending on which host they launched.
 
@@ -50,7 +50,7 @@ from typing import Iterable, Sequence
 #
 # ``evdev`` and ``vk`` are tuples because a bare modifier means "either side":
 # that is how ``ALT_KEYS = [56, 100]`` used to be spelled inline in the Linux
-# backend, and the WSL bridge polls one ``GetAsyncKeyState`` per entry.
+# backend.
 # ``pynput`` names the ``pynput.keyboard.Key`` attributes that satisfy the name
 # and is empty for letters/digits, which resolve through their character.
 # Sided rows come *before* the bare row so a key press resolves to the precise
@@ -214,7 +214,7 @@ ALIASES: dict[str, str] = {
 EVDEV_CODES: dict[str, tuple[int, ...]] = {key.name: key.evdev for key in KEYS}
 
 #: Canonical name -> Windows virtual-key codes (any-of for bare modifiers).
-#: The WSL PowerShell bridge polls these with ``GetAsyncKeyState``.
+#: Native Windows resolves these to ``pynput`` keys (see ``PYNPUT_ATTRS``).
 VK_CODES: dict[str, tuple[int, ...]] = {key.name: key.vk for key in KEYS}
 
 #: Canonical name -> the pynput ``Key`` attributes that satisfy it (any-of).
@@ -434,36 +434,9 @@ def evdev_codes(bind: Bind) -> tuple[int, ...]:
 def vk_codes(bind: Bind) -> tuple[int, ...]:
     """Every Windows virtual-key code that could take part in ``bind``.
 
-    Flat *union*, like :func:`evdev_codes`. For matching, use
-    :func:`vk_groups` instead: flattened, a bare ``alt`` would appear to require
-    both sides to be down.
+    Flat *union*, like :func:`evdev_codes`.
     """
     return tuple(code for name in bind.keys for code in VK_CODES[name])
-
-
-def vk_groups(bind: Bind) -> tuple[tuple[int, ...], ...]:
-    """Windows VK codes grouped per key: any code in a group satisfies that key.
-
-    A bind is satisfied when **every** group has at least one code down. The WSL
-    host bridge polls these with ``GetAsyncKeyState``, and the wire format built
-    from this is ``group,group|group`` -- ``,`` separates alternatives inside one
-    key, ``;`` separates keys inside one bind, ``|`` separates binds. So
-    ``[alt+shift, f13]`` encodes as ``164,165;160,161|124``.
-    """
-    return tuple(VK_CODES[name] for name in bind.keys)
-
-
-def encode_vk_binds(binds: Sequence[Bind]) -> str:
-    """Encode ``binds`` for the WSL bridge's ``-Binds`` flag (see :func:`vk_groups`)."""
-    return "|".join(
-        ";".join(",".join(str(code) for code in group) for group in vk_groups(bind))
-        for bind in binds
-    )
-
-
-#: ``-Binds`` value an old caller (or a missing flag) falls back to: Alt+Shift.
-DEFAULT_VK_BINDS = encode_vk_binds(DEFAULT_BINDS)
-
 
 
 def canonical_pynput_name(key, Key=None) -> str | None:

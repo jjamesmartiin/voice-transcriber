@@ -113,13 +113,6 @@
   <text x="593" y="456" class="subtitle" font-size="10px">• clipboard</text>
   <text x="593" y="474" class="subtitle" font-size="10px">• Alt+Shift</text>
 
-  <rect x="696" y="380" width="101" height="106" rx="4" fill="#151b24" stroke="#2b6cb0" stroke-width="1" />
-  <text x="706" y="402" class="title" font-size="11px">WSL Bridge</text>
-  <text x="706" y="420" class="subtitle" font-size="10px">• PowerShell</text>
-  <text x="706" y="438" class="subtitle" font-size="10px">• socket IPC</text>
-  <text x="706" y="456" class="subtitle" font-size="10px">• Ctrl+V paste</text>
-  <text x="706" y="474" class="subtitle" font-size="10px">• WSLg audio</text>
-
   <rect x="809" y="380" width="101" height="106" rx="4" fill="#151b24" stroke="#2b6cb0" stroke-width="1" />
   <text x="819" y="402" class="title" font-size="11px">macOS</text>
   <text x="819" y="420" class="subtitle" font-size="10px">• Access (AX)</text>

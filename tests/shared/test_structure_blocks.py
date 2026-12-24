@@ -229,6 +229,48 @@ def test_pauses_are_flattened_when_structure_is_off():
     assert render(f"We shipped it.{SOFT}Then we rested.", "off") == "We shipped it. Then we rested."
 
 
+@pytest.mark.parametrize("mode", ["off", "inline", "blocks"])
+@pytest.mark.parametrize("cleanup", ["off", "artifacts", "full"])
+def test_forced_mid_phrase_cut_repairs_known_capitals(mode, cleanup):
+    # Reduced from recorded dictation. No words or punctuation are inferred.
+    assert pp.clean_speech_transcription(
+        f"make sure we{SOFT}Fill up the list", skip_slm=True,
+        cleanup_mode=cleanup, structure_mode=mode, language="en",
+    ) == "make sure we fill up the list."
+    assert pp.clean_speech_transcription(
+        f"I want the{SOFT}In the movie", skip_slm=True,
+        cleanup_mode=cleanup, structure_mode=mode, language="en",
+    ) == "I want the in the movie."
+
+
+@pytest.mark.parametrize("text", [
+    f"Fill up the list{SOFT}please",
+    f"We finished.{SOFT}Fill up the list",
+    f"We finished!{SOFT}In the meantime",
+    f"We finished?{SOFT}In the meantime",
+    f"we{HARD}Fill up the list",
+    f"we{SOFT}Fillmore is the name",
+    f"we{SOFT}GitHub is available",
+    f"we{SOFT}API support is available",
+    f'we{SOFT}"Fill" is the label',
+    f"we:{SOFT}Fill up the list",
+    f"we installed{SOFT}Fill yesterday",
+    f"we use the{SOFT}Fill plugin",
+    f"we use the{SOFT}In plugin",
+    f"we met someone named{SOFT}In the museum",
+    "we installed Fill and In yesterday",
+])
+def test_chunk_casing_guard_preserves_other_text(text):
+    assert pp._normalize_forced_chunk_casing(text) == text
+
+
+def test_forced_chunk_casing_is_english_only():
+    text = f"we{SOFT}Fill up the list"
+    assert pp.clean_speech_transcription(
+        text, skip_slm=True, language="de", structure_mode="off",
+    ) == "we Fill up the list."
+
+
 def test_a_hard_pause_is_a_paragraph_and_a_soft_cut_is_a_break():
     assert render(f"We shipped it.{HARD}Then we rested.", "blocks") == (
         "We shipped it.\n\nThen we rested."

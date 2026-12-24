@@ -15,7 +15,7 @@ Milestone D2 builds only the capture side:
 * progress plumbing that the batch phase (diarization, D4) will drive.
 
 It deliberately does **not** diarize, slice turns or transcribe. See
-``docs/meeting_mode.md`` and ``docs/plan-diarization.md`` sec 5.2.
+``docs/meeting_mode.md`` and the diarization design plan sec 5.2.
 
 Two hard requirements, both here:
 
@@ -103,15 +103,11 @@ class MeetingStateError(RuntimeError):
     """An illegal lifecycle transition (start twice, stop when not started)."""
 
 
-class MeetingDisabledError(MeetingStateError):
-    """Meeting mode is switched off, so a capture may not start."""
-
-
 def progress_percent(processed: Any, total: Any) -> int:
     """Percentage of a batch job complete, clamped to ``0..100``.
 
     The denominator comes from the diarizer's own ``(processed, total)``
-    callback (``docs/plan-diarization.md`` sec 4.1 note 2), never from an
+    callback (the diarization design plan sec 4.1 note 2), never from an
     invented counter. A missing or non-positive total reads as 0 - "not started"
     - rather than as a division error.
     """

@@ -335,7 +335,7 @@ class TestStartupHealthCheck:
         import t2
         from unittest.mock import MagicMock
 
-        # Not a WSL host: keep the WSLg/PulseAudio probe out of this test.
+        # Keep the PipeWire/PulseAudio probe out of this test.
         monkeypatch.setattr(os.path, "exists", lambda p: False)
         mock_sd = MagicMock()
         mock_sd.query_devices.return_value = [{"name": "Blue Snowball", "max_input_channels": 2}]

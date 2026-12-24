@@ -26,37 +26,49 @@ of what to mirror for a release.
 ## Normal first run (online)
 
 Start the app. If no local copy of the weights exists, it downloads
-`cohere-transcribe-<revision>.partN.xz` from the revision-keyed release tag,
+`cohere-transcribe-<revision>.partN.xz` from the shared `PREREQUISITES` release
+(the revision is in the asset name and manifest),
 verifies each part's SHA-256, `lzma`-decompresses and concatenates them, extracts
 the tar, checks `model.safetensors` against the pinned `SAFETENSORS_SHA256`, and
 writes a `SOURCE.json` provenance file. After that it loads fully offline.
+
+**On Windows that download is offered in a window first** (`setup_window.py`,
+shown only when the weights are missing): *Download now* runs the steps above
+with a progress bar, *I already have the files…* instead installs from a folder
+you pick — the same verified `lzma`/`tarfile` path as the airgapped flow below,
+so a USB stick works with no network at all. Either way the app then starts in
+the same session; closing the window quits without starting the engine.
+`VT_SETUP_WINDOW=0` disables the window, and with no tkinter available it is
+skipped silently — startup then follows the paragraph above unchanged.
 
 Location, in priority order:
 
 1. `$VT_MODEL_DIR` (explicit override)
 2. bundled `models/cohere` next to the app (only in a weights-bundled build)
 3. `<repo>/models/cohere` when running from a git checkout
-4. per-user data dir — `%APPDATA%\vt\models\cohere` (Windows),
+4. per-user data dir — `%LOCALAPPDATA%\vt\models\cohere` (Windows),
    `~/.local/share/vt/models/cohere` (Linux/macOS)
 
 ---
 
 ## What is local after the first install
 
-The model download is the **only** network access in the application. Once it has
-happened, every stage runs on the local machine:
+After the required ASR weights are installed, every stage runs on the local
+machine. Optional bundles (formatter weights, `llama-server`, diarization graphs)
+are fetched only when you explicitly request/install them:
 
 | Stage | How it stays local |
 | :--- | :--- |
 | **ASR** | Loads the installed snapshot with `local_files_only=True`; no `huggingface.co` call, no HF token. |
 | **Diarization** | `sherpa-onnx` reads the local ONNX graphs; VAD is energy-based, not a model. |
-| **Post-processing** | Local regex/rule engine (retractions, fillers, numbers, dates, casing, custom dictionary). Both optional model-backed passes refuse to leave the machine: the formatter talks to `127.0.0.1` only, and the LLM polish pass (off by default) requires loopback for `VT_VLLM_URL` unless `VT_VLLM_ALLOW_REMOTE`/`VT_FORMATTER_ALLOW_REMOTE` is set. |
+| **Post-processing** | Local regex/rule engine (retractions, fillers, numbers, dates, casing, custom dictionary). Both optional model-backed passes stay local by default: POSIX formatter spawn uses a private `AF_UNIX` socket in an owner-only `0700` directory (Windows spawn / attach use `127.0.0.1`), and the LLM polish pass (off by default) requires loopback for `VT_VLLM_URL`. Remote endpoints require `VT_VLLM_ALLOW_REMOTE` / `VT_FORMATTER_ALLOW_REMOTE`. |
 | **Control API** | `AF_UNIX` socket, or a token-authenticated `127.0.0.1` TCP socket on native Windows — never a network listener. |
 | **Settings / stats / logs / dictionaries** | Written under the per-user data dir, never into the read-only app bundle. |
 
 There is **no telemetry, analytics, crash reporting, phone-home or update
-check**. GitHub Releases is contacted only when you let it acquire the weights
-(and never at all once `VT_AUTO_DOWNLOAD_MODEL=0`).
+check**. GitHub Releases is contacted only when you let it acquire the ASR
+weights or explicitly install an optional bundle (and never automatically once
+`VT_AUTO_DOWNLOAD_MODEL=0`).
 
 ---
 
@@ -115,7 +127,7 @@ nothing:
 
 ```bash
 PYTHONPATH=src python -m voice_transcriber.model_download --from /media/usb/cohere-transcribe-bundle.zip
-PYTHONPATH=src python -m voice_transcriber.model_download --verify-only   # confirm the local copy
+PYTHONPATH=src python -m voice_transcriber.model_download --verify-only   # hash-verify the local copy
 ```
 
 ### 5. Verify (optional but recommended)
@@ -123,7 +135,7 @@ PYTHONPATH=src python -m voice_transcriber.model_download --verify-only   # conf
 * `SHA256SUMS` lists a digest per part; a mismatch aborts with **no partial
   install**.
 * The extracted `model.safetensors` is checked against the pinned
-  `SAFETENSORS_SHA256` in `src/model_download.py`.
+  `SAFETENSORS_SHA256` in `src/voice_transcriber/model_download.py`.
 * `SOURCE.json` records where the weights came from (`source_kind: "local"` for
   a bundle install), the revision, and the install time.
 

@@ -9,7 +9,18 @@ layout as the original Rich TUI in [`../src/tui.py`](../src/tui.py):
 - no left/right borders, so text copies 100% cleanly in a terminal or tmux.
 
 The Python engine stays authoritative (hotkeys, audio, ASR, clipboard, config);
-`vt-tui` is a pure view + input device.
+`vt-tui` is a pure view + input device. The formatter is off by default; its
+settings row warns that enabling local rewriting may delay text by several seconds.
+
+**Data: Dictation History** is off by default. Its toggle asks the engine to
+save local FLAC audio and transcript/correction pairs (1 GiB cap). The row only
+changes after the engine sends its state back. See [privacy](../docs/privacy.md) for labeling
+errors and storage limits.
+
+**Hotkey: Mouse (Hands-free)** is an optional Linux mode: hold the middle button
+still for 100 ms, release to start, click to stop. Motion preserves scrolling.
+The toggle is engine-authoritative and off by default; other hosts report it as
+unavailable. See the Linux guide for grab requirements and host verification.
 
 ## How it runs under `nix run`
 
@@ -77,11 +88,6 @@ narrows what gets opened:
 | *type* | Fuzzy-filter the list (also narrows what is metered) |
 | `Esc` | Cancel |
 
-On WSL, WSLg's PulseAudio server normally exposes a single real capture source
-(`RDPSource`), so expect several rows to show the *same* level — the meters are
-reading what WSLg gives Linux, which is one source behind several entries. Not
-confirmed on a WSL host yet; see `../docs/TODO.md`.
-
 There is no global hotkey for settings; from outside the terminal use the
 control API (`python src/main.py status`, `toggle`, `output type_fast`, …).
 
@@ -103,6 +109,9 @@ There are two settings paths, and they are not the same menu:
 ## IPC protocol
 
 Newline-delimited JSON over a Unix socket (`$XDG_RUNTIME_DIR/vt-tui-$UID.sock`).
+When `XDG_RUNTIME_DIR` is unset, the engine uses a private per-user temporary
+directory. The socket directory must be owned by the user and inaccessible to
+other users; unsafe paths cause the engine to fall back to the Rich frontend.
 
 Python → Rust:
 

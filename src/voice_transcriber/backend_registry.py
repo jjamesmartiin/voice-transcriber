@@ -72,7 +72,7 @@ def load_backend(
         except Exception:
             module = None
         if module is not None:
-            missing = [fn for fn in required if not hasattr(module, fn)]
+            missing = [fn for fn in required if not callable(getattr(module, fn, None))]
             if missing:
                 module = None
     loaded[resolved] = module

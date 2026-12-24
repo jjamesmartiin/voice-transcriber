@@ -3,7 +3,7 @@
 These interfaces define the contract every platform backend must satisfy.
 Keeping them dependency-free is deliberate: importing this module must never
 pull in ``evdev``, ``pynput``, ``winsound`` or any other OS-specific library,
-so it can be loaded on every host (Linux, WSL, Windows).
+so it can be loaded on every host (Linux, Windows, macOS).
 
 See :mod:`src.platform` for the concrete factories.
 """
@@ -46,9 +46,6 @@ class BaseAudioCuePlayer:
     def play_stop(self) -> None:
         self.play_cue("stop")
 
-    def play_complete(self) -> None:
-        self.play_cue("complete")
-
     def set_sound_theme(self, theme: str) -> None:
         """Optionally switch the active sound theme (no-op by default)."""
 
@@ -84,6 +81,8 @@ class BaseHotkeyManager:
         self.latch_release = False
         self.copy_to_clipboard_mode = False
         self.middle_click_enabled = False
+        self.middle_click_latch_enabled = False
+        self.recording_getter = None
 
         # Push-to-talk chords, as :class:`keybinds.Bind` values. The default is
         # the Alt+Shift chord this app has always shipped with.
@@ -126,17 +125,21 @@ class BaseHotkeyManager:
         """Emit a synthetic paste keystroke (Ctrl+V or Ctrl+Shift+V). Optional backend feature."""
         return False
 
-    def play_done_sound(self) -> bool:
-        """Play the completion earcon natively (WSL bridge). Optional."""
-        return False
-
     def set_sound_theme(self, theme: str) -> bool:
-        """Propagate a sound theme to the backend (WSL bridge). Optional."""
+        """Propagate a sound theme to the backend. Optional."""
         return False
 
     def set_middle_click_enabled(self, enabled: bool) -> None:
         """Toggle middle click push-to-talk mode."""
         self.middle_click_enabled = bool(enabled)
+
+    def set_middle_click_latch(self, enabled: bool) -> bool:
+        """Opt into stationary middle-button latching where suppression is supported."""
+        return not enabled
+
+    @property
+    def middle_click_latch_devices(self):
+        return []
 
     def set_binds(self, binds) -> bool:
         """Replace the push-to-talk binds.

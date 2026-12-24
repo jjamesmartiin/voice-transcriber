@@ -14,9 +14,32 @@ Two halves, one vocabulary:
 The same verbs also arrive from the ratatui frontend over its own socket, so the
 two surfaces cannot drift apart.
 
+If a dictation chunk fails or the worker does not finish within its existing
+join budget, `last_capture_outcome` is `error`; the incomplete result is not
+typed or copied. `last_transcription` continues to hold the last nonempty
+successful result. Consumers must check the capture sequence/outcome to avoid
+reusing that older result. Opt-in history tags the failed capture as an error.
+
 ---
 
 ## Quick start
+
+`middle-click-latch` (`on`/`off`, or toggle when omitted) enables Linux stationary
+middle-button hands-free dictation. It is off by default and mutually exclusive
+with the existing `middle-click` hold-to-talk mode. Hold at least 100 ms without
+moving, release, then speak; a stationary click while recording stops it. Any
+motion/wheel event during the press preserves scrolling, including motion after
+100 ms. Requires exclusive pointer access and uinput; passive monitoring never
+activates this mode. `status` reports `middle_click_latch` and
+`middle_click_latch_ready` (at least one grabbed pointer). Other platforms reject
+enabling this mode and retain their existing hold-to-talk behavior.
+
+`python src/main.py history on` enables per-user local dictation audio/transcript
+history; `history off` disables new saves. The `history` setting is off by default.
+The value is required (`on` or `off`). `status` reports `dictation_history` and `history_error`
+(the latest background-save error, or null). No disk scan or audio encoding runs
+in these control replies. See [privacy](privacy.md) for the storage cap
+and correction workflow. Meeting artifacts remain a separate feature.
 
 ```bash
 # with the app already running in another terminal:
@@ -31,8 +54,9 @@ python src/main.py help        # every verb
 Under Nix the verbs pass through the wrapper: `nix run . -- status`.
 
 Running `python src/main.py` with **no verb** still launches the app. That is
-deliberate: a bare invocation is the normal case, and any leading `-` is treated
-as "not a control verb" so future flags stay safe.
+deliberate: a bare invocation is the normal case. `--help`/`-h` and
+`--version`/`-V` are answered locally without launching the engine; other
+leading-`-` arguments remain available for future app flags.
 
 ### CLI options
 
@@ -41,6 +65,7 @@ as "not a control verb" so future flags stay safe.
 | `--json` | Print the raw JSON reply instead of the human summary |
 | `--socket PATH` | Target a specific instance (default: the per-user socket) |
 | `-h`, `--help` | Print the CLI help plus the verb catalogue |
+| `-V`, `--version` | Print the app version and exit (local, no engine needed) |
 
 ### Exit codes
 
@@ -73,7 +98,11 @@ as "not a control verb" so future flags stay safe.
 Only one engine instance should run per user session. The per-user control socket,
 audio capture devices, hotkey hooks, and configuration file are shared resources owned
 by a single active engine. Running multiple instances concurrently can race on configuration
-persistence.
+persistence. The launcher enforces this on Windows with a named mutex and on
+POSIX with an advisory lock beside the control socket, so a second launch exits
+cleanly instead of duplicating global hotkeys or audio capture. Set
+`VT_SINGLE_INSTANCE_DISABLED=1` only when deliberately running isolated
+instances with different `VT_CONTROL_SOCKET` paths.
 
 The engine prefers `AF_UNIX`: the socket is addressed by a path, so filesystem
 permissions (`0600`) are the whole access-control story and nothing is exposed
@@ -91,10 +120,10 @@ unmerged). Windows therefore uses **loopback TCP**:
   `0600`, which the client reads to find the engine and which is removed on clean
   shutdown;
 - the client falls back to TCP automatically when there is no `AF_UNIX` socket on
-  disk but a published endpoint exists, so a WSL client can drive a Windows
-  engine: point `VT_CONTROL_ENDPOINT_FILE` at the Windows-side file (its path is
-  given in the error the client prints), because the default location is
-  computed per-host and the WSL and Windows paths differ.
+  disk but a published endpoint exists, so a client on another host or in a VM
+  can drive a Windows engine: point `VT_CONTROL_ENDPOINT_FILE` at the
+  Windows-side file (its path is given in the error the client prints), because
+  the default location is computed per-host and the paths differ.
 
 Loopback is not a security boundary on a shared machine — any process can
 connect to `127.0.0.1` — which is exactly why the token exists: it stands in for
@@ -187,9 +216,9 @@ Failures carry `error` instead of state:
 {"ok": false, "cmd": "output", "error": "output needs a value"}
 ```
 
-`state` is one of `READY`, `RECORDING`, `PROCESSING` (and `UNKNOWN` before the
-frontend reports in). `PROCESSING` covers both "transcribing" and the initial
-model load.
+`state` is one of `READY`, `RECORDING`, `PROCESSING`, `REWRITING`, `MEETING`,
+`CONFIG` (and `UNKNOWN` before the frontend reports in). `PROCESSING` covers
+both "transcribing" and the initial model load.
 
 ### Dictation stats
 
@@ -232,11 +261,15 @@ regardless of the console's encoding.
 
 ## Verbs
 
-`start`, `stop`, `toggle`, `wait`, `status`, `mics`, `set-mic`, `rescan-mics`,
-`settings`,
-`mic`, `theme`, `output`, `numbers`, `punctuation`, `structure`, `cleanup`, `trailing-space`,
-`auto-punctuate`, `serial`, `spell`, `middle-click`, `hotkey`, `mute`, `reset-defaults`,
-`reset-terminal`, `ping`, `doctor`, `help`, `formatter-download`, `quit`.
+`start`, `stop`, `toggle`, `status`, `wait`, `mics`, `set-mic`, `rescan-mics`,
+`settings`, `mic`, `theme`, `output`, `command-mode`, `numbers`, `punctuation`,
+`structure`, `cleanup`, `meeting`, `meeting-spill`, `diarization`,
+`diarization-speakers`, `diarization-model`, `meeting-output`, `meeting-format`,
+`speakers`, `meeting-start`, `meeting-stop`, `formatter`, `formatter-model`,
+`formatter-style`, `formatter-context`, `formatter-download`,
+`trailing-space`, `auto-punctuate`, `serial`, `spell`, `wpm`, `middle-click`,
+`hotkey`, `mute`, `reset-defaults`, `reset-terminal`, `ping`, `help`, `doctor`,
+`quit`.
 
 Get this catalogue programmatically — it is the machine-readable source of truth
 (see [For LLM agents](#for-llm-agents)). `help --json` is served locally, so it
@@ -260,12 +293,29 @@ is a plain socket client and fails when no instance is running.
 | `stop` | — | Schedules transcription. Pass `copy: false` to respect the configured output mode |
 | `toggle` | — | `start` if idle, `stop` if recording |
 | `wait` | `seconds` (default 30, capped at 3600) | Blocks until `state != PROCESSING`, then returns status plus `timed_out`. The cap keeps one request from pinning a control thread indefinitely |
+| `command-mode` | `on`/`off` | Session-only non-injecting mode: captures started while on never type into a window or touch the clipboard. Omit the value to toggle. `status` reports `command_mode` |
 
 `start`, `stop` and `toggle` wait (up to 1 s) for the UI state to settle before
 replying, so `stop` reports `PROCESSING`/`READY` rather than a stale `RECORDING`.
 
 Transcript text is never returned by `stop` itself — output goes to the clipboard
 or is typed as usual. Read it from `last_transcription` on `status`/`wait`.
+
+**Voice-command mode (non-injecting).** Ordinary dictation output always ends in
+clipboard or typing, and `copy: false` only respects the configured output mode.
+A voice-command controller should therefore switch the engine with
+`command-mode on` before listening. Captures started while command mode is on
+(push-to-talk, `start`, or `toggle`) transcribe normally but suppress typing,
+clipboard writes, and the normal completion card; the transcript appears only
+in `last_transcription` on `status`/`wait`, and `state` returns to `READY`.
+`command-mode` is session-only and never written to the config file, so
+`command-mode off` or an engine restart restores the user's normal dictation
+output.
+
+A ready-made, allowlist-only client for this loop is
+`src/command_controller.py` (`match` and `run`, dry-run by default, exact
+phrase matching, `argv` actions with no shell). See
+[`command_mode.md`](command_mode.md).
 
 ### Meeting capture
 
@@ -277,13 +327,14 @@ or is typed as usual. Read it from `last_transcription` on `status`/`wait`.
 | `meeting-spill` | `minutes` (1–240) | In-memory spill threshold |
 | `meeting-format` | `text`, `json`, `markdown` (omit to cycle) | Transcript form |
 | `meeting-output` | `folder` | Where transcripts are written |
+| `speakers` | ordered names (comma-separated string or list) | Speaker-name metadata applied to the next rendered transcript (not saved to config) |
 
 `meeting-start` is deliberately unbounded by default — a multi-hour workshop is
 what the mode is for, and a default ceiling would silently truncate exactly that
-case. Set `VT_MEETING_MAX_SECONDS` (seconds, ≥60) to have a control-API-started
-capture stopped at a deadline; the reason is logged, the timer is cancelled by
-`meeting-stop`, and it can never stop a later meeting. Unset is unchanged: no
-timer, no log line. The ceiling covers control-API starts only, not the TUI's own.
+case. Set `VT_MEETING_MAX_SECONDS` (seconds, ≥60) to have any capture stopped at
+a deadline — whether it was started with `meeting-start` or from the settings
+modal. The reason is logged, the timer is cancelled when the capture stops, and
+it can never stop a later meeting. Unset is unchanged: no timer, no log line.
 
 `speakers` and `hotkey` values are capped at 4096 characters. An over-long value
 is rejected with the limit in the message — never truncated.
@@ -310,7 +361,7 @@ Every one of these persists to the active config file — `config/config.yaml` i
 a git checkout, or `audio_device_config.json` in the per-user data dir for a
 packaged install (Nix/AppImage/`.exe`) — exactly as a change made in the
 settings modal would. See
-[Where Your Files Live](../README.md#where-your-files-live-user-editable-assets).
+[Where Your Files Live](configuration.md#where-your-files-live-user-editable-assets).
 
 | Verb | Value | Accepted values |
 | :--- | :--- | :--- |
@@ -331,6 +382,10 @@ settings modal would. See
 | `hotkey` | command | `list` (default), `keys`, `add <chord>`, `remove <chord>`, `reset` |
 | `mute` | state | `on`, `off` (omit to toggle) |
 | `wpm` | words-per-minute | Integer WPM, e.g. `40`, `60`, `80` (omit to cycle presets) |
+| `formatter` | `off`, `on` | Enables the on-device formatter. Returns `formatter` and `formatter_setting` |
+| `formatter-model` | `s1-mini` | Which formatter model to load. Returns `formatter_model` |
+| `formatter-style` | `casual`, `semi-casual`, `semi-formal`, `formal` | The formatter's writing style. Returns `formatter_style` |
+| `formatter-context` | `general`, `email` | What the text is for. Returns `formatter_context` |
 
 `on`/`off` also accept `true`/`false`, `1`/`0`, `yes`/`no`, `enable`/`disable`.
 
@@ -550,7 +605,7 @@ The API is designed to be driven without reading the source.
 | :--- | :--- |
 | Is it running? | `python src/main.py ping --json` |
 | What is it doing? | `python src/main.py status --json` |
-| How much time have I saved? | `python src/main.py status` (the `lifetime_time_saved` field; Linux/WSL/macOS only — on native Windows use the badge) |
+| How much time have I saved? | `python src/main.py status` (the `lifetime_time_saved` field, on every platform) |
 | Dictate something | `start` → wait → `stop` → `wait --json` |
 | Change output | `python src/main.py output clipboard` |
 | Silence the cues | `python src/main.py mute off` |

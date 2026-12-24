@@ -71,7 +71,7 @@ STUTTER_PUNCT_REGEX = re.compile(
 # High-confidence repeated words without punctuation (e.g. "the the", "a a", "in in", "about about", "might might")
 STUTTER_DIRECT_REGEX = re.compile(
     r"\b("
-    r"a|an|the|my|your|our|their|this|that|"
+    r"a|an|the|my|your|our|their|this|"
     r"in|on|at|to|for|from|with|by|of|about|into|"
     r"might|can|could|will|would|should|must|is|was|are|were|"
     r"and|or|but|so|because|if|we|i|you|he|she|they"
@@ -80,7 +80,7 @@ STUTTER_DIRECT_REGEX = re.compile(
 )
 
 _STUTTER_DIRECT_WORDS = frozenset({
-    "a", "an", "the", "my", "your", "our", "their", "this", "that",
+    "a", "an", "the", "my", "your", "our", "their", "this",
     "in", "on", "at", "to", "for", "from", "with", "by", "of", "about", "into",
     "might", "can", "could", "will", "would", "should", "must", "is", "was", "are", "were",
     "and", "or", "but", "so", "because", "if", "we", "i", "you", "he", "she", "they"
@@ -91,7 +91,7 @@ STUTTER_PROTECTED_WORDS = frozenset({
     "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
     "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
     "hundred", "thousand", "million", "billion",
-    "no", "yes", "really", "very", "bye", "hear", "now", "never", "again", "too", "so", "oh"
+    "no", "yes", "really", "very", "bye", "hear", "now", "never", "again", "too", "so", "oh", "that"
 })
 
 def _collapse_stutter_punct(m: re.Match) -> str:
@@ -113,10 +113,6 @@ def _check_stutters(text_lower: str) -> tuple[bool, bool]:
                 has_direct = True
         prev = w_clean
     return has_punct_cand, has_direct
-
-def _has_stutter_direct(text_lower: str) -> bool:
-    _, has_direct = _check_stutters(text_lower)
-    return has_direct
 
 # Preposition compound stutters (e.g. "into in to" -> "into", "in to into" -> "into", "onto on to" -> "onto")
 PREPOSITION_COMPOUND_STUTTER_REGEX = re.compile(
@@ -184,12 +180,6 @@ AI_MISHEARINGS_REGEX = re.compile(
     re.IGNORECASE
 )
 
-# ASR phonetic mis-hearings of "addressing" (e.g. "needs a dressing" / "needs a. dressing" -> "needs addressing")
-ADDRESSING_MISHEARINGS_REGEX = re.compile(
-    r"\b(needs?|requires?|worth|without|before|after|about|by|for|start(?:ed|s|ing)?|stop(?:ped|s|ing)?)\s+(?:a\s*[.]\s*|a\s+)dressing\b",
-    re.IGNORECASE
-)
-
 # Stray single-consonant microphone click/onset clipping at start of utterance (e.g. "t needs" -> "needs")
 LEADING_STRAY_T_REGEX = re.compile(
     r"^\s*(?:t|\x27t)\s+(needs\b)",
@@ -212,7 +202,7 @@ _MONTH_DAY_FOLLOW_REGEX = re.compile(r"\d{1,2}(?:st|nd|rd|th)?$", re.IGNORECASE)
 
 # Common technical acronyms & proper nouns to preserve casing mid-sentence
 TECHNICAL_ACRONYMS_AND_PROPER_NOUNS = {
-    "I", "vLLM", "NixOS", "PyTorch", "Python", "GitHub", "Git", "WSL", "WSLg",
+    "I", "vLLM", "NixOS", "PyTorch", "Python", "GitHub", "Git", "WSLg",
     "CPU", "GPU", "RAM", "VRAM", "HDMI", "ALSA", "PipeWire", "PortAudio",
     "REST", "API", "LLM", "SLM", "ASR", "JSON", "YAML", "ONNX", "VM", "Cohere",
     "Whisper", "Qwen", "Linux", "Windows", "CUDA", "ID", "UI", "TUI", "CLI",
@@ -934,7 +924,8 @@ def _is_pure_digit_string(tokens):
 
 
 def _parse_clock_time(body):
-    """Parse 'nine thirty' / 'three fifteen' / 'two' as clock time -> '9:30' / '3:15' / '2'."""
+    """Parse 'nine thirty' / 'three fifteen' / 'one oh five' / 'two' as clock time
+    -> '9:30' / '3:15' / '1:05' / '2'."""
     parts = body.split()
     lp = len(parts)
     if lp == 1:
@@ -956,7 +947,50 @@ def _parse_clock_time(body):
         o = _NUMBER_ONES.get(parts[2])
         if h is not None and 1 <= h <= 12 and m2 is not None and o is not None:
             return f"{h}:{m2 + o:02d}"
+        # "one oh five" -> 1:05 (the spoken zero before single-digit minutes)
+        if h is not None and 1 <= h <= 12 and parts[1] in ("oh", "o", "zero") \
+                and o is not None and o < 10:
+            return f"{h}:{o:02d}"
     return None
+
+
+#: A neighbour word is the only evidence allowed to pick a reading: "one forty
+#: nine" on its own is genuinely 1:49, $1.49 or 149, so it is never guessed.
+_CLOCK_TRIGGER_WORDS = frozenset(("at", "around", "until", "till", "til"))
+_MONEY_WORDS = frozenset(("dollars", "dollar", "bucks", "buck", "usd"))
+
+
+def _triggered_clock(body, before, after):
+    """Clock reading of a spoken number, if a neighbour word asks for one.
+
+    "at one forty nine" -> '1:49'; "one forty nine dollars" -> '1.49' (the
+    currency pass below turns that into '$1.49'). One parse, two separators.
+    """
+    clock = _parse_clock_time(_normalize_a_an(body))
+    if clock is None:
+        return None
+    if before in _CLOCK_TRIGGER_WORDS:
+        return clock
+    if after in _MONEY_WORDS:
+        return clock.replace(":", ".")
+    return None
+
+
+#: "$1.49" / "$25.50" / "$350" from what the number pass produced. Fractions
+#: first, because "25 dollars 50" must not be read as a whole number of dollars.
+_MONEY_FRACTION = re.compile(r"(?<![\w$])(\d{1,3})\s+dollars?\s+(\d{1,2})(?!\d)", re.I)
+_MONEY_DOLLAR_CENTS = re.compile(
+    r"(?<![\w$])(?:a|one)\s+dollars?\s+(\d{1,2})(?!\d)", re.I)
+_MONEY_WHOLE = re.compile(
+    r"(?<![\w$])(\d{1,3}(?:\.\d{1,2})?)\s+(?:dollars?|bucks?|usd)(?!\w)", re.I)
+
+
+def _convert_currency(text):
+    """'25 dollars' -> '$25', 'a dollar 49' -> '$1.49', '25 dollars 50' -> '$25.50'."""
+    text = _MONEY_FRACTION.sub(lambda m: f"${m.group(1)}.{int(m.group(2)):02d}", text)
+    text = _MONEY_DOLLAR_CENTS.sub(
+        lambda m: f"$1.{int(m.group(1)):02d}", text)
+    return _MONEY_WHOLE.sub(lambda m: f"${m.group(1)}", text)
 
 
 def _normalize_a_an(phrase):
@@ -978,9 +1012,9 @@ def _convert_number_phrase(m):
     joined = " ".join(lower_tokens)
 
     # Protect ambiguous standalone "one" ("the one", "no one", "one of", "one thing"...)
+    before = m.string[:m.start()].rstrip().rsplit(None, 1)[-1].lower() if m.start() > 0 else ""
+    after = m.string[m.end():].lstrip().split(None, 1)[0].lower() if m.end() < len(m.string) else ""
     if len(lower_tokens) == 1 and lower_tokens[0] == "one":
-        before = m.string[:m.start()].rstrip().rsplit(None, 1)[-1].lower() if m.start() > 0 else ""
-        after = m.string[m.end():].lstrip().split(None, 1)[0].lower() if m.end() < len(m.string) else ""
         if (
             before in _ONE_BEFORE_PROTECT
             or before in _ORDINAL_TO_CARDINAL
@@ -993,6 +1027,14 @@ def _convert_number_phrase(m):
     # Protect ambiguous standalone "o" or "oh" ("the letter O", "O Canada", "O Lord"...)
     if len(lower_tokens) == 1 and lower_tokens[0] in ("o", "oh"):
         return m.group(0)
+
+    # A stated neighbour word picks the clock/money reading of a spoken time
+    # ("at one forty nine" -> 1:49, "one forty nine dollars" -> 1.49). Before
+    # the digit-string collapse, which would make "one oh five" into 105.
+    if len(lower_tokens) > 1:
+        triggered = _triggered_clock(joined, before, after)
+        if triggered is not None:
+            return triggered
 
     # Digit strings / phone numbers (2+ consecutive digit words): "six seven zero" -> "670"
     if len(lower_tokens) >= 2 and _is_pure_digit_string(lower_tokens):
@@ -1181,6 +1223,7 @@ def convert_number_words_to_digits(text: str, text_lower: str | None = None, mod
                 text = _PHONE_NUMBER_GROUP_7.sub(_collapse_phone_7, text)
         return text
     converted = _NUMBER_PHRASE_REGEX.sub(_convert_number_phrase, text)
+    converted = _convert_currency(converted)
     if _DIGIT_STRING_REGEX.search(converted):
         converted = _DIGIT_STRING_REGEX.sub(_expand_digit_string, converted)
     if _ANY_DIGIT_REGEX.search(converted):
@@ -1233,7 +1276,7 @@ _ORDINAL_DIGIT_REGEX = re.compile(r"\b(\d{1,12})(?:st|nd|rd|th)\b", re.IGNORECAS
 # "small" = 0-20; larger isolated numerals (years, versions, quantities) stay digits.
 _SMALL_CARDINAL_MAX = 20
 _STANDALONE_CARDINAL_REGEX = re.compile(
-    r"(?<![\d.,:/\-#$€£])\b(\d{1,2})\b(?!\.\d)(?!:\d)(?!/\d)(?!-\d)"
+    r"(?<![\d.,:/\-#$€£])\b(\d{1,2})\b(?!\.\d)(?!:\d)(?!/\d)(?!-\d)(?!,\d)"
 )
 
 # Preceding words that mean the digits are an identifier, not a count.
@@ -1797,13 +1840,25 @@ def _is_valid_untriggered_serial(raw: str) -> bool:
 
     # Case 1: Mixed letters/NATO and digits (e.g. 'XK94J', 'ABC123', 'WPA2', '45B90', 'F150', 'Hotel 4', 'Kilo 9')
     has_digit = any(t.isdigit() or t.lower() in _DIGIT_WORDS for t in toks)
-    has_letter_or_nato = any((len(t) == 1 and t.isalpha()) or t.lower() in NATO_PHONETIC for t in toks)
+    # A single English word-letter ('a', 'i', 'o') is not evidence of a code.
+    # "oh" means zero, so "oh I see" looked alphanumeric and collapsed to "0I"
+    # - the pronoun beside a number word, destroyed. A real identifier always
+    # has another letter or a NATO word to carry it ('F 1 5 0', 'W P A 2').
+    has_letter_or_nato = any(
+        (len(t) == 1 and t.isalpha() and t.lower() not in _ENGLISH_SINGLE_LETTER_WORDS)
+        or t.lower() in NATO_PHONETIC
+        for t in toks
+    )
     if has_digit and has_letter_or_nato:
         return True
 
-    # Case 2: 2+ NATO words (e.g. 'alpha bravo charlie')
+    # Case 2: 3+ NATO words (e.g. 'alpha bravo charlie'). Two are not enough:
+    # "the delta hotel", "the victor hotel" and "the alpha bravo test" are
+    # ordinary prose, and collapsing them deleted the words the user said.
+    # The triggered path does not consult this function, so "code Sierra
+    # Tango" still collapses.
     nato_count = sum(1 for t in lower_toks if t in NATO_PHONETIC)
-    if nato_count >= 2:
+    if nato_count >= 3:
         return True
 
     # Case 3: 2+ single letters (e.g. 'FBI', 'KGB', 'CPU', 'ABC')
@@ -2072,17 +2127,6 @@ class ContextualRule:
             elif kind == "after":
                 text = pat.sub(lambda m: f"{self.target} {m.group(2)}", text)
         return text
-
-    def to_dict(self) -> dict:
-        d = {"target": self.target, "spoken": self.spoken}
-        if self.triggers_before:
-            d["triggers_before"] = self.triggers_before
-        if self.triggers_after:
-            d["triggers_after"] = self.triggers_after
-        if self.guards:
-            d["guards"] = self.guards
-        return d
-
 
 _CONTEXTUAL_RULES: list[ContextualRule] = []
 
@@ -2391,16 +2435,22 @@ def load_merged_dictionaries() -> tuple[dict[str, str], list[dict[str, Any]]]:
 
     # 3. Personal / local (gitignored) dictionary candidates
     local_candidates = []
+    if per_user_local:
+        local_candidates.append(per_user_local)
     if repo_root:
         local_candidates += [
+            repo_root / "config" / "personal" / "dictionary.yaml",
+            repo_root / "config" / "personal" / "dictionary.local.yaml",
             repo_root / "config" / "dictionary.local.yaml",
             repo_root / "config" / "dictionary.user.yaml",
         ]
-    local_candidates.append(
-        Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "vt" / "dictionary.yaml"
-    )
-    if per_user_local:
-        local_candidates.append(per_user_local)
+    try:
+        from voice_transcriber import paths
+        local_candidates.append(Path(paths.get_data_dir()) / "dictionary.yaml")
+    except Exception:
+        # Without the data-dir resolver, skip this legacy fallback rather than
+        # reading a CWD-relative path (an empty XDG_DATA_HOME used to do that).
+        pass
     for c in local_candidates:
         if c.exists():
             f_map, f_rules = _parse_file(c)
@@ -2819,6 +2869,9 @@ def _strip_segment_sentinels(text: str, replacement: str = " ") -> str:
 
 
 _SENTINEL_RE = re.compile(f"[{SEGMENT_SENTINEL}{SOFT_SEGMENT_SENTINEL}]")
+_FORCED_CHUNK_CAP_RE = re.compile(
+    r"\x1f[ \t]*(Fill(?=[ \t]+up\b)|In(?=[ \t]+(?:the|a|an|my|our|your|their)\b))"
+)
 
 #: Punctuation that ends a sentence.
 _TERMINAL_PUNCT_RE = re.compile(r"[.?!\u2026](?:[\"'\u201d\u2019)\]]+)?$")
@@ -2873,6 +2926,25 @@ def _pause_is_a_boundary(before: str) -> bool:
     if not last:
         return False
     return last not in _CLAUSE_CONTINUATION_WORDS
+
+
+def _normalize_forced_chunk_casing(text: str) -> str:
+    """Repair known chunk-start capitals only inside an unfinished phrase.
+
+    These words are deliberately absent from the global common-word casing
+    list: a title/product named Fill or In keeps its spelling elsewhere. A
+    forced cut after a function word, followed by a familiar continuation
+    ("fill up", "in the"), supplies the extra evidence. Bare names stay intact.
+    Keep the sentinel until the layout stage decides spaces versus line breaks.
+    """
+    def replace(match):
+        before = text[:match.start()].rstrip()
+        if not before or before.rsplit(None, 1)[-1].lower() not in _CLAUSE_CONTINUATION_WORDS:
+            return match.group(0)
+        word = match.group(1)
+        return match.group(0)[:-len(word)] + word.lower()
+
+    return _FORCED_CHUNK_CAP_RE.sub(replace, text)
 
 
 def _effective_structure_mode(structure_mode: str | None) -> str:
@@ -2990,13 +3062,32 @@ def get_cleanup_mode() -> str:
     return _CLEANUP_MODE
 
 
+_LANGUAGE = "en"
+
+
+def normalize_language(value) -> str:
+    """Canonical primary language subtag (``en-US`` -> ``en``)."""
+    text = str(value or "en").strip().lower().replace("_", "-")
+    return text.split("-", 1)[0] or "en"
+
+
+def set_language(value) -> str:
+    global _LANGUAGE
+    _LANGUAGE = normalize_language(value)
+    return _LANGUAGE
+
+
+def get_language() -> str:
+    return _LANGUAGE
+
+
 def _removes_noise() -> bool:
     """False only in "off": may the pass delete anything at all."""
     return _CLEANUP_MODE != "off"
 
 
 # ---------------------------------------------------------------------------
-# Optional on-device formatter (docs/plan-on-device-formatter.md)
+# Optional on-device formatter (the formatter design plan)
 # ---------------------------------------------------------------------------
 # Off by default, and `off` means byte-identical: this stage is a pure
 # pass-through unless the user both enabled the formatter and left cleanup on.
@@ -3063,6 +3154,7 @@ def get_formatter_settings() -> dict:
 # without teaching ``apply_settings_from_config`` to publish it fails that test,
 # instead of the setting silently reaching only one of the two ``t2`` paths.
 CONFIG_MIRRORED_SETTERS = (
+    ("language", set_language),
     ("number_mode", set_number_digits_mode),
     ("serial_collapse", set_serial_collapse),
     ("spell_command", set_spell_command),
@@ -3081,6 +3173,7 @@ CONFIG_MIRRORED_SETTERS = (
 
 def apply_settings_from_config(
     *,
+    language=None,
     number_mode=None,
     serial_collapse=None,
     spell_command=None,
@@ -3109,6 +3202,8 @@ def apply_settings_from_config(
     reset path deliberately omits, so ``dictionary=None`` (and
     ``dictionary_file=None``) leaves it untouched rather than clearing it.
     """
+    if language is not None:
+        set_language(language)
     if number_mode is not None:
         set_number_digits_mode(number_mode)
     if serial_collapse is not None:
@@ -3224,13 +3319,14 @@ def normalize_clock_spacing(text: str) -> str:
     return _CLOCK_AMPM_REGEX.sub(r"\1 \2", text)
 
 
-def clean_speech_transcription(
+def _clean_speech_transcription_impl(
     text: str,
     skip_slm: bool = False,
     punctuation_mode: str | None = None,
     is_intermediate: bool = False,
     structure_mode: str | None = None,
-    cleanup_mode: str | None = None,
+    language: str | None = None,
+    clear_speech: bool = False,
 ) -> str:
     """
     Cleans raw speech transcription text of ASR artifacts, false sentence breaks,
@@ -3246,14 +3342,15 @@ def clean_speech_transcription(
     # First use: auto-detect and load the dictionary now rather than at import.
     _auto_load_dictionary_if_needed()
 
-    # The argument wins over the module global, so a caller can pin the mode for a
-    # single utterance the way the tests do.
-    if cleanup_mode is not None:
-        set_cleanup_mode(cleanup_mode)
+    eff_language = normalize_language(language if language is not None else _LANGUAGE)
+    english = eff_language == "en"
 
     # 0. Microphone-pause boundaries from the micro-batcher, resolved before any
     #    other rule sees the text (a pause is the strongest boundary cue we have).
-    if SEGMENT_SENTINEL in text or SOFT_SEGMENT_SENTINEL in text:
+    has_forced_boundary = SOFT_SEGMENT_SENTINEL in text
+    if SEGMENT_SENTINEL in text or has_forced_boundary:
+        if english and has_forced_boundary:
+            text = _normalize_forced_chunk_casing(text)
         text = _resolve_segment_sentinels(text, structure_mode, is_intermediate)
 
     # Hot-reload dictionary if files were modified on disk (~1 us check)
@@ -3265,14 +3362,14 @@ def clean_speech_transcription(
     # 0. Verbal self-corrections ("Tuesday, no sorry, Wednesday" -> "Wednesday").
     #    "full" only: dropping retracted words is a rewrite of what was said, so
     #    "artifacts" leaves it verbatim.
-    if _resolves_corrections():
+    if english and _resolves_corrections():
         new_cleaned = process_verbal_retractions(cleaned, cleaned_lower)
         if new_cleaned is not cleaned:
             cleaned = new_cleaned
             cleaned_lower = cleaned.lower()
 
     # 0a. Hesitation filler ("uh", "um") is noise, not a correction.
-    if _removes_noise() and ("um" in cleaned_lower or "uh" in cleaned_lower or "ah" in cleaned_lower or
+    if english and _removes_noise() and ("um" in cleaned_lower or "uh" in cleaned_lower or "ah" in cleaned_lower or
         " er" in cleaned_lower or "er " in cleaned_lower or cleaned_lower.startswith("er") or cleaned_lower.endswith("er")):
         if FILLER_WORDS_REGEX.search(cleaned):
             cleaned = FILLER_WORDS_REGEX.sub(" ", cleaned)
@@ -3281,24 +3378,18 @@ def clean_speech_transcription(
     # 0b. Recover the "AI" acronym from common ASR mis-hearings ("a eyes" -> "AI").
     #     Gated like its neighbours: it deletes the "a", so "off" must leave the
     #     words exactly as they were spoken.
-    if _removes_noise() and "eyes" in cleaned_lower:
+    if english and _removes_noise() and "eyes" in cleaned_lower:
         cleaned = AI_MISHEARINGS_REGEX.sub("AI", cleaned)
         cleaned_lower = cleaned.lower()
 
     # 0c. Scrub stray microphone click / onset consonant clipping before words ("t needs" -> "needs")
-    if _removes_noise() and (cleaned_lower.startswith("t ") or cleaned_lower.startswith("'t ")):
+    if english and _removes_noise() and (cleaned_lower.startswith("t ") or cleaned_lower.startswith("'t ")):
         cleaned = LEADING_STRAY_T_REGEX.sub(r"\1", cleaned)
-        cleaned_lower = cleaned.lower()
-
-    # 0d. Recover phonetic mis-hearings of "addressing" ("needs a. dressing" / "needs a dressing" -> "needs addressing").
-    #     Gated like 0b: it drops the "a", so "off" leaves the words alone.
-    if _removes_noise() and "dressing" in cleaned_lower:
-        cleaned = ADDRESSING_MISHEARINGS_REGEX.sub(r"\1 addressing", cleaned)
         cleaned_lower = cleaned.lower()
 
     # 0. Optional vLLM / SLM rewrite pass. Its contract is retraction + filler
     #    removal, so it belongs to "full": no mode may rewrite words otherwise.
-    if not skip_slm and _resolves_corrections() and os.environ.get("VT_ENABLE_SLM", "0") == "1":
+    if english and not skip_slm and _resolves_corrections() and os.environ.get("VT_ENABLE_SLM", "0") == "1":
         # Imported here, not at module scope: the SLM client is the only HTTP
         # client in this package, and post_processor must stay import-safe
         # offline (tests/shared/test_offline_import.py).
@@ -3307,12 +3398,12 @@ def clean_speech_transcription(
         cleaned_lower = cleaned.lower()
 
     # 1. Hallucination and trailing muttering stripping
-    if _removes_noise() and ("watching" in cleaned_lower or "subtitles" in cleaned_lower or "subscribe" in cleaned_lower or "==" in cleaned_lower):
+    if english and _removes_noise() and ("watching" in cleaned_lower or "subtitles" in cleaned_lower or "subscribe" in cleaned_lower or "==" in cleaned_lower):
         for pat in HALLUCINATION_PATTERNS:
             cleaned = pat.sub("", cleaned)
         cleaned_lower = cleaned.lower()
 
-    if _removes_noise() and ("oop" in cleaned_lower or "whoop" in cleaned_lower or "never" in cleaned_lower):
+    if english and _removes_noise() and ("oop" in cleaned_lower or "whoop" in cleaned_lower or "never" in cleaned_lower):
         if cleaned_lower.rstrip(" .?!,;:").endswith(("oops", "whoops", "oopsy", "whoopsy", "oop", "opps", "nevermind", "never mind")):
             def _drop_muttering(m):
                 # A real sentence end stays ("deploy. never mind" -> "deploy."); a
@@ -3329,9 +3420,12 @@ def clean_speech_transcription(
             cleaned = STANDALONE_MUTTERINGS_REGEX.sub("", cleaned)
             cleaned_lower = cleaned.lower()
 
-    if _removes_noise() and len(cleaned) <= 40:
+    if english and _removes_noise() and len(cleaned) <= 40:
         stripped_h = cleaned.strip(" .?!").lower()
-        if stripped_h in ("you", "bye", "thank you", "thanks", "subtitles", "shh", "shhh", "ptl"):
+        # "Thank you." is also a thing people say: the reply-like ones survive
+        # when the audio was clearly somebody speaking.
+        if stripped_h in ("subtitles", "shh", "shhh", "ptl") or (
+                not clear_speech and stripped_h in ("you", "bye", "thank you", "thanks")):
             return ""
 
     # If the text was reduced to only punctuation / whitespace, return empty
@@ -3339,19 +3433,19 @@ def clean_speech_transcription(
         return ""
 
     # 2 & 3. Deduplicate repeated words across punctuation & direct filler stutters
-    has_punct_cand, has_direct = _check_stutters(cleaned_lower) if _removes_noise() else (False, False)
+    has_punct_cand, has_direct = _check_stutters(cleaned_lower) if (english and _removes_noise()) else (False, False)
     if has_punct_cand and any(p in cleaned for p in ".-"):
         cleaned = STUTTER_PUNCT_REGEX.sub(_collapse_stutter_punct, cleaned)
     if has_direct:
         cleaned = STUTTER_DIRECT_REGEX.sub(r"\1", cleaned)
-    if _removes_noise() and "to" in cleaned_lower and ("into" in cleaned_lower or "onto" in cleaned_lower or "in to" in cleaned_lower or "on to" in cleaned_lower):
+    if english and _removes_noise() and "to" in cleaned_lower and ("into" in cleaned_lower or "onto" in cleaned_lower or "in to" in cleaned_lower or "on to" in cleaned_lower):
         cleaned = PREPOSITION_COMPOUND_STUTTER_REGEX.sub(lambda m: "into" if "into" in m.group(0).lower() else "onto", cleaned)
 
     # 4-9. Sentence boundary & clause linking fixes
     if any(p in cleaned for p in ".?!"):
         cleaned = PERIOD_NO_SPACE_REGEX.sub(_normalize_period_no_space, cleaned)
 
-    if MID_SENTENCE_BOUNDARY_REGEX.search(cleaned):
+    if english and MID_SENTENCE_BOUNDARY_REGEX.search(cleaned):
         has_period = "." in cleaned
 
         # 4. Fix isolated single-word discourse markers (e.g. "So. I am" -> "So, I am", "Yeah. Revert" -> "Yeah, revert")
@@ -3406,23 +3500,27 @@ def clean_speech_transcription(
 
     # 10b. Convert spoken number words to digits ("twenty five" -> "25", phone digit strings, ...)
     _num_mode = _effective_number_mode()
-    cleaned = convert_number_words_to_digits(cleaned, cleaned_lower, mode=_num_mode)
+    if english:
+        cleaned = convert_number_words_to_digits(cleaned, cleaned_lower, mode=_num_mode)
 
     # 10c. Spell out ordinal digits & small standalone cardinals ("the 5th item" -> "the fifth item")
-    cleaned = expand_digits_to_words(cleaned, mode=_num_mode)
+    if english:
+        cleaned = expand_digits_to_words(cleaned, mode=_num_mode)
 
     # 10d. Normalize spoken dates so the day is always an ordinal numeral ("October twentieth" -> "October 20th")
-    cleaned = format_dates(cleaned, mode=_num_mode)
+    if english:
+        cleaned = format_dates(cleaned, mode=_num_mode)
 
     # 11. Normalize standalone I and contractions
-    if "i" in cleaned:
+    if english and "i" in cleaned:
         if " i " in cleaned or cleaned.startswith("i ") or cleaned.endswith(" i") or STANDALONE_I_REGEX.search(cleaned):
             cleaned = STANDALONE_I_REGEX.sub("I", cleaned)
         if "i'" in cleaned:
             cleaned = CONTRACTION_I_REGEX.sub(r"I\1", cleaned)
 
     # 12. Normalize mid-sentence random capitalizations
-    cleaned = normalize_mid_sentence_casing(cleaned)
+    if english:
+        cleaned = normalize_mid_sentence_casing(cleaned)
 
     # 13c. Apply legacy homophone repair patterns if configured
     if HOMOPHONE_REPAIR_PATTERNS:
@@ -3446,21 +3544,24 @@ def clean_speech_transcription(
             logger.debug("dictionary -> (%r, %r)", _before, cleaned)
 
     # 13f. Clean spoken Unix file paths and subnet notation
-    if "slash" in cleaned_lower or " dot " in cleaned_lower:
+    if english and ("slash" in cleaned_lower or " dot " in cleaned_lower):
         cleaned = clean_spoken_paths(cleaned)
 
     # 13g. Process verbal spell commands ("spell C A T" -> "CAT")
-    cleaned = process_spell_commands(cleaned)
+    if english:
+        cleaned = process_spell_commands(cleaned)
 
     # 13h. Process serial numbers, model codes, and NATO phonetic strings ("X K 9 4 J" -> "XK94J")
-    cleaned = process_serial_numbers(cleaned)
+    if english:
+        cleaned = process_serial_numbers(cleaned)
 
     # 13h2. Process spoken dashes in model codes and hostnames ("LAP dash V" -> "LAP-V")
-    if "dash" in cleaned_lower or "hyphen" in cleaned_lower:
+    if english and ("dash" in cleaned_lower or "hyphen" in cleaned_lower):
         cleaned = process_spoken_dashes(cleaned)
 
     # 13i. Convert spoken quotation marks ("he said quote hello unquote" -> 'he said "hello"')
-    cleaned = process_spoken_quotes(cleaned)
+    if english:
+        cleaned = process_spoken_quotes(cleaned)
 
     cleaned = cleaned.strip()
     if not cleaned or not cleaned.strip(".,!?;: \t\n\r"):
@@ -3475,7 +3576,7 @@ def clean_speech_transcription(
                 if len(cleaned.split(None, 3)) >= 3:
                     cleaned += "."
 
-    # 14b. Optional on-device formatter (docs/plan-on-device-formatter.md).
+    # 14b. Optional on-device formatter (the formatter design plan).
     #      Placed last among the deterministic stages so the model sees finished
     #      text and never has to guess at what a regex already handles; the
     #      structure stage below still owns layout and the punctuation preset
@@ -3492,7 +3593,8 @@ def clean_speech_transcription(
     #      sit *after* the formatter, or it never sees what the model produced;
     #      it is unconditional so the formatter-off path is covered too. Not gated
     #      by cleanup_mode: this is how text *looks*, not which words survive.
-    cleaned = normalize_clock_spacing(cleaned)
+    if english:
+        cleaned = normalize_clock_spacing(cleaned)
 
     # 15. Structured output: spoken lists become bullets, spoken layout cues
     #     become breaks. Runs before the punctuation preset, which preserves
@@ -3505,3 +3607,32 @@ def clean_speech_transcription(
         cleaned = apply_punctuation_mode(cleaned, mode=punctuation_mode)
 
     return cleaned
+
+
+def clean_speech_transcription(
+    text: str,
+    skip_slm: bool = False,
+    punctuation_mode: str | None = None,
+    is_intermediate: bool = False,
+    structure_mode: str | None = None,
+    cleanup_mode: str | None = None,
+    language: str | None = None,
+    clear_speech: bool = False,
+) -> str:
+    """Clean a transcript with a per-call cleanup mode without leaking state."""
+    global _CLEANUP_MODE
+    previous_cleanup = _CLEANUP_MODE
+    if cleanup_mode is not None:
+        _CLEANUP_MODE = normalize_cleanup_mode(cleanup_mode)
+    try:
+        return _clean_speech_transcription_impl(
+            text,
+            skip_slm=skip_slm,
+            punctuation_mode=punctuation_mode,
+            is_intermediate=is_intermediate,
+            structure_mode=structure_mode,
+            language=language,
+            clear_speech=clear_speech,
+        )
+    finally:
+        _CLEANUP_MODE = previous_cleanup

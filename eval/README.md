@@ -9,12 +9,23 @@ replacing the meaningless 11-clean-clip smoke test.
 - **`score_diarization.py`** — scores **speaker diarization** (DER) on a committed
   synthetic fixture; see [Diarization (DER)](#diarization-der--evalscore_diarizationpy).
 - **`diarization/`** — the tracked diarization fixture (WAV + RTTM + generator).
+- **`devvocab/`** — developer-vocabulary evaluation on your own recordings; see
+  [devvocab/README.md](devvocab/README.md).
 - **`pinned_ids.json`** — the pinned source-sample ids that make network selection
   reproducible.
 - **`data/`** — generated audio. **Never committed** (see `data/.gitignore`, which
   ignores everything except itself).
 
 ## Slices and counts (154 clips total)
+
+Evaluation uses the application's `auto`/`words`/`digits` number-mode vocabulary
+and defaults to `auto` when config is absent. `--number-digits` forces `digits`;
+`--no-number-digits` forces `words`. Result metadata records exact `number_mode`
+and retains the older Boolean `number_digits` field for compatibility. Older
+runs that Boolean-cast a saved string may have used the wrong mode and should
+not be treated as matched-config baselines. `--raw-numbers` only changes score
+normalization, not recognition or formatting; punctuation/case fidelity needs
+separate scoring. Reference-text checks are not new ASR/WER measurements.
 
 | slice | n | what it is | source |
 |---|---|---|---|
@@ -164,33 +175,37 @@ reference is empty); it is reported only via the hallucination rate.
 
 ## Baseline (reference machine, CPU, `VT_INT8_DYNAMIC=1`)
 
-Regenerated 2026-10-09 with `number_digits=false`, `skip_slm=True`, 100 ms blocks,
-all 154 clips, `eval/results.json`. The exact command and all settings are recorded
+Regenerated 2026-12-24 with `number_digits=false`, `skip_slm=True`, 100 ms blocks,
+4 CPU threads, all 154 clips, `eval/results.json`. The exact command and all settings are recorded
 in `results.json` → `meta` (`backend`, `int8_dynamic`, `number_digits`, `blocks_ms`,
 `skip_slm`, `git_rev`, `config_source`, `invocation`, `env`, `reproduce`), so the
 baseline is self-describing rather than depending on this paragraph:
 
 ```bash
-nix develop --command env PYTHONPATH=$PWD/src VT_INT8_DYNAMIC=1 \
+nix develop --command env PYTHONPATH=$PWD/src VT_INT8_DYNAMIC=1 OMP_NUM_THREADS=4 \
   python eval/score.py --backend cohere --int8 --no-number-digits \
   --blocks-ms 100 --json eval/results.json
 ```
 
-| slice | n | WER | CER | exact | latency |
-|---|---|---|---|---|---|
-| clean | 44 | 2.07% | 0.72% | 81.82% | 0.42 s |
-| accented | 22 | 9.42% | 3.65% | 36.36% | 0.41 s |
-| noisy | 24 | 2.73% | 1.58% | 75.00% | 0.38 s |
-| long | 12 | 2.19% | 0.75% | 33.33% | 1.54 s |
-| technical | 28 | 4.52% | 2.07% | 82.14% | 0.45 s |
-| technical_noisy | 12 | 0.64% | 0.25% | 91.67% | 0.48 s |
-| **overall (speech)** | **142** | **3.57%** | **1.43%** | **70.42%** | |
-| silence | 12 | — | — | — | hallucination **0/12** |
+| slice | n | WER | CER | exact |
+|---|---|---|---|---|
+| clean | 44 | 2.07% | 0.79% | 79.55% |
+| accented | 22 | 8.21% | 3.05% | 36.36% |
+| noisy | 24 | 3.01% | 1.64% | 75.00% |
+| long | 12 | 1.92% | 0.66% | 33.33% |
+| technical | 28 | 4.52% | 2.40% | 78.57% |
+| technical_noisy | 12 | 0.64% | 0.25% | 91.67% |
+| **overall (speech)** | **142** | **3.35%** | **1.39%** | **69.01%** |
+| silence | 12 | — | — | hallucination **0/12** |
+
+The thread count changes int8 arithmetic enough to move a few transcripts: the
+same code scored 3.46% overall WER on this host's default thread count. Treat
+differences of about 0.1 points as noise unless the thread counts match.
 
 > The previous baseline recorded **5.10%** WER with `git_rev` unrecorded. It no longer
 > reproduced: 85 of 154 hypotheses changed with the refs identical, because the app
 > (post-processor / chunker) improved underneath it. The table above is the
-> current, reproducing number. See `docs/TODO-parity.md` §4E.
+> current, reproducing number. See the parity tracker §4E.
 >
 > `normalize()` used to call `post_processor.set_number_digits_enabled(True)` and
 > never restore it, so in a `number_digits=false` run only clip 1 was actually
@@ -202,8 +217,9 @@ nix develop --command env PYTHONPATH=$PWD/src VT_INT8_DYNAMIC=1 \
 > 69.72%→70.42%. The `long` slice did not move. Pinned by
 > `tests/shared/test_eval_score.py`.
 
-Latency is per-clip wall time (after model load) and is shown only as context;
-this harness is about accuracy, not a latency benchmark.
+This harness is about accuracy, not latency. The latencies in the current
+`results.json` were recorded at low priority on a busy machine, so do not quote
+them.
 
 ## Review report (human-verifiable, no model run)
 

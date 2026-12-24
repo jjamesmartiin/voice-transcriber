@@ -20,8 +20,11 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 PY_TUI = REPO_ROOT / "src" / "voice_transcriber" / "tui.py"
+PY_INIT = REPO_ROOT / "src" / "voice_transcriber" / "__init__.py"
 RUST_MAIN = REPO_ROOT / "tui-rs" / "src" / "main.rs"
 FLAKE = REPO_ROOT / "flake.nix"
+PYPROJECT = REPO_ROOT / "pyproject.toml"
+APPSTREAM = REPO_ROOT / "packaging" / "linux" / "io.github.jjamesmartiin.voice-transcriber.appdata.xml"
 
 #: The frontend crate keeps its own version and must NOT be confused with the
 #: app version (it is declared in flake.nix next to `pname = "vt-tui"`).
@@ -78,6 +81,38 @@ def test_crate_version_is_kept_separate():
 
 def test_version_looks_like_semver():
     assert re.fullmatch(r"\d+\.\d+\.\d+", _python_version()), _python_version()
+
+
+def test_package_version_matches_the_frontends():
+    package_version = _first(r'__version__ = "([^"]+)"', PY_INIT)
+    assert package_version == _python_version(), (
+        f"voice_transcriber.__version__ is {package_version} but the frontends "
+        f"report {_python_version()}"
+    )
+
+
+def test_pyproject_version_matches_the_frontends():
+    match = re.search(
+        r'(?ms)^\[project\].*?^version = "([^"]+)"',
+        _read(PYPROJECT),
+    )
+    assert match, "could not find the project version in pyproject.toml"
+    assert match.group(1) == _python_version()
+
+
+def test_appstream_latest_release_matches_the_frontends():
+    appstream = _read(APPSTREAM)
+    releases = re.findall(r'<release version="([^"]+)"', appstream)
+    assert releases, "AppStream metadata has no <release> entries"
+    assert releases[0] == _python_version(), (
+        f"the newest AppStream release is {releases[0]} but the app reports "
+        f"{_python_version()}"
+    )
+
+
+def test_nixpkgs_expression_version_matches_the_frontends():
+    package_nix = _read(REPO_ROOT / "packaging" / "nix" / "package.nix")
+    assert f'version = "{_python_version()}";' in package_nix
 
 
 @pytest.mark.parametrize("surface", ["python", "rust"])

@@ -5,7 +5,7 @@ Everything here is model-free and device-free: the new
 ``voice_transcriber.meeting`` module is exercised through its injected capture
 and audio-consumer seams, so the state machine, the spill buffer and the
 progress arithmetic are all proven without a microphone and without the
-~50 MB of diarization weights (``docs/plan-diarization.md`` sec 9).
+~50 MB of diarization weights (the diarization design plan sec 9).
 
 Hermeticity: ``tests/shared/conftest.py`` blocks real non-loopback connects, and
 the synthetic capture below never opens a PortAudio stream.
@@ -610,6 +610,69 @@ def test_meeting_control_lifecycle(tmp_path, monkeypatch):
         t2.set_meeting("off")
 
 
+def test_meeting_control_start_wires_the_live_view(tmp_path, monkeypatch):
+    """``meeting-start`` must start the live transcript batcher, like the
+    settings-modal action; otherwise a scripted capture shows only a timer."""
+    import t2
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    t2.set_meeting("on")
+    capture = SyntheticCapture([_audio_seconds(0.05, sample_rate=1000)])
+    engine.meeting = meeting.MeetingSession(
+        sample_rate=1000, capture=capture, directory=str(tmp_path / "meetings")
+    )
+    (tmp_path / "meetings").mkdir()
+    started, stopped = [], []
+    monkeypatch.setattr(
+        engine, "_start_meeting_live_batcher", lambda: started.append(True)
+    )
+    monkeypatch.setattr(
+        engine, "_stop_meeting_live_batcher", lambda: stopped.append(True)
+    )
+    try:
+        engine.handle_control("meeting-start", {})
+        assert started == [True], "control start skipped the live view"
+        assert capture.ready.wait(5.0)
+
+        engine.handle_control("meeting-stop", {})
+        assert engine.meeting.wait(5.0)
+        assert stopped == [True], "control stop left the live view running"
+    finally:
+        t2.set_meeting("off")
+
+
+def test_meeting_state_transitions_arm_and_cancel_the_watchdog(tmp_path, monkeypatch):
+    """A TUI-started capture must arm the same ceiling as a control start.
+
+    Periodic ticker callbacks repeat state="recording"; only the entry into
+    recording may arm, or every tick would extend the deadline.
+    """
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import main
+
+    engine = main.SimpleVoiceTranscriber.__new__(main.SimpleVoiceTranscriber)
+    engine.tui = MagicMock()
+    engine.control_server = MagicMock()
+    recording = SimpleNamespace(state="recording", elapsed_s=0.0, progress_pct=0)
+    processing = SimpleNamespace(state="processing", elapsed_s=0.0, progress_pct=10)
+
+    engine._on_meeting_change(recording)
+    engine._on_meeting_change(recording)  # ticker repeat must not re-arm
+    engine._on_meeting_change(processing)
+    engine._on_meeting_change(SimpleNamespace(state="idle", elapsed_s=0.0, progress_pct=100))
+
+    assert engine.control_server.note_meeting_started.call_count == 1
+    assert engine.control_server.note_meeting_stopped.call_count == 1
+    phases = [
+        call.kwargs.get("phase")
+        for call in engine.tui.update_state.call_args_list
+        if call.args and call.args[0] == "MEETING"
+    ]
+    assert "recording" in phases and "processing" in phases
+
+
 def test_meeting_stop_when_idle_is_an_error(tmp_path, monkeypatch):
     engine = _make_engine(tmp_path, monkeypatch)
     engine.meeting = meeting.MeetingSession(sample_rate=1000)
@@ -723,4 +786,3 @@ def test_meeting_off_does_not_touch_the_dictation_path(tmp_path, monkeypatch):
         assert list(meetings_dir.iterdir()) == []
     finally:
         t2.set_meeting("off")
-

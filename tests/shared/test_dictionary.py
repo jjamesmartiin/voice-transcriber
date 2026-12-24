@@ -244,6 +244,24 @@ def test_gitea_variants_are_safe_and_get_tea_is_untouched():
     assert "get tea" in drink.lower()
 
 
+def test_shipped_dictionary_preserves_kyrie_irving():
+    """Kyrie Irving in the shipped dictionary preserves the basketball player."""
+    repo_root = Path(__file__).resolve().parents[2]
+    post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
+    assert "Kyrie Irving" in post_processor.clean_speech_transcription("did you see kyrie irving play", skip_slm=True)
+
+
+def test_personal_subrepo_dictionary_discovery(tmp_path, monkeypatch):
+    """Personal dictionary in config/personal/ is discovered and merged with common."""
+    import dictionary
+    personal_dir = tmp_path / "config" / "personal"
+    personal_dir.mkdir(parents=True)
+    (personal_dir / "dictionary.yaml").write_text("dictionary:\n  'kyrie': 'Kairi'\n", encoding="utf-8")
+    monkeypatch.setattr(dictionary, "find_repo_root", lambda: tmp_path)
+    assert dictionary.get_local_dictionary_path() == (personal_dir / "dictionary.yaml").resolve()
+
+
+
 def test_dictionary_module_cli_and_helpers(tmp_path):
     import dictionary
     custom_yaml = tmp_path / "custom_dict.yaml"
@@ -373,7 +391,7 @@ dictionary:
     local_file = tmp_path / "config" / "dictionary.local.yaml"
     local_file.write_text("""
 dictionary:
-  home dash james m5: home-jamesm5
+  home dash lab five: home-lab5
   server one: MyCustomServer
 """)
 
@@ -383,17 +401,17 @@ dictionary:
     merged_map, _, sources = dictionary.load_merged_dictionary()
     assert merged_map["kubernetes"] == "Kubernetes"
     assert sources["kubernetes"] == "common"
-    assert merged_map["home dash james m5"] == "home-jamesm5"
-    assert sources["home dash james m5"] == "local"
+    assert merged_map["home dash lab five"] == "home-lab5"
+    assert sources["home dash lab five"] == "local"
     # Local overrides common
     assert merged_map["server one"] == "MyCustomServer"
     assert sources["server one"] == "local"
 
     post_processor.set_custom_dictionary(merged_map)
     res = post_processor.clean_speech_transcription(
-        "i deployed kubernetes on home dash james m5 and server one"
+        "i deployed kubernetes on home dash lab five and server one"
     )
-    assert res == "I deployed Kubernetes on home-jamesm5 and MyCustomServer."
+    assert res == "I deployed Kubernetes on home-lab5 and MyCustomServer."
 
 
 def test_packaged_install_applies_a_cli_added_dictionary(tmp_path, monkeypatch):
@@ -607,3 +625,23 @@ def test_a_contextual_rule_with_a_trigger_still_saves(tmp_path):
     )
     rules = dictionary.load_contextual_rules(target)
     assert rules and rules[0]["target"] == "Gitea"
+
+
+def test_bundled_dictionary_matches_the_tracked_common_dictionary():
+    """Packaged installs read the bundled copy; a drift would change their vocabulary."""
+    from pathlib import Path
+    import dictionary
+
+    repo = Path(__file__).resolve().parents[2]
+    bundled = Path(dictionary.__file__).resolve().parent / "data" / "dictionary.yaml"
+    assert bundled.read_bytes() == (repo / "config" / "dictionary.yaml").read_bytes()
+
+
+def test_packaged_install_seeds_the_common_dictionary(monkeypatch, tmp_path):
+    import dictionary
+
+    monkeypatch.setattr(dictionary, "find_repo_root", lambda: None)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    path = dictionary.get_common_dictionary_path()
+    assert path.exists()
+    assert "NixOS" in path.read_text(encoding="utf-8")

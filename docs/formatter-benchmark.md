@@ -1,7 +1,7 @@
 # On-device formatter — S1-mini end-to-end benchmark (C2 / M2)
 
 **Measured:** 2026-10-09 · **branch:** `work/c2-e2e` · **owner:** milestone C2/M2
-**Plan:** [`docs/plan-on-device-formatter.md`](plan-on-device-formatter.md) §4 (acceptance),
+**Plan:** the formatter design plan §4 (acceptance),
 §5.3 (prompt contract), §8 (guardrails), §9 (latency budget).
 **Conclusion up front:** the model works and answers every fixture correctly, and a warm
 `llama-server` costs **0.13–0.44 s** per utterance. But **two bugs in files this milestone
@@ -104,10 +104,10 @@ No fixture produced invented content, a summary, or a refusal. The failures are
 
 ---
 
-## 3. Blockers found — **both fixed in `ceb42d0`**
+## 3. Blockers found — **both fixed in `cbcd185`**
 
 > **Status (2026-10-08):** both blockers below were real and both are now fixed on
-> `main` in `ceb42d0`, exactly as suggested, with regression tests. The sections are
+> `main` in `cbcd185`, exactly as suggested, with regression tests. The sections are
 > kept as written because they are the reproduction record.
 >
 > Consequence worth knowing: before the fix, a **guardrail rejection was
@@ -167,7 +167,7 @@ acceptance criterion is only met at the model level, not at the rendered level.
 
 ### 3.3 What still differs from Wispr — cosmetic, and one open decision
 
-After `ceb42d0` the pipeline returns the model's real answer for all four fixtures, so
+After `cbcd185` the pipeline returns the model's real answer for all four fixtures, so
 these are deviations in *rendering*, not answers being discarded:
 
 | fixture | ours | Wispr | kind |
@@ -182,7 +182,7 @@ the xfail markers may just be too strict. The third is **not** covered by that r
 the model sentence-cases each list item where Wispr keeps the spoken case.
 
 Whether sentence-casing list items is a defect or an improvement is a product call, not a
-measurement, and it is tracked as an open parity decision in `docs/TODO-parity.md`. Note
+measurement, and it is tracked as an open parity decision in the parity tracker. Note
 the two fixtures disagree about which we'd want: capitalising bullet items is conventional
 style, but the plan's criterion is literal equality with Wispr.
 
@@ -311,4 +311,4 @@ finaliser, and leaves no stray process (verified: `ps -ef | grep -F llama-server
   ASR time is not included in any number above. The `%` of SLA figures are the
   formatter's share of the 1.5 s gate only.
 * **Did not measure GPU offload.** CPU only (Radeon 890M present but not exercised).
-* **Did not measure Windows/WSL.** Linux only, as C2/M2 scoped.
+* **Did not measure Windows or macOS.** Linux only, as C2/M2 scoped.

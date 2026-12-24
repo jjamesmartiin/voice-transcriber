@@ -36,6 +36,14 @@ config/dictionary.local.json
 config/dictionary.user.yaml
 config/dictionary.user.yml
 config/dictionary.user.json
+config/personal/
+config/personal-dictionary/
+personal/
+# Personal voice-command allowlists (may contain private paths/actions).
+/commands.yaml
+/commands.yml
+config/commands.yaml
+config/commands.yml
 
 # Lifetime dictation stats (src/voice_transcriber/stats.py). They live in the
 # per-user data dir (~/.local/share/vt/stats.json, %LOCALAPPDATA%\vt\stats.json)
@@ -49,6 +57,14 @@ stats.json
 # committed.
 /meetings/
 
+# Private dictation-history datasets: audio, original transcripts, corrections,
+# and exports belong together under these directories, never in source control.
+dictation-history/
+dictation-history-exports/
+# Diagnostic logs, including rotated vt.log.1 etc.
+*.log
+*.log.[0-9]*
+
 __pycache__/
 *.pyc
 # Line coverage output (docs/test-coverage.md). Same reason as the pytest cache:
@@ -56,3 +72,10 @@ __pycache__/
 .coverage
 .coverage.*
 htmlcov/
+
+# Local audit/verification scratch space: disposable test logs, build output,
+# and dry-run artifacts. Never committed, never read by the app.
+/.scratch/
+
+# Agent worktrees and local tool state
+.claude/

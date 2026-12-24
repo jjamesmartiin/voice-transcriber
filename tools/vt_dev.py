@@ -32,7 +32,7 @@ IS_WINDOWS = os.name == "nt"
 IS_DARWIN = sys.platform == "darwin"
 
 _VALID_TIERS = ("all", "shared", "platform", "e2e", "model", "perf", "verify",
-                "fast", "latency", "benchmark", "windows", "linux", "macos", "wsl")
+                "fast", "latency", "benchmark", "windows", "linux", "macos")
 
 _COLOR = sys.stdout.isatty()
 
@@ -384,7 +384,12 @@ def cmd_run(args: list[str]) -> int:
         os.environ["VT_AUTO_DOWNLOAD_MODEL"] = "0"
     py = launch_python(venv_override)
     env = dict(os.environ)
-    env["PYTHONPATH"] = str(SRC_DIR) + os.pathsep + env.get("PYTHONPATH", "")
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        str(SRC_DIR) + os.pathsep + existing_pythonpath
+        if existing_pythonpath
+        else str(SRC_DIR)
+    )
     env.setdefault("PIP_DISABLE_PIP_VERSION_WARNING", "1")
     env.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -406,18 +411,7 @@ def platform_tier() -> tuple[str, str]:
         return "tests/windows", "Windows"
     if IS_DARWIN:
         return "tests/macos", "macOS"
-    in_wsl = bool(os.environ.get("WSL_DISTRO_NAME")) or \
-        Path("/mnt/wslg").exists() or "microsoft" in _proc_version()
-    if in_wsl:
-        return "tests/wsl", "WSL"
     return "tests/linux", "Linux"
-
-
-def _proc_version() -> str:
-    try:
-        return Path("/proc/version").read_text(errors="replace").lower()
-    except OSError:
-        return ""
 
 
 def ensure_dev_tool(py: Path, module: str, label: str, no_dev: bool) -> bool:
@@ -477,7 +471,7 @@ def cmd_test(args: list[str]) -> int:
         targets = [plat_tier]
     elif tier == "workspace" or tier == "all":
         targets = ["tests/shared", plat_tier]
-    elif tier in ("windows", "linux", "macos", "wsl"):
+    elif tier in ("windows", "linux", "macos"):
         targets = [f"tests/{tier}"]
     else:
         targets = ["tests/shared", plat_tier]
@@ -485,7 +479,10 @@ def cmd_test(args: list[str]) -> int:
     if not ensure_dev_tool(py, "pytest", "pytest", no_dev):
         return 1
     # Auto-parallelize with xdist when available and not overridden.
-    if not any(a == "-n" or a.startswith("-n") for a in rest):
+    # e2e tiers stay serial: each worker loads the model, and latency budgets
+    # are meaningless while workers compete for the CPU.
+    serial = tier in ("model", "e2e", "perf", "latency", "benchmark")
+    if not serial and not any(a == "-n" or a.startswith("-n") for a in rest):
         try:
             has_xdist = subprocess.call(
                 [str(py), "-c", "import xdist"],

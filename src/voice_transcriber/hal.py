@@ -58,7 +58,6 @@ _hal = _load_hal()
 
 # Re-export the public HAL surface -----------------------------------------
 LINUX = _hal.LINUX
-WSL = _hal.WSL
 WINDOWS = _hal.WINDOWS
 MACOS = _hal.MACOS
 VALID_PLATFORMS = _hal.VALID_PLATFORMS
@@ -68,6 +67,8 @@ get_clipboard_sink = _hal.get_clipboard_sink
 get_audio_cue_player = _hal.get_audio_cue_player
 create_hotkey_manager = _hal.create_hotkey_manager
 get_visual_notification = _hal.get_visual_notification
+get_overlay_monitor_bounds = _hal.get_overlay_monitor_bounds
+supports_middle_click_latch = _hal.supports_middle_click_latch
 
 
 def load_backend(platform: str, name: str):
@@ -84,7 +85,6 @@ def load_backend(platform: str, name: str):
 
 __all__ = [
     "LINUX",
-    "WSL",
     "WINDOWS",
     "MACOS",
     "VALID_PLATFORMS",
@@ -93,5 +93,7 @@ __all__ = [
     "get_audio_cue_player",
     "create_hotkey_manager",
     "get_visual_notification",
+    "get_overlay_monitor_bounds",
+    "supports_middle_click_latch",
     "load_backend",
 ]

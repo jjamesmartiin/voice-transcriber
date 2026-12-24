@@ -19,7 +19,7 @@ import accent
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch):
     """No ambient override, and no cached probe crossing between tests."""
-    for var in ("VT_UI_THEME", "ACCENT_COLOR", "TERM_PROGRAM"):
+    for var in ("VT_UI_THEME", "ACCENT_COLOR", "TERM_PROGRAM", "XDG_CURRENT_DESKTOP"):
         monkeypatch.delenv(var, raising=False)
     accent.detect_desktop_accent.cache_clear()  # no probe result carried in
     yield
@@ -138,6 +138,61 @@ def test_the_probe_reads_the_gnome_accent(monkeypatch):
 
     monkeypatch.setattr(accent.subprocess, "run", fake_run)
     assert accent.detect_desktop_accent() == "red"
+
+
+class TestKdeAccent:
+    def test_rgb_triplet_maps_to_the_nearest_palette_theme(self, monkeypatch, tmp_path):
+        (tmp_path / "kdeglobals").write_text(
+            "[General]\nAccentColor=53,132,228\n", encoding="utf-8"
+        )
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+        monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+        monkeypatch.setattr(accent.subprocess, "run", lambda *a, **k: pytest.fail(
+            "KDE should be read from kdeglobals without gsettings"
+        ))
+        assert accent.detect_desktop_accent() == "blue"
+
+    @pytest.mark.parametrize("value,expected", [
+        ("224,27,36", "red"),
+        ("38,162,105", "green"),
+        ("213,97,153", "magenta"),
+        ("229,165,10", "yellow"),
+        ("33,144,164", "cyan"),
+        ("#3584e4", "blue"),
+        ("#3584e4ff", "blue"),
+    ])
+    def test_various_kde_colour_syntaxes(self, monkeypatch, tmp_path, value, expected):
+        (tmp_path / "kdeglobals").write_text(
+            f"[General]\nAccentColor={value}\n", encoding="utf-8"
+        )
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+        monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+        assert accent.detect_desktop_accent() == expected
+
+    def test_missing_or_malformed_kdeglobals_falls_through(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+        monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+        monkeypatch.setattr(accent.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+            [], 1, stdout=""
+        ))
+        assert accent.detect_desktop_accent() is None
+
+        (tmp_path / "kdeglobals").write_text(
+            "[General]\nAccentColor=not-a-colour\n", encoding="utf-8"
+        )
+        accent.detect_desktop_accent.cache_clear()
+        assert accent.detect_desktop_accent() is None
+
+    @pytest.mark.parametrize("raw,failure", [
+        ("", None),
+        ("1,2", None),
+        ("256,0,0", None),
+        ("1,2,3,-1", None),
+        ("#12345", None),
+        ("#gggggg", None),
+    ])
+    def test_parse_rgb_rejects_invalid_values(self, raw, failure):
+        assert accent.parse_rgb(raw) is failure
 
 
 @pytest.mark.parametrize("failure", ["missing", "nonzero", "unknown-value"])

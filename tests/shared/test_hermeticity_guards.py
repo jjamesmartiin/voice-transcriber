@@ -73,7 +73,7 @@ def test_the_spawn_guard_matches_the_basename_not_the_arguments():
 def test_the_spawn_guard_does_not_block_other_programs():
     """A guard that blocked everything would pass the tests above and break the
     stub servers the backend tests legitimately spawn."""
-    proc = subprocess.Popen(["true"])
+    proc = subprocess.Popen([sys.executable, "-c", "import sys; sys.exit(0)"])
     assert proc.wait(timeout=30) == 0
 
 

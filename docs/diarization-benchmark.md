@@ -1,7 +1,7 @@
 # Diarization benchmark: the real sherpa-onnx backend (D3)
 
 Measured numbers for the backend in `src/voice_transcriber/diarizers/sherpa_onnx.py`,
-against the two graphs pinned in `docs/plan-diarization.md` §4.1. The plan's §7
+against the two graphs pinned in the diarization design plan §4.1. The plan's §7
 throughput target is **diarization RTF ≤ 0.3** (processing seconds ÷ audio seconds).
 
 Everything below was actually measured on this machine on 2026-10-09 with the
@@ -97,7 +97,8 @@ Model graphs were already installed at
 
 ```bash
 # 1. Generate the fixture (espeak-ng is not on the devshell PATH; build it once).
-cd /home/jamesm/gitprojects/voice-transcriber-d3-sherpa
+# The /tmp scripts below were one-off and are not in the repository;
+# eval/diarization/gen_fixture.py builds the committed fixture.
 ES=$(nix build nixpkgs#espeak-ng --no-link --print-out-paths)/bin/espeak-ng
 nix develop --command env ESPEAK_NG="$ES" python /tmp/gen_diar_fixture.py /tmp/diar_bench.wav
 

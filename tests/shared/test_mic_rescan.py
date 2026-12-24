@@ -10,7 +10,7 @@ pin the recovery: re-initialise PortAudio, re-resolve the chosen mic by name
 still missing and who is holding them.
 
 No hardware is touched: ``sounddevice`` is faked, including the device list.
-These are model-free and run on Linux, Windows, and WSL.
+These are model-free and run on Linux, Windows, and macOS.
 """
 import contextlib
 import sys
@@ -123,15 +123,15 @@ class TestSelectionIsReResolved:
         assert "default:3" in audio["calls"]
         assert "save_config" in audio["calls"]
 
-    def test_an_unresolvable_selection_is_left_alone(self, audio, monkeypatch):
-        """A mic that is still missing must not silently become another device."""
+    def test_an_unresolvable_selection_is_cleared_not_left_stale(self, audio, monkeypatch):
+        """A missing mic must not leave a positional index pointing elsewhere."""
         monkeypatch.setattr(t2, "INPUT_DEVICE_INDEX", 2, raising=False)
         monkeypatch.setattr(t2, "PRIMARY_DEVICE_NAME", "Some Absent Mic", raising=False)
 
         t2.rescan_audio_devices()
 
-        assert t2.INPUT_DEVICE_INDEX == 2
-        assert "save_config" not in audio["calls"]
+        assert t2.INPUT_DEVICE_INDEX is None
+        assert "save_config" in audio["calls"]
 
     def test_a_stale_index_past_the_end_is_dropped(self, audio, monkeypatch):
         """A shorter list must not leave a saved index pointing at nothing."""
