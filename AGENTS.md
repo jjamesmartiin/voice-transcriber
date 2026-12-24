@@ -12,7 +12,8 @@ core (`src/`) behind a Hardware/OS Abstraction Layer, three hosts: **Linux**,
 them without a real host to verify on.)
 
 **Start with `docs/PLAN.md`: it is the only active work list.** Anything in
-`docs/archive/` is history, and `docs/TODO.md` is reference, not a task list.
+`docs/TODO.md` is reference, not a task list. Old plans and audits that code
+comments mention by name are in git history, not in the tree.
 
 `README.md` is the user-facing guide. `docs/architecture.md` covers internals.
 `docs/control_api.md` is the programmatic interface — read it before scripting

@@ -2,7 +2,7 @@
 
 Optional **Data: Dictation History** saves local FLAC audio and transcript pairs
 under `%LOCALAPPDATA%\vt\dictation-history`. It is off by default; use Settings
-or `scripts\run.bat history on`. See the main README for limits and corrections.
+or `scripts\run.bat history on`. See [privacy](../../docs/privacy.md) for limits and corrections.
 Actual FLAC capture/storage on native Windows still needs host verification.
 
 > **Verification status.** This platform is unit-tested (the suite runs green on a
@@ -31,7 +31,7 @@ Run Voice Transcriber natively on Windows with global hotkeys, Windows audio cue
 
 There are **two ways to run Voice Transcriber on Windows**: from source (below),
 or from the prebuilt self-contained EXE (see
-[Building a Standalone Offline EXE](#building-a-standalone-offline-exe)). Running
+[Building a Standalone Offline EXE](#building-a-standalone-offline-exe-from-source)). Running
 from source needs Python and a one-time `scripts\setup.bat`; the EXE needs neither.
 
 ### 1. Prerequisites
@@ -163,7 +163,7 @@ To change settings from outside the terminal, use the control API:
 .venv\Scripts\python.exe src\main.py status
 .venv\Scripts\python.exe src\main.py mute
 ```
-See [Control API](../../README.md#control-api).
+See [Control API](../../docs/control_api.md).
 
 ---
 

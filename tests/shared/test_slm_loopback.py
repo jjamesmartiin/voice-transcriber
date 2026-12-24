@@ -5,7 +5,7 @@
 macOS, the system proxy via `_scproxy`. None of those can tell `localhost:8000`
 from the open internet, so on any machine with a proxy configured the transcript
 - the whole point of the feature - was forwarded to it instead, while the app
-went on reporting that it "talks only to 127.0.0.1" (README, *Privacy and
+went on reporting that it "talks only to 127.0.0.1" (docs/privacy.md, *Privacy and
 offline behaviour*).
 
 These tests prove the request arrives at the configured endpoint and leaves the

@@ -15,7 +15,7 @@ Two invariants hold no matter what goes wrong:
 * Importing this module loads no model and imports no backend. A model-free test
   run never pays for ``llama_cpp``.
 
-Design and rationale: ``docs/archive/plan-on-device-formatter.md``. The backend registry
+Design and rationale: the formatter design plan. The backend registry
 mirrors :mod:`transcribe2`'s on purpose — hardwiring a single backend caused
 problems there the first time, and the same fix applies here.
 """
@@ -59,7 +59,7 @@ BACKENDS: dict[str, str] = {
 #: Backend used when none is named. Must be a key of :data:`BACKENDS`.
 #:
 #: This is the **subprocess** backend, and it is the default because
-#: docs/archive/plan-on-device-formatter.md sec 6.1 made it the primary shipping path:
+#: the formatter design plan sec 6.1 made it the primary shipping path:
 #: it is the only option that is both portable and fast today, since the
 #: ``llama-cpp-python`` bindings cannot use llama.cpp's runtime CPU dispatch at
 #: all (upstream issue #2069 - "no backends are loaded"), leaving the Nix
@@ -176,7 +176,7 @@ def may_run(cleanup_mode: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# The exact integration contract (docs/archive/plan-on-device-formatter.md sec 5.3)
+# The exact integration contract (the formatter design plan sec 5.3)
 # ---------------------------------------------------------------------------
 
 #: Mandatory system prompt, verbatim from the model card. Getting this wording

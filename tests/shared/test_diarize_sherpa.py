@@ -7,7 +7,7 @@ Everything here is model-free except the single smoke test guarded by
 ``available()``, the lazy dependency import, argument mapping (``num_speakers``
 -> ``num_clusters``), threshold forwarding, progress adaptation and the
 "missing weights degrade to unavailable" rule - is pinned without loading the
-~47 MB of ONNX graphs (``docs/archive/plan-diarization.md`` sec 9).
+~47 MB of ONNX graphs (the diarization design plan sec 9).
 
 The fake ``sherpa_onnx`` module used here mirrors the real 1.12.25 API recorded
 in ``docs/diarization-benchmark.md``; in particular the pyannote segmentation

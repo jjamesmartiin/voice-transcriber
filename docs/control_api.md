@@ -38,7 +38,7 @@ enabling this mode and retain their existing hold-to-talk behavior.
 history; `history off` disables new saves. The `history` setting is off by default.
 The value is required (`on` or `off`). `status` reports `dictation_history` and `history_error`
 (the latest background-save error, or null). No disk scan or audio encoding runs
-in these control replies. See the README's privacy section for the storage cap
+in these control replies. See [privacy](privacy.md) for the storage cap
 and correction workflow. Meeting artifacts remain a separate feature.
 
 ```bash
@@ -361,7 +361,7 @@ Every one of these persists to the active config file — `config/config.yaml` i
 a git checkout, or `audio_device_config.json` in the per-user data dir for a
 packaged install (Nix/AppImage/`.exe`) — exactly as a change made in the
 settings modal would. See
-[Where Your Files Live](../README.md#where-your-files-live-user-editable-assets).
+[Where Your Files Live](configuration.md#where-your-files-live-user-editable-assets).
 
 | Verb | Value | Accepted values |
 | :--- | :--- | :--- |

@@ -13,7 +13,7 @@ name: ci
 #   ./scripts/test.sh e2e                 (Linux / macOS)
 #   .\scripts\test.ps1 e2e                (Windows)
 #   python tests/e2e/test_live_speaker_mic_loopback.py all   (needs a mic)
-# See the README "Testing" section and docs/agent_testing_workflow.md.
+# See docs/testing.md and docs/agent_testing_workflow.md.
 
 on:
   push:

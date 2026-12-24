@@ -72,7 +72,7 @@ Introducers: a colon, or `like`, `as follows`, `the following [things]`,
   what follows is a *list item* — that still needs a cue, an ordinal label or a
   shared head word. Turning a run of pause-separated short fragments into bullets
   is the next refinement (Phase A3 follow-up in
-  `docs/archive/plan-structured-formatting.md`).
+  the structured-formatting plan).
 
 ### Microphone pauses
 
@@ -155,4 +155,4 @@ Okay … I can list them like:
 | Mode names and aliases | `post_processor.normalize_structure_mode()` |
 | Cue vocabulary | `post_processor._LIST_CUE_BODY`, `_SPOKEN_BREAK_REGEX`, `_NUMBER_LABEL_PREFIX_REGEX` |
 | Enforcement | `tests/shared/test_structure_blocks.py` |
-| Design and phasing | `docs/archive/plan-structured-formatting.md` |
+| Design and phasing | the structured-formatting plan |

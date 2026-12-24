@@ -1,6 +1,6 @@
 # ASR bake-off: Parakeet TDT 0.6B v3 vs Cohere Transcribe
 
-Workstream E (`archive/plan-parity-roadmap.md` §3.1, `docs/archive/TODO-parity.md` §4E). The point of
+Workstream E (the parity roadmap §3.1, the parity tracker §4E). The point of
 this document is a **measurement and a verdict**, not a feature. Every number below
 was measured on this machine on 2026-10-09 with the commands shown; nothing is quoted
 from a leaderboard.
@@ -9,7 +9,7 @@ from a leaderboard.
 faster and lighter, and it has timestamps Cohere lacks — but it loses on **every**
 accuracy slice, by ~2.3 WER points whole-clip and ~6 points through the shipped
 pipeline. Accuracy is the metric that matters most for dictation. See
-[Verdict](#verdict) for the confidence and the conditions that would change it.
+[Verdict](#7-verdict) for the confidence and the conditions that would change it.
 
 ---
 
@@ -270,7 +270,7 @@ So:
 
 **Answer:** Parakeet has usable **token timestamps from which word timings are derived**
 — not a first-class word/segment API. That is still exactly what
-`archive/plan-diarization.md` §3's "diarize first, then transcribe each turn" design lacks
+the diarization design plan §3's "diarize first, then transcribe each turn" design lacks
 today: with word start/end times, the simpler transcribe-once-then-align pipeline is
 viable. The design decision it unblocks is real; the measurement is that Cohere still
 wins on accuracy, so the trade-off would have to be made deliberately.
@@ -330,7 +330,7 @@ generalisation beyond `eval/` — 154 clips, one accent mix, one host.
    timestamps would make it the better default for a dictation app.
 3. A product decision that prioritises a **low-resource mode** (Parakeet is the only
    one that fits comfortably in a small-RAM machine) or **diarization-with-timestamps**
-   (Parakeet's timestamps simplify `archive/plan-diarization.md` §3) over the accuracy gap. That
+   (Parakeet's timestamps simplify the diarization design plan §3) over the accuracy gap. That
    is a human call, not a measurement.
 4. A newer Parakeet checkpoint (v3 is multilingual; an English-tuned variant could close
    the accented/silence gap).

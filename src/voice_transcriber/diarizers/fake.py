@@ -3,7 +3,7 @@
 This backend exists so the entire meeting-mode pipeline - capture lifecycle,
 turn slicing, per-turn ASR, per-turn post-processing, rendering, progress
 reporting, the single-speaker suppression rule - can be built and tested before
-the ~50 MB of sherpa-onnx weights are downloaded (``docs/archive/plan-diarization.md`` sec 9,
+the ~50 MB of sherpa-onnx weights are downloaded (the diarization design plan sec 9,
 "fixture" tier).
 
 It is also a fault injector. Every way a real backend can misbehave is a module

@@ -1585,6 +1585,9 @@ def test_a_squatter_that_cannot_share_the_port_is_not_trusted(stub_env, monkeypa
     """
     # Force the TCP fallback (the transport Windows uses) even on POSIX.
     monkeypatch.setattr(llama_server, "_spawn_uses_unix", lambda: False)
+    # The stub child is a Python process: on a loaded machine it can take longer
+    # than the production settle window to start and fail its bind.
+    monkeypatch.setattr(llama_server, "_BIND_SETTLE_S", 3.0)
     def handler(conn, request):
         if request.startswith(b"GET"):
             conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 15\r\n\r\n"

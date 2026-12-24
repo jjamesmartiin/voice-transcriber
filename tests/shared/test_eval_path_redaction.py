@@ -7,7 +7,7 @@ by editing the committed files. Re-running either scorer re-introduced
 ``score_diarization._safe_relpath`` returned the **absolute** path when
 ``os.path.relpath`` raised -- exactly the Windows cross-drive case, so the
 redaction silently failed there. These tests pin the generator-side fix. See
-``docs/archive/audit-2026-10-11.md`` 3.4.
+the 2026-10-11 audit 3.4.
 """
 from __future__ import annotations
 

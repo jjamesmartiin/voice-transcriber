@@ -14,7 +14,7 @@ settings row warns that enabling local rewriting may delay text by several secon
 
 **Data: Dictation History** is off by default. Its toggle asks the engine to
 save local FLAC audio and transcript/correction pairs (1 GiB cap). The row only
-changes after the engine sends its state back. See the main README for labeling
+changes after the engine sends its state back. See [privacy](../docs/privacy.md) for labeling
 errors and storage limits.
 
 **Hotkey: Mouse (Hands-free)** is an optional Linux mode: hold the middle button

@@ -89,7 +89,7 @@ LOCAL_COHERE = PROJECT_ROOT / "models" / "cohere"
 # (``formatters/llama_server.py::_binary``); the build must not, because whatever
 # the build machine's PATH -- and on Windows an empty or ``.`` PATH component
 # means the CWD -- answers would then be shipped inside the release. See
-# docs/archive/audit-2026-10-11.md 3.5 and docs/TODO.md (uncontrolled search path,
+# the 2026-10-11 audit 3.5 and docs/TODO.md (uncontrolled search path,
 # CWE-427).
 #
 # The artifact is a *file set*, not a file: ``llama-server.exe`` is a ~9 KB stub

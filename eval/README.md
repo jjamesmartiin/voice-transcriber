@@ -203,7 +203,7 @@ differences of about 0.1 points as noise unless the thread counts match.
 > The previous baseline recorded **5.10%** WER with `git_rev` unrecorded. It no longer
 > reproduced: 85 of 154 hypotheses changed with the refs identical, because the app
 > (post-processor / chunker) improved underneath it. The table above is the
-> current, reproducing number. See `docs/archive/TODO-parity.md` §4E.
+> current, reproducing number. See the parity tracker §4E.
 >
 > `normalize()` used to call `post_processor.set_number_digits_enabled(True)` and
 > never restore it, so in a `number_digits=false` run only clip 1 was actually

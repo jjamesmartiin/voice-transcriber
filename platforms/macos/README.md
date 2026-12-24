@@ -2,7 +2,7 @@
 
 Optional **Data: Dictation History** saves local FLAC audio and transcript pairs
 under the per-user data directory. It is off by default; use Settings or
-`./scripts/run.sh history on`. See the main README for limits and corrections.
+`./scripts/run.sh history on`. See [privacy](../../docs/privacy.md) for limits and corrections.
 Actual FLAC capture/storage on macOS still needs host verification.
 
 > **Verification status.** This platform is unit-tested (the suite runs green on a

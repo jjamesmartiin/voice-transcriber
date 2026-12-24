@@ -1,6 +1,6 @@
 """Shipped formatter backend: ``llama-server`` as a subprocess.
 
-This is the primary formatting path (``docs/archive/plan-on-device-formatter.md`` sec
+This is the primary formatting path (the formatter design plan sec
 6.1). It is a subprocess rather than the ``llama-cpp-python`` bindings for two
 reasons, one of which is not obvious:
 

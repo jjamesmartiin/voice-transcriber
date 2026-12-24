@@ -4,9 +4,9 @@ This is the join between the two halves of meeting mode. :mod:`voice_transcriber
 captures a long recording and hands the read-back audio to an ``on_audio``
 consumer; this module is that consumer. It runs **after the user stops**, as a
 background batch job, and it must never block dictation
-(``docs/archive/plan-diarization.md`` sec 7; ``docs/agent_testing_workflow.md``).
+(the diarization design plan sec 7; ``docs/agent_testing_workflow.md``).
 
-The central design decision (``docs/archive/plan-diarization.md`` sec 3) is **diarize
+The central design decision (the diarization design plan sec 3) is **diarize
 first, then transcribe each turn**:
 
 1. resample the recording to 16 kHz mono;

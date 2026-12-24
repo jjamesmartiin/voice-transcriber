@@ -12,7 +12,7 @@ was fully guarded:
 * the Rust ``App::new`` initial values, which stand in for the Python shipped
   defaults until the first ``cfg`` arrives. The existing parity guards pin
   labels, not values, which is how a stale ``formatter_model`` default survived
-  a guard once already (docs/archive/TODO-parity.md §4C).
+  a guard once already (the parity tracker §4C).
 
 Both are checked at the source level. Codegen would be overkill at this size;
 the single authoritative source for the wire fields is ``ipc.rs``.

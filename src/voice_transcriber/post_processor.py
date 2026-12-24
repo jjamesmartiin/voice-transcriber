@@ -3087,7 +3087,7 @@ def _removes_noise() -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Optional on-device formatter (docs/archive/plan-on-device-formatter.md)
+# Optional on-device formatter (the formatter design plan)
 # ---------------------------------------------------------------------------
 # Off by default, and `off` means byte-identical: this stage is a pure
 # pass-through unless the user both enabled the formatter and left cleanup on.
@@ -3576,7 +3576,7 @@ def _clean_speech_transcription_impl(
                 if len(cleaned.split(None, 3)) >= 3:
                     cleaned += "."
 
-    # 14b. Optional on-device formatter (docs/archive/plan-on-device-formatter.md).
+    # 14b. Optional on-device formatter (the formatter design plan).
     #      Placed last among the deterministic stages so the model sees finished
     #      text and never has to guess at what a regex already handles; the
     #      structure stage below still owns layout and the punctuation preset

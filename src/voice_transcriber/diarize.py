@@ -4,7 +4,7 @@ Diarization answers "who spoke when" and returns ``(start, end, speaker)``
 turns. It is deliberately **not** part of the dictation path: it runs as a batch
 job over a whole recording after the user stops, and its output is a document
 rather than typed text. Meeting mode does not participate in the
-release-to-clipboard SLA (``docs/archive/plan-diarization.md`` sec 7).
+release-to-clipboard SLA (the diarization design plan sec 7).
 
 Two invariants, mirroring :mod:`formatter`:
 
@@ -18,7 +18,7 @@ Two invariants, mirroring :mod:`formatter`:
 The backend registry mirrors :mod:`transcribe2` and :mod:`formatter` on purpose;
 hardwiring a single backend caused problems there the first time.
 
-Design and rationale: ``docs/archive/plan-diarization.md``.
+Design and rationale: the diarization design plan.
 """
 
 from __future__ import annotations

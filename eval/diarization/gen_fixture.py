@@ -6,7 +6,7 @@ boundaries, used by ``eval/score_diarization.py`` as a regression *smoke gate*
 for the sherpa-onnx backend. It is deliberately not an accuracy claim: a 4-turn
 A-B-A-B clip of maximally separated voices exercises almost none of the failure
 modes that matter (crosstalk, overlap, similar voices, far-field, short
-backchannels). See ``docs/archive/TODO-parity.md`` sec 4D and
+backchannels). See the parity tracker sec 4D and
 ``docs/diarization-benchmark.md`` sec 6.
 
 The voice pair was chosen because it *actually separates*: ``en+m3`` (low male,

@@ -5,7 +5,7 @@ Unit tests for the optional speaker diarization module.
 Milestone D1. Everything here is model-free: the point is that the contract,
 the backend registry, the turn guardrail, the fail-safe and the single-speaker
 suppression rule can all be proven before the ~50 MB of sherpa-onnx weights are
-downloaded (``docs/archive/plan-diarization.md`` sec 9).
+downloaded (the diarization design plan sec 9).
 
 The ``fake`` backend is the fixture the rest of workstream D is built on, so it
 is exercised as a real backend rather than as a mock - including its fault

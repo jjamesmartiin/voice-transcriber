@@ -1074,7 +1074,7 @@ def test_digit_string_guards_unit(number_mode):
 # the *same kind of value* (both weekdays, both clock times, both amounts), or
 # when the marker is "I mean" — never a verb phrase, and names have no category
 # to compare. The first case below is the demo advertised in README.md and
-# docs/archive/blog_post.md, so it is pinned verbatim: v1.3.1 turned it into "remind
+# the launch blog post, so it is pinned verbatim: v1.3.1 turned it into "remind
 # make that wednesday and also add a note to the GitHub issue.", losing
 # "me tuesday" and leaving the marker "make that" in the text.
 

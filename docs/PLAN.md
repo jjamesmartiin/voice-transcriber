@@ -8,7 +8,6 @@ as background, not as a task.
 | --- | --- |
 | This file | What to work on |
 | [`TODO.md`](TODO.md) | Known limitations and verification log: reference only |
-| [`archive/`](archive/README.md) | Old plans and audits: history, do not act on them |
 
 Every claim in an older document must be checked against the code before use.
 
@@ -34,10 +33,15 @@ desktop with real hotkeys and clipboard.
   feeds synthetic tones to a text assertion. Done when serial is the default for
   e2e and the fixture skips without real speech.
 
-- [ ] **P6. Small leftovers.** `test_a_squatter_that_cannot_share_the_port_is_not_trusted`
+- [x] **P6. Small leftovers.** `test_a_squatter_that_cannot_share_the_port_is_not_trusted`
   failed once in a parallel run and passed 3 times alone. `ruff check` reports an
   unused `t2` import at `tests/shared/test_control.py:1010`. Both predate this
-  plan.
+  plan. Fixed: the flake was the 0.2 s settle window losing to a slow stub
+  start (reproduced with a zero window; the test now allows 3 s), and the
+  import is gone.
+- [x] **P8. README too long for a new reader.** Split into an overview plus
+  `docs/` pages; unmeasured Whisper comparison and archive links removed. Local
+  links and anchors checked, full suite 2418 passed, 3 skipped.
 - [x] **P7. The full suite hung about one run in six.** Tests that build a
   Windows hotkey manager started real pynput listeners on the developer's
   desktop, and `listener.stop()` sometimes never returned. `tests/conftest.py`

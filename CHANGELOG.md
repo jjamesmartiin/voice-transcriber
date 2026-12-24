@@ -15,6 +15,12 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Changed
+
+- The README is now a short overview. Installation, usage, configuration,
+  privacy and testing details moved to their own pages under `docs/`.
+- Old plans, audits and drafts in `docs/archive/` were removed from the tree.
+
 ### Fixed
 
 - The transcript is shown even when the clipboard copy fails.
@@ -485,7 +491,7 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 > A full audit of the 2026-10-10/11 security work — what was verified, what was
 > pre-existing that it missed, and what is deliberately left open — is in
-> [`docs/archive/audit-2026-10-11.md`](docs/archive/audit-2026-10-11.md).
+> the 2026-10-11 audit.
 
 - **The optional LLM polish pass can no longer POST your transcript to another
   host by default.** `VT_VLLM_URL` was used as-is, so a copied config or a typo
@@ -769,7 +775,7 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
   a failed `vu` parse previously stayed invisible until release.
 - Documentation: added `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
   this changelog, issue/PR templates, and a companion blog post
-  (`docs/archive/blog_post.md`).
+  (the launch blog post).
 
 ## [1.2.1] — 2026-10-05
 

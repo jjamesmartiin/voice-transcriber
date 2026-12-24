@@ -3,7 +3,7 @@
 **Status:** capture lifecycle (D2), diarization + per-turn ASR + the transcript
 artifact (D3/D4), the renamable speakers map, JSON/Markdown forms and the
 output-directory setting (D5), and the diarization settings (D6) are shipped — see
-[`archive/plan-diarization.md`](archive/plan-diarization.md), especially §5.2 and §8. One
+the diarization design plan, especially §5.2 and §8. One
 prerequisite gap remains: the diarization model has no download path yet (see
 "Prerequisite gap" below).
 
@@ -39,7 +39,7 @@ never raises into the engine and never starts a partial capture.
 
 Meeting capture does **not** inject: it never calls the typing or clipboard
 paths. It is also exempt from the ≤1.5 s release-to-clipboard SLA
-(`archive/plan-diarization.md` §7) — it is a batch job, not dictation.
+(the diarization design plan §7) — it is a batch job, not dictation.
 
 ## Settings
 
@@ -276,7 +276,7 @@ Three things about it are deliberate:
   holding the ASR lock any longer than it must.
 - **It has no speaker labels and never will, until a streaming diarizer exists.**
   Offline clustering cannot know the speaker count from the first seconds of a
-  meeting, so labels are assigned after the stop (see `archive/plan-diarization.md`
+  meeting, so labels are assigned after the stop (see the diarization design plan
   §4.5 for the one model that would change that). The screen says so rather than
   leaving the reader to wonder why every line looks like it came from one person.
 - **It is tapped, not captured twice.** `MeetingSession(on_chunk=…)` forwards each

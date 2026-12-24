@@ -181,7 +181,7 @@ STRUCTURE_MODES = ["off", "inline", "blocks"]
 #: "off" keeps every word. See docs/cleanup_modes.md.
 CLEANUP_MODE = "artifacts"
 CLEANUP_MODES = ["off", "artifacts", "full"]
-#: Meeting mode (docs/archive/plan-diarization.md sec 5.2): a second, non-injecting
+#: Meeting mode (the diarization design plan sec 5.2): a second, non-injecting
 #: capture lifecycle for minutes-to-hours recordings. "off" is the shipped
 #: default, so the dictation path is byte-identical to a build without it.
 MEETING = "off"
@@ -189,7 +189,7 @@ MEETING_MODES = ["off", "on"]
 #: Temp-file spill threshold for a long meeting capture, in minutes. Default 10.
 MEETING_SPILL_MINUTES = 10
 MEETING_SPILL_CHOICES = [5, 10, 20, 30, 60]
-#: Speaker diarization for meeting mode (docs/archive/plan-diarization.md sec 6). "off"
+#: Speaker diarization for meeting mode (the diarization design plan sec 6). "off"
 #: is the shipped default, so a meeting capture without the pass is
 #: byte-identical to a build without the feature and the dictation path is never
 #: touched. Unknown values fail safe to "off" because the pass loads a model: a
@@ -227,7 +227,7 @@ MEETING_SETTINGS_TITLES = {
     "meeting_output_dir": "Transcript Folder",
     "meeting_output_format": "Transcript Form",
 }
-#: Optional on-device formatter (docs/archive/plan-on-device-formatter.md). "off" is the
+#: Optional on-device formatter (the formatter design plan). "off" is the
 #: shipped default and means the dictation path is byte-identical to a build
 #: without the feature.
 FORMATTER = "off"
@@ -2124,7 +2124,7 @@ def structure_setting_state(structure_mode: str, effective_mode: str):
 
 
 # ---------------------------------------------------------------------------
-# Optional on-device formatter (docs/archive/plan-on-device-formatter.md)
+# Optional on-device formatter (the formatter design plan)
 # ---------------------------------------------------------------------------
 
 def normalize_formatter_enabled(value) -> str:
@@ -2386,7 +2386,7 @@ def toggle_cleanup_mode() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Meeting mode (docs/archive/plan-diarization.md sec 5.2)
+# Meeting mode (the diarization design plan sec 5.2)
 # ---------------------------------------------------------------------------
 # Meeting mode is a second capture lifecycle. Everything here is only the
 # *setting*: whether the feature may run at all, and how much audio the spill

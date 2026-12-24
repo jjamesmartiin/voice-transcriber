@@ -290,7 +290,7 @@ impl App {
             // `s1-mini` is the shipped *model* name, matching Python's default.
             // It is not a backend: the backend axis is separate (the
             // `llama-server` runtime) and was split from the model when the
-            // in-process C4 backend was dropped (docs/archive/TODO-parity.md §4C). The
+            // in-process C4 backend was dropped (the parity tracker §4C). The
             // engine overwrites this from cfg either way.
             formatter_model: "s1-mini".to_string(),
             formatter_style: "semi-formal".to_string(),

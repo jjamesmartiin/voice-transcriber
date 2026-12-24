@@ -4,7 +4,7 @@ Voice Transcriber runs on Linux under both Wayland and X11.
 
 Optional **Data: Dictation History** saves local compressed FLAC audio and
 transcript/correction pairs. It is off by default; `history on` enables it for
-this user. See the main README for the 1 GiB limit and correction workflow.
+this user. See [privacy](../../docs/privacy.md) for the 1 GiB limit and correction workflow.
 
 The floating recording/status indicator is centered horizontally near the top
 of the primary monitor, rather than across the combined desktop. If no primary
@@ -37,7 +37,7 @@ Download `vt-x86_64.AppImage` from the releases page, `chmod +x` it, and run it.
 No Nix, no Python, no setup — the closure (Python, PyTorch, clipboard tools) is
 bundled. The weights download on first run, or put a `model-bundle/` directory
 next to the `.AppImage` for a fully offline install. See the
-[main README](../../README.md#-linux-wayland--x11) for the FUSE / hotkey / GPU
+[installation guide](../../docs/installation.md#-linux-wayland--x11) for the FUSE / hotkey / GPU
 prerequisites (all host-level, none Nix-related).
 
 ### Running from a git checkout
@@ -92,7 +92,7 @@ and cursor responsiveness still require a check on the actual desktop.
 - `r` (in the terminal): Reset the terminal and clipboard bridge.
 - `q`, `Esc`, or `Ctrl+C` (in the terminal): Quit.
 
-There is no global hotkey for settings; use the [Control API](../../README.md#control-api)
+There is no global hotkey for settings; use the [Control API](../../docs/control_api.md)
 to drive it from outside the terminal.
 
 ## Verification

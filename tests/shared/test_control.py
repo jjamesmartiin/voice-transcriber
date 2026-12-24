@@ -1007,7 +1007,6 @@ class TestEngineVerbs:
     def test_stationary_mouse_mode_echoes_persisted_engine_setting(self, engine, monkeypatch):
         import hal
         import hotkeys
-        import t2
         monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: True)
         monkeypatch.setattr(hotkeys, "_current_hotkey_instance", None)
         response = engine.handle_control("middle-click-latch", {"value": "on"})
