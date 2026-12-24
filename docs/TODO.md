@@ -1,14 +1,7 @@
-# Fix this (Dictation Scratchpad)
+# Known limitations and verification log
 
 > **Not the work plan.** Active work is in [`PLAN.md`](PLAN.md). This file is the
-> dictation scratchpad plus a log of limitations; verify an entry before acting.
-
-<!-- Paste new unstructured issues, transcription bugs, or dictation examples here. -->
-<!-- E.g.:
-### case:
-said: ...
-got: ...
--->
+> log of limitations and past checks; verify an entry before acting.
 
 # Other things to fix 
 - [x] **Time saved badge disappearing when typing WPM is set to 120 (fixed in Rust & Python).** At 120 WPM, speaking + processing time often equals or exceeds typing duration (0.5s/word), producing `time_saved == 0.0`. Both frontends (`tui-rs/src/ui.rs` and `tui.py`) previously gated the entire badge on `saved > 0.0`, which suppressed accumulated session and lifetime totals whenever an utterance saved 0s. The badge now renders whenever `time_saved > 0.0` or session/lifetime totals exist, showing `⚡ saved: +0s (session: ... · total: ...)`. Pinned by tests in `tests/shared/test_time_saved.py` and `tui-rs/src/ui.rs`. 

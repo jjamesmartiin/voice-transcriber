@@ -15,25 +15,11 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
-### Changed
-
-- The README is now a short overview. Installation, usage, configuration,
-  privacy and testing details moved to their own pages under `docs/`.
-- Old plans, audits and drafts in `docs/archive/` were removed from the tree.
-
-### Fixed
-
-- The transcript is shown even when the clipboard copy fails.
-- `hotkey add ctrl+shift` works without quotes.
-- Flags before the verb (`--json status`) no longer launch the app.
-- The formatter "not installed" notice is no longer dropped during processing.
-- `test.sh e2e` runs serially.
-- A spoken "Thank you.", "Thanks.", "Bye." or "You." on its own is no longer
-  deleted as a silence hallucination when the audio is clearly speech.
-- Linux without the `input` group starts without global hotkeys instead of
-  exiting.
-
 ### Added
+
+- Opt-in dictation history (audio and transcript pairs), off by default.
+- Linux one-button hands-free dictation with the middle mouse button
+  (`middle-click-latch`), off by default.
 
 - **Voice-command mode (session-only, non-injecting).** The `command-mode`
   control verb (`on`/`off`, or omit the value to toggle) makes captures started
@@ -65,7 +51,23 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 - **Single-instance enforcement on Linux/macOS** via an advisory lock beside the
   control socket, matching the existing Windows mutex.
 
+### Changed
+
+- The README is now a short overview. Installation, usage, configuration,
+  privacy and testing details moved to their own pages under `docs/`.
+- Old plans, audits and drafts in `docs/archive/` were removed from the tree.
+
 ### Fixed
+
+- The transcript is shown even when the clipboard copy fails.
+- `hotkey add ctrl+shift` works without quotes.
+- Flags before the verb (`--json status`) no longer launch the app.
+- The formatter "not installed" notice is no longer dropped during processing.
+- `test.sh e2e` runs serially.
+- A spoken "Thank you.", "Thanks.", "Bye." or "You." on its own is no longer
+  deleted as a silence hallucination when the audio is clearly speech.
+- Linux without the `input` group starts without global hotkeys instead of
+  exiting.
 
 - **Reset to Defaults now persists `language` and `enable_slm`.** The resolved
   values are mirrored into `VT_LANGUAGE` / `VT_ENABLE_SLM` for the ASR backend,
@@ -894,7 +896,8 @@ First tagged release: offline Cohere ASR, global `Alt+Shift` push-to-talk with a
 hands-free latch, streaming VAD, the English post-processor, and text injection
 on Linux.
 
-[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.4...HEAD
+[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.3...v1.4.4
 [1.4.3]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.1...v1.4.2

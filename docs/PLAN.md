@@ -47,6 +47,18 @@ desktop with real hotkeys and clipboard.
   desktop, and `listener.stop()` sometimes never returned. `tests/conftest.py`
   now stubs the listeners. Checked: no hang or error in 6 full runs on 4 cores.
 
+From the pre-publication security review, 2026-12-24 (not yet fixed):
+
+- [ ] **S1. Dictated text in process arguments** (`osascript -e` on macOS; the
+  `ydotool`/`xdotool` fallback on Linux). Pass it on stdin; needs a real-host
+  typing test.
+- [ ] **S2. An existing model directory is loaded with `trust_remote_code` and no
+  hash check.** Verify at least the `.py` and JSON files before loading.
+- [ ] **S3. Meeting audio spill file survives a crash** in `$TMPDIR`; no sweep.
+- [ ] **S4. Windows control API:** endpoint file has no explicit ACL, and 32 idle
+  connections can block control verbs before authentication.
+- [ ] **S5. Release jobs install unpinned packages** while holding write access.
+
 ## Decided 2026-12-24
 
 - [x] **D1. Short real phrases were deleted.** "Thank you.", "Thanks.", "Bye."

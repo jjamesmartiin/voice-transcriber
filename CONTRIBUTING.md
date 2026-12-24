@@ -40,7 +40,7 @@ Python 3.10+ and the platform dependencies.
 ```bash
 git clone https://github.com/jjamesmartiin/voice-transcriber
 cd voice-transcriber
-./scripts/setup.sh          # venv + dependencies + the model weights (~2.8 GB, once)
+./scripts/setup.sh          # dependencies + model weights (~2.8 GB); uses Nix if present, else a venv
 ./scripts/run.sh            # launch
 ```
 
@@ -113,7 +113,7 @@ trusting a list in a document. `tests/shared/test_control.py` shows the pattern.
   `pyproject.toml` and gated in CI:
 
   ```bash
-  nix develop --command ruff check src tests tools eval
+  nix develop --command ruff check src tests tools eval scripts platforms
   ```
 
   `ruff format` is deliberately **not** enforced. It would rewrite most of this

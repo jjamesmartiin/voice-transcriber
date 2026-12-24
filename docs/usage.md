@@ -36,6 +36,10 @@ and `q`/`Esc`/`Ctrl+C` quit (which cancels an in-progress finalize). `,` and
 
 ### Push-to-talk bindings
 
+In these commands `vt` means your way of launching the app: `nix run . --`,
+`./scripts/run.sh`, `scripts\run.bat` or `./vt-x86_64.AppImage`. They talk to
+an instance that is already running.
+
 `Alt+Shift` is only the shipped default. Binds are a list, edited three ways:
 
 ```bash

@@ -27,7 +27,7 @@ for the platform you are targeting.
 | Requirement | Detail |
 | :--- | :--- |
 | **Architecture** | `x86_64-linux` or `aarch64-linux` (both are flake outputs). |
-| **Nix (recommended)** | Nix with flakes enabled. `nix run .` supplies Python, PyTorch, PortAudio, `wl-clipboard`, `evdev`, and `uinput` — nothing else to install. |
+| **Nix (recommended)** | Nix with flakes enabled. `nix run .` supplies Python, PyTorch, PortAudio, `wl-clipboard`, `evdev`, and `uinput`. Typing tools are not included (see **Auto-type** below). |
 | **Python (alternative)** | Python 3.10+ with the dependencies from `flake.nix` / `platforms/windows/requirements.txt`. |
 | **Audio server** | PipeWire or PulseAudio running, with your microphone as the default source. |
 | **`input` group** | Required for global hotkeys without root: `sudo usermod -a -G input $USER`, then re-login. Without it the app still starts, with hotkeys off. |
@@ -59,7 +59,7 @@ for the platform you are targeting.
 | **Audio server** | macOS CoreAudio default input microphone. |
 | **Accessibility permissions** | Required for global hotkeys and synthetic typing: *System Settings → Privacy & Security → Accessibility* (enable your Terminal / app). |
 | **Microphone permissions** | Allow microphone access when prompted on first recording. |
-| **Hardware Performance** | Apple Silicon CPU vector acceleration (NEON / Accelerate SIMD) with dynamic INT8 quantization (~0.15x RTF). |
+| **Hardware Performance** | Apple Silicon CPU vector acceleration (NEON / Accelerate SIMD). Dynamic INT8 quantization is optional and off by default. |
 
 ## Detailed Platform Setup & Guides
 
@@ -67,7 +67,7 @@ for the platform you are targeting.
 
 **Recommended: Nix.** With flakes enabled, one command builds and runs
 everything (Python, PyTorch, PortAudio, `wl-clipboard`, `evdev`/`uinput`, and the
-Rust `vt-tui` frontend) — nothing else to install:
+Rust `vt-tui` frontend). Install `ydotool` or `xdotool` on the host for typing:
 
 ```bash
 nix run .                 # launch (or: nix run github:jjamesmartiin/voice-transcriber)
