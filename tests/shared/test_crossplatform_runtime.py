@@ -578,3 +578,59 @@ class TestStuckCaptureThread:
         batcher.stop.assert_called_once()          # released without stitching
         batcher.finish_and_get_text.assert_not_called()
         assert app.visual_notification.show_error.called
+
+
+@pytest.mark.parametrize('owned_capture', [False, True])
+def test_stop_worker_keeps_original_audio_when_a_new_recording_publishes(owned_capture):
+    from main import SimpleVoiceTranscriber
+    a = [np.ones(100, dtype=np.float32)]
+    b = [np.zeros(200, dtype=np.float32)]
+    app = SimpleVoiceTranscriber.__new__(SimpleVoiceTranscriber)
+    app.recording = True
+    app.stop_event = threading.Event()
+    app.audio_frames = a
+    app.micro_batcher = types.SimpleNamespace(history_enabled=True)
+    if owned_capture:
+        app._active_capture = {'stop_event': app.stop_event, 'batcher': app.micro_batcher, 'frames': a}
+    app._process_lock = threading.Lock()
+    app.start_time = 1.0
+    received = []
+    app.process_recording = lambda **kw: received.append(kw)
+    app.record_thread = types.SimpleNamespace(
+        join=lambda **kw: setattr(app, 'audio_frames', b), is_alive=lambda: False)
+    app.stop_recording()
+    app.process_thread.join(timeout=2)
+    assert len(received) == 1
+    assert received[0]['audio_frames'] is a
+    assert received[0]['history_enabled'] is True
+    assert app.audio_frames is b
+
+
+def test_capture_worker_uses_its_bound_event_and_batcher(monkeypatch):
+    import main
+    app = main.SimpleVoiceTranscriber.__new__(main.SimpleVoiceTranscriber)
+    old_stop = threading.Event()
+    old_batcher = MagicMock()
+    old_frames = [np.ones(100, dtype=np.float32)]
+    capture = {'stop_event': old_stop, 'batcher': old_batcher, 'frames': []}
+    new_frames = [np.zeros(200, dtype=np.float32)]
+    app.stop_event = threading.Event()
+    app.micro_batcher = MagicMock()
+    app.audio_frames = new_frames
+    def record(*, stream_callback, stop_event):
+        assert stop_event is old_stop
+        assert stream_callback == old_batcher.feed_audio
+        return old_frames
+    monkeypatch.setattr(main, 'record_audio_stream', record)
+    app.record_audio(capture)
+    assert capture['frames'] is old_frames
+    assert app.audio_frames is new_frames
+
+
+def test_cohere_does_not_turn_inference_failure_into_silence(monkeypatch):
+    tc = _import_tc()
+    model = types.SimpleNamespace(transcribe=MagicMock(side_effect=RuntimeError('fake failure')))
+    monkeypatch.setattr(tc, 'get_model', lambda **kw: (model, object()))
+    monkeypatch.setattr(tc, '_configure_torch_runtime', lambda device: None)
+    with pytest.raises(RuntimeError, match='Cohere inference failed'):
+        tc.transcribe_audio(audio_data=np.full(16000, .1, dtype=np.float32), device='cpu')

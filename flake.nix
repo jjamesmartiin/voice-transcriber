@@ -112,7 +112,7 @@
             psutil
             pyyaml
             rich
-          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput ]));
+          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput xlib ]));
 
           # ratatui frontend (Rust), built from the tui-rs/ crate.
           vt-tui = pkgs.rustPlatform.buildRustPackage {
@@ -245,7 +245,7 @@
             psutil
             pyyaml
             rich
-          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput ]));
+          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput xlib ]));
 
           linuxRuntimeDeps = with pkgs; [
             xclip
@@ -417,7 +417,7 @@
             psutil
             pyyaml
             rich
-          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput ]));
+          ] ++ (pkgs.lib.optionals isLinux [ evdev python-uinput xlib ]));
         in
         {
           default = pkgs.mkShell {

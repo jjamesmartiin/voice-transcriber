@@ -1,5 +1,10 @@
 # Voice Transcriber - Native Windows Guide
 
+Optional **Data: Dictation History** saves local FLAC audio and transcript pairs
+under `%LOCALAPPDATA%\vt\dictation-history`. It is off by default; use Settings
+or `scripts\run.bat history on`. See the main README for limits and corrections.
+Actual FLAC capture/storage on native Windows still needs host verification.
+
 > **Verification status.** This platform is unit-tested (the suite runs green on a
 > `windows-latest` CI runner) but has **not** been run end-to-end on real hardware by the
 > maintainer — only Linux has. Please treat a first-run problem here as a

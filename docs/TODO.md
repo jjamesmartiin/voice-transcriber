@@ -14,6 +14,36 @@ got: ...
 
 # Known limitations and verification log
 
+- [ ] **Stationary TrackPoint middle-button gesture host check.** Linux has an
+  opt-in 100-ms minimum still-hold/release to start, stationary click to stop,
+  with scrolling kept when motion occurs at any point during the press. Tests
+  pin timestamps, click suppression, pointer forwarding order, pointing-stick
+  properties, settings exclusivity, and engine-authoritative recording state.
+  Verify actual scroll feel, accidental activations, and click replay in the
+  target compositor; forwarding pointer events through Python can affect
+  high-polling-rate devices under load. Windows/macOS reject this new mode and
+  retain existing hold-to-talk; a suppression-safe implementation on those
+  hosts needs separate hardware verification. No live latency/WER evaluation
+  is claimed for this input-only change.
+
+- [ ] **Dictation-history collection and evaluation.** Off-by-default local
+  FLAC/JSON pairs now support manual `corrected_text` labels. Model-free tests
+  cover encoding, delivery-path opt-in and failures; native Windows/macOS
+  storage remains unverified. Add a correction browser and an importer into the
+  existing evaluation harness, with punctuation scored separately and a held-out
+  set. No automatic training or accuracy improvement is claimed. Add paced live
+  latency measurements with collection off/on. Five-minute captures and a 1 GiB
+  quota are hard limits; forced exits may leave `.pending-*` directories for
+  manual recovery, and queued captures may finish after history is switched off.
+
+- [ ] **Linux recording indicator multi-monitor host verification.** Placement
+  now uses the primary RandR monitor (first active monitor if none is marked),
+  with Tk screen bounds as a fallback. Model-free tests execute the generated
+  overlay script for side-by-side and stacked layouts. This session exposed
+  only one XWayland monitor; verify actual placement with two displays and the
+  target compositor, including primary-display changes while running. Windows
+  retains its cursor-monitor placement and macOS its native notifications.
+
 ## Open findings from the 2026-12-20 follow-up audit
 
 - [ ] **AppImage runtime and Ubuntu 24.04+ user namespaces.** The pinned

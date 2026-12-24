@@ -1004,6 +1004,25 @@ class TestEngineVerbs:
         response = engine.handle_control("help", {})
         assert response["verbs"] == control.VERBS
 
+    def test_stationary_mouse_mode_echoes_persisted_engine_setting(self, engine, monkeypatch):
+        import hal
+        import hotkeys
+        import t2
+        monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: True)
+        monkeypatch.setattr(hotkeys, "_current_hotkey_instance", None)
+        response = engine.handle_control("middle-click-latch", {"value": "on"})
+        assert response["middle_click_latch"] is True
+        assert response["middle_click"] is False
+        assert response["middle_click_latch_ready"] is False
+        assert response["middle_click_latch_devices"] == []
+        assert engine.handle_control("middle-click-latch", {"value": "off"})["middle_click_latch"] is False
+
+    def test_stationary_mouse_mode_rejects_unsupported_platform(self, engine, monkeypatch):
+        import hal
+        monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: False)
+        with pytest.raises(ValueError, match="Linux-only"):
+            engine.handle_control("middle-click-latch", {"value": "on"})
+
     def test_unknown_verb_is_rejected(self, engine):
         with pytest.raises(ValueError, match="unknown control verb"):
             engine.handle_control("make-me-a-sandwich", {})
@@ -1021,6 +1040,8 @@ class TestEngineVerbs:
             ("serial", "off", "serial_collapse"),
             ("spell", "off", "spell_command"),
             ("middle-click", "on", "middle_click"),
+            ("history", "on", "dictation_history"),
+            ("history", "off", "dictation_history"),
             ("wpm", "60", "typing_wpm"),
         ],
     )

@@ -41,6 +41,16 @@ def render(text, mode):
     )
 
 
+@pytest.mark.parametrize("mode", ["artifacts", "full"])
+@pytest.mark.parametrize("spoken", ["The salad needs a dressing", "I know that that works"])
+def test_grammar_survives_chunk_and_final_cleanup(mode, spoken):
+    chunk = pp.clean_speech_transcription(
+        spoken, skip_slm=True, punctuation_mode="full", cleanup_mode=mode,
+        is_intermediate=True,
+    )
+    assert render(chunk, mode) == spoken + "."
+
+
 # ---------------------------------------------------------------------------
 # Normalisation
 # ---------------------------------------------------------------------------
@@ -193,13 +203,8 @@ def test_off_keeps_repeated_single_letters_spaced(text, expected_at_off):
 
 
 @pytest.mark.parametrize("text,expected_at_off", [
-    # Both repairs delete a word - "a eyes" -> "AI" drops the article, and "a
-    # dressing" -> "addressing" drops it too - so `off` must leave them alone.
-    # Regression: these were the only two word-rewriting steps in the noise
-    # block missing the `_removes_noise()` gate that 0a (filler) and 0c (clipped
-    # onset) both have, so `off` silently deleted the article.
+    # The acronym repair deletes the article, so `off` must leave it alone.
     ("that is a eyes thing", "that is a eyes thing."),
-    ("needs a dressing", "needs a dressing."),
 ])
 def test_the_homophone_repairs_are_gated_by_cleanup_mode(text, expected_at_off):
     assert render(text, "off") == expected_at_off

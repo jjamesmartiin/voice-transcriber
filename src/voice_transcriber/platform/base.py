@@ -81,6 +81,8 @@ class BaseHotkeyManager:
         self.latch_release = False
         self.copy_to_clipboard_mode = False
         self.middle_click_enabled = False
+        self.middle_click_latch_enabled = False
+        self.recording_getter = None
 
         # Push-to-talk chords, as :class:`keybinds.Bind` values. The default is
         # the Alt+Shift chord this app has always shipped with.
@@ -130,6 +132,14 @@ class BaseHotkeyManager:
     def set_middle_click_enabled(self, enabled: bool) -> None:
         """Toggle middle click push-to-talk mode."""
         self.middle_click_enabled = bool(enabled)
+
+    def set_middle_click_latch(self, enabled: bool) -> bool:
+        """Opt into stationary middle-button latching where suppression is supported."""
+        return not enabled
+
+    @property
+    def middle_click_latch_devices(self):
+        return []
 
     def set_binds(self, binds) -> bool:
         """Replace the push-to-talk binds.

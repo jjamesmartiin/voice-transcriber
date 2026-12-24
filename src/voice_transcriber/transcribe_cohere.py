@@ -475,7 +475,7 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
         # Returning an error string here would be stitched into the transcript
         # and typed into the user's window. Report it where a failure belongs.
         logger.error("Cohere model failed to load, no text for this audio: %s", e)
-        return ""
+        raise RuntimeError("Cohere model failed to load") from e
 
     _configure_torch_runtime(device)
     start_time = time.time()
@@ -510,8 +510,7 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
                 transcription = str(results)
 
     except Exception as e:
-        print(f"Transcription error: {e}")
-        transcription = ""
+        raise RuntimeError("Cohere inference failed") from e
 
     elapsed = time.time() - start_time
     print(f"Transcription completed in {elapsed:.2f} seconds")

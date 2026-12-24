@@ -30,6 +30,9 @@ on:
   # makes that a button, or `gh workflow run ci.yml --ref main`.
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   unit-tests-linux:
     name: Unit tests (Linux)

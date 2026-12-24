@@ -71,7 +71,7 @@ STUTTER_PUNCT_REGEX = re.compile(
 # High-confidence repeated words without punctuation (e.g. "the the", "a a", "in in", "about about", "might might")
 STUTTER_DIRECT_REGEX = re.compile(
     r"\b("
-    r"a|an|the|my|your|our|their|this|that|"
+    r"a|an|the|my|your|our|their|this|"
     r"in|on|at|to|for|from|with|by|of|about|into|"
     r"might|can|could|will|would|should|must|is|was|are|were|"
     r"and|or|but|so|because|if|we|i|you|he|she|they"
@@ -80,7 +80,7 @@ STUTTER_DIRECT_REGEX = re.compile(
 )
 
 _STUTTER_DIRECT_WORDS = frozenset({
-    "a", "an", "the", "my", "your", "our", "their", "this", "that",
+    "a", "an", "the", "my", "your", "our", "their", "this",
     "in", "on", "at", "to", "for", "from", "with", "by", "of", "about", "into",
     "might", "can", "could", "will", "would", "should", "must", "is", "was", "are", "were",
     "and", "or", "but", "so", "because", "if", "we", "i", "you", "he", "she", "they"
@@ -91,7 +91,7 @@ STUTTER_PROTECTED_WORDS = frozenset({
     "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
     "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
     "hundred", "thousand", "million", "billion",
-    "no", "yes", "really", "very", "bye", "hear", "now", "never", "again", "too", "so", "oh"
+    "no", "yes", "really", "very", "bye", "hear", "now", "never", "again", "too", "so", "oh", "that"
 })
 
 def _collapse_stutter_punct(m: re.Match) -> str:
@@ -177,12 +177,6 @@ def clean_spoken_paths(text: str) -> str:
 # casually say "a eye" meaning "an eye").
 AI_MISHEARINGS_REGEX = re.compile(
     r"\b(?:a|an)\s+eyes\b",
-    re.IGNORECASE
-)
-
-# ASR phonetic mis-hearings of "addressing" (e.g. "needs a dressing" / "needs a. dressing" -> "needs addressing")
-ADDRESSING_MISHEARINGS_REGEX = re.compile(
-    r"\b(needs?|requires?|worth|without|before|after|about|by|for|start(?:ed|s|ing)?|stop(?:ped|s|ing)?)\s+(?:a\s*[.]\s*|a\s+)dressing\b",
     re.IGNORECASE
 )
 
@@ -2875,6 +2869,9 @@ def _strip_segment_sentinels(text: str, replacement: str = " ") -> str:
 
 
 _SENTINEL_RE = re.compile(f"[{SEGMENT_SENTINEL}{SOFT_SEGMENT_SENTINEL}]")
+_FORCED_CHUNK_CAP_RE = re.compile(
+    r"\x1f[ \t]*(Fill(?=[ \t]+up\b)|In(?=[ \t]+(?:the|a|an|my|our|your|their)\b))"
+)
 
 #: Punctuation that ends a sentence.
 _TERMINAL_PUNCT_RE = re.compile(r"[.?!\u2026](?:[\"'\u201d\u2019)\]]+)?$")
@@ -2929,6 +2926,25 @@ def _pause_is_a_boundary(before: str) -> bool:
     if not last:
         return False
     return last not in _CLAUSE_CONTINUATION_WORDS
+
+
+def _normalize_forced_chunk_casing(text: str) -> str:
+    """Repair known chunk-start capitals only inside an unfinished phrase.
+
+    These words are deliberately absent from the global common-word casing
+    list: a title/product named Fill or In keeps its spelling elsewhere. A
+    forced cut after a function word, followed by a familiar continuation
+    ("fill up", "in the"), supplies the extra evidence. Bare names stay intact.
+    Keep the sentinel until the layout stage decides spaces versus line breaks.
+    """
+    def replace(match):
+        before = text[:match.start()].rstrip()
+        if not before or before.rsplit(None, 1)[-1].lower() not in _CLAUSE_CONTINUATION_WORDS:
+            return match.group(0)
+        word = match.group(1)
+        return match.group(0)[:-len(word)] + word.lower()
+
+    return _FORCED_CHUNK_CAP_RE.sub(replace, text)
 
 
 def _effective_structure_mode(structure_mode: str | None) -> str:
@@ -3330,7 +3346,10 @@ def _clean_speech_transcription_impl(
 
     # 0. Microphone-pause boundaries from the micro-batcher, resolved before any
     #    other rule sees the text (a pause is the strongest boundary cue we have).
-    if SEGMENT_SENTINEL in text or SOFT_SEGMENT_SENTINEL in text:
+    has_forced_boundary = SOFT_SEGMENT_SENTINEL in text
+    if SEGMENT_SENTINEL in text or has_forced_boundary:
+        if english and has_forced_boundary:
+            text = _normalize_forced_chunk_casing(text)
         text = _resolve_segment_sentinels(text, structure_mode, is_intermediate)
 
     # Hot-reload dictionary if files were modified on disk (~1 us check)
@@ -3365,12 +3384,6 @@ def _clean_speech_transcription_impl(
     # 0c. Scrub stray microphone click / onset consonant clipping before words ("t needs" -> "needs")
     if english and _removes_noise() and (cleaned_lower.startswith("t ") or cleaned_lower.startswith("'t ")):
         cleaned = LEADING_STRAY_T_REGEX.sub(r"\1", cleaned)
-        cleaned_lower = cleaned.lower()
-
-    # 0d. Recover phonetic mis-hearings of "addressing" ("needs a. dressing" / "needs a dressing" -> "needs addressing").
-    #     Gated like 0b: it drops the "a", so "off" leaves the words alone.
-    if english and _removes_noise() and "dressing" in cleaned_lower:
-        cleaned = ADDRESSING_MISHEARINGS_REGEX.sub(r"\1 addressing", cleaned)
         cleaned_lower = cleaned.lower()
 
     # 0. Optional vLLM / SLM rewrite pass. Its contract is retraction + filler

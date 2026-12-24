@@ -16,6 +16,15 @@ replacing the meaningless 11-clean-clip smoke test.
 
 ## Slices and counts (154 clips total)
 
+Evaluation uses the application's `auto`/`words`/`digits` number-mode vocabulary
+and defaults to `auto` when config is absent. `--number-digits` forces `digits`;
+`--no-number-digits` forces `words`. Result metadata records exact `number_mode`
+and retains the older Boolean `number_digits` field for compatibility. Older
+runs that Boolean-cast a saved string may have used the wrong mode and should
+not be treated as matched-config baselines. `--raw-numbers` only changes score
+normalization, not recognition or formatting; punctuation/case fidelity needs
+separate scoring. Reference-text checks are not new ASR/WER measurements.
+
 | slice | n | what it is | source |
 |---|---|---|---|
 | `clean` | 44 | read speech, 3–10 s | `openslr/librispeech_asr` config `clean`, split `test` |

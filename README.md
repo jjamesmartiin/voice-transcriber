@@ -649,7 +649,9 @@ the trade-off). Acquisition order for Cohere:
 Two optional models are registered bundles:
 
 * **On-device formatter** - `"S1-mini" by "Superwhisper"`, a ~462 MiB Q4 GGUF
-  (`superwhisper/s1-mini-GGUF`) run by a local `llama-server`. Enabling the
+  (`superwhisper/s1-mini-GGUF`) run by a local `llama-server`. It is off by
+  default for faster dictation. Enabling it can delay text delivery by several
+  seconds while it formats the transcript locally. Enabling the
   formatter states that size and asks before anything downloads, and the backend
   itself is fetched the same way: `formatter-download` (or the first-use prompt)
   installs the pinned, SHA-256-verified `llama-server` into the app's data dir.
@@ -1114,6 +1116,44 @@ run from a checkout or override a path:
 | `stats.json` | lifetime words/time totals | all-time badge totals |
 | `vt.log` (+ up to 3 rotated logs) | diagnostics, `0600` on POSIX | logs |
 | `meetings/` | meeting transcript artifacts | saved meeting transcripts |
+| `dictation-history/` | opt-in FLAC audio and transcript/correction pairs | saved dictation dataset |
+
+**Dictation history is off by default.** Enable **Data: Dictation History** in
+Settings, or run `python src/main.py history on` with the engine running.
+`history off` stops saving future captures; it does not erase existing records.
+The setting is saved per user. It is separate from diagnostic debug logging.
+
+Each record contains `audio.flac` (mono 16 kHz, 16-bit PCM, lossless FLAC
+compression) and `record.json` with final cleaned text, capture times, settings,
+and a `corrected_text` field initially set to `null`. New records also contain
+`asr_chunks`: original per-chunk recognition before product cleanup. The older
+`raw_text` field is stitched, chunk-cleaned text before final cleanup; its stage
+is identified by `raw_text_stage`. Older records do not contain the original
+per-chunk recognition, and are not rewritten to invent it.
+To label an error, listen to the audio and edit only `corrected_text`, for
+example replacing `"Get ignored."` with `"Git ignored."`. Preserve the original
+fields so model and cleanup errors can be compared. This does not monitor edits
+in other apps, record outside dictation, train a model, or upload anything.
+
+Failed or unfinished ASR chunks stop final text delivery and report an error.
+With history enabled, the captured audio and available decoder chunks are kept
+in an error-tagged record with failed chunk indices. Successful partial text is
+not substituted for a complete dictation. Recording-owned audio/timestamps stay
+attached to that capture even when another recording starts immediately.
+
+Saving runs in a bounded background queue. Captures over five minutes, a full
+queue, encoding failures, or the 1 GiB storage limit produce a warning and skip
+the save; existing records are never automatically deleted. The limit includes
+corrections. Move records elsewhere to free space. Forced exit may lose queued
+records. Float samples are rounded/clipped to PCM16 before lossless compression;
+audio is not further resampled, silence-trimmed, or encoded with a lossy codec.
+Uncompressed PCM16 uses 1.92 MB/minute; actual FLAC size depends on the audio.
+
+Files stay under the per-user data directory (`~/.local/share/vt/dictation-history`
+on Linux, `%LOCALAPPDATA%\\vt\\dictation-history` on Windows), with owner-only
+permissions on POSIX. `VT_HISTORY_DIR` can override the location. Tests use a
+temporary location. `dictation-history/`, `dictation-history-exports/`, and log
+files are Git ignored; use those directory names for datasets inside a checkout.
 
 **Log privacy:** the default log level is `WARNING`, which does not record
 transcripts. Setting `VT_LOG_LEVEL=DEBUG` *does* log dictated text (and copied
@@ -1131,6 +1171,13 @@ transcripts. On Windows the uninstaller intentionally leaves
 `%LOCALAPPDATA%\vt` and any hand-placed `models\` directory untouched.
 
 ## Accessibility
+
+On Linux, **Hotkey: Mouse (Hands-free)** offers one-button dictation: hold the
+middle button still for 100 ms, release to start, then click to stop. Moving the
+pointer during the hold preserves scrolling. Enable it in Settings or with
+`middle-click-latch on`; it is off by default. See the Linux guide for pointer
+access requirements and limitations. This gesture is separate from the existing
+middle-button hold-to-talk mode.
 
 The app is categorized as an accessibility utility and is designed to be usable
 without a mouse:

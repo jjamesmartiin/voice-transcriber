@@ -47,6 +47,7 @@ python3Packages.buildPythonApplication {
     pynput
     pyperclip
     python-uinput
+    python-xlib
     pyyaml
     rich
     scipy

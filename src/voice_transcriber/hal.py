@@ -67,6 +67,8 @@ get_clipboard_sink = _hal.get_clipboard_sink
 get_audio_cue_player = _hal.get_audio_cue_player
 create_hotkey_manager = _hal.create_hotkey_manager
 get_visual_notification = _hal.get_visual_notification
+get_overlay_monitor_bounds = _hal.get_overlay_monitor_bounds
+supports_middle_click_latch = _hal.supports_middle_click_latch
 
 
 def load_backend(platform: str, name: str):
@@ -91,5 +93,7 @@ __all__ = [
     "get_audio_cue_player",
     "create_hotkey_manager",
     "get_visual_notification",
+    "get_overlay_monitor_bounds",
+    "supports_middle_click_latch",
     "load_backend",
 ]

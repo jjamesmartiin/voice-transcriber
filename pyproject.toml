@@ -50,6 +50,7 @@ dependencies = [
     "python-uinput; sys_platform == 'linux'",
     "pyperclip; sys_platform != 'linux'",
     "pynput; sys_platform != 'linux'",
+    "python-xlib>=0.33; sys_platform == 'linux'",
     "keyboard; sys_platform == 'win32'",
 ]
 

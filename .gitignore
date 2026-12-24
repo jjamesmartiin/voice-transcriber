@@ -57,6 +57,14 @@ stats.json
 # committed.
 /meetings/
 
+# Private dictation-history datasets: audio, original transcripts, corrections,
+# and exports belong together under these directories, never in source control.
+dictation-history/
+dictation-history-exports/
+# Diagnostic logs, including rotated vt.log.1 etc.
+*.log
+*.log.[0-9]*
+
 __pycache__/
 *.pyc
 # Line coverage output (docs/test-coverage.md). Same reason as the pytest cache:

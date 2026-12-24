@@ -27,6 +27,13 @@ auto_type_auto_punctuate = false
 # Middle mouse button acts as an extra push-to-talk trigger
 middle_click_enabled = false
 
+# Linux-only: hold the middle button still for 100 ms and release to start;
+# click to stop. Mutually exclusive with middle_click_enabled.
+middle_click_latch_enabled = false
+
+# Opt-in local audio and transcription history, limited to 1 GiB.
+dictation_history = "off"
+
 # Punctuation & Formatting Mode
 # Options:
 #   - "full"                     : Standard full capitalization and terminal punctuation (periods, questions, commas)

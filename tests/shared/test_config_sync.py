@@ -1923,3 +1923,51 @@ def test_loading_a_config_replaces_the_device_selection(monkeypatch, tmp_path):
 
     assert t2.PRIMARY_DEVICE_NAME == "Yeti"
     assert t2.INPUT_DEVICE_INDEX == 1, "the config's device must win over the stale global"
+
+
+def test_stationary_mouse_setting_persists_and_is_exclusive(tmp_path, monkeypatch):
+    import hal
+    import hotkeys
+    import json
+    import t2
+    from unittest.mock import Mock
+    path = tmp_path / "mouse.json"
+    path.write_text('{"middle_click_enabled": true, "unknown": 42}')
+    monkeypatch.setenv("VT_CONFIG_FILE", str(path))
+    monkeypatch.setattr(t2, "CONFIG_FILE", path)
+    monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: True)
+    manager = Mock()
+    manager.set_middle_click_latch.return_value = True
+    monkeypatch.setattr(hotkeys, "_current_hotkey_instance", manager)
+    t2.load_audio_config(path)
+    assert not t2.MIDDLE_CLICK_LATCH_ENABLED
+    t2.set_middle_click_latch(True)
+    t2.save_audio_config()
+    saved = json.loads(path.read_text())
+    assert saved["middle_click_latch_enabled"] is True
+    assert saved["middle_click_enabled"] is False
+    assert saved["unknown"] == 42
+    t2.load_audio_config(path)
+    assert t2.MIDDLE_CLICK_LATCH_ENABLED
+    t2.set_middle_click_enabled(True)
+    assert not t2.MIDDLE_CLICK_LATCH_ENABLED
+    assert t2.MIDDLE_CLICK_ENABLED
+    manager.set_middle_click_latch.return_value = False
+    with pytest.raises(ValueError, match="unavailable"):
+        t2.set_middle_click_latch(True)
+    assert t2.MIDDLE_CLICK_ENABLED and not t2.MIDDLE_CLICK_LATCH_ENABLED
+
+
+def test_stationary_mouse_does_not_override_explicit_mouse_environment_off(tmp_path, monkeypatch):
+    import hal
+    import t2
+    path = tmp_path / "mouse.json"
+    path.write_text('{"middle_click_latch_enabled": true}')
+    monkeypatch.setattr(hal, "supports_middle_click_latch", lambda: True)
+    monkeypatch.setenv("VT_MIDDLE_CLICK_ENABLED", "0")
+    t2.load_audio_config(path)
+    assert not t2.MIDDLE_CLICK_LATCH_ENABLED
+    assert not t2.MIDDLE_CLICK_ENABLED
+    t2.save_audio_config()
+    import json
+    assert json.loads(path.read_text())["middle_click_latch_enabled"] is True

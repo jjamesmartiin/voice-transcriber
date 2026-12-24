@@ -156,6 +156,20 @@ def create_hotkey_manager(
     )
 
 
+def supports_middle_click_latch():
+    """Stationary-pointer suppression is currently implemented only on Linux."""
+    return detect_platform() == LINUX
+
+
+def get_overlay_monitor_bounds():
+    """Bounds for the generic Tk overlay, or None for Tk's screen fallback."""
+    if detect_platform() == LINUX:
+        from .linux.display import primary_monitor_bounds
+
+        return primary_monitor_bounds()
+    return None
+
+
 def get_visual_notification(*, app_name: str = "Voice Transcriber", tui=None,
                             on_quit=None, on_device_changed=None):
     """Return a platform-appropriate visual notification backend.
@@ -197,4 +211,6 @@ __all__ = [
     "get_audio_cue_player",
     "create_hotkey_manager",
     "get_visual_notification",
+    "get_overlay_monitor_bounds",
+    "supports_middle_click_latch",
 ]

@@ -39,12 +39,14 @@ class TestConfigGlobalsReachTheModule:
     @pytest.fixture
     def cfg(self, tmp_path, monkeypatch):
         import t2
+        import post_processor
 
         path = tmp_path / "config.yaml"
         # `load_audio_config()` resolves its own path; point it at the temp file
         # so the real user config is never read or written.
         monkeypatch.setattr(t2, "get_config_file", lambda: path)
         saved = (t2.LANGUAGE, t2.WAIT_FOR_MODEL_ON_STARTUP, t2.ENABLE_SLM)
+        saved_language = post_processor.get_language()
         saved_env = {
             k: os.environ.get(k)
             for k in ("VT_LANGUAGE", "VT_ENABLE_SLM", "VT_WAIT_FOR_MODEL_ON_STARTUP")
@@ -53,6 +55,7 @@ class TestConfigGlobalsReachTheModule:
         # These are process-wide globals, so a test that changes them must put
         # them back or it contaminates every later test in the same run.
         t2.LANGUAGE, t2.WAIT_FOR_MODEL_ON_STARTUP, t2.ENABLE_SLM = saved
+        post_processor.set_language(saved_language)
         for key, value in saved_env.items():
             if value is None:
                 os.environ.pop(key, None)
@@ -310,6 +313,67 @@ class TestTuiSocketSecurity:
         assert os.path.isdir(expected_dir)
         mode = os.stat(expected_dir).st_mode & 0o777
         assert mode == 0o700
+
+    @pytest.mark.parametrize("kind", ["permissive", "symlink"])
+    def test_unsafe_directory_leaves_existing_file_untouched(self, tmp_path, kind):
+        import tui_ratatui
+
+        actual = tmp_path / "actual"
+        actual.mkdir(mode=0o700)
+        directory = actual
+        if kind == "permissive":
+            actual.chmod(0o755)
+        else:
+            directory = tmp_path / "link"
+            directory.symlink_to(actual, target_is_directory=True)
+        target = actual / "test.sock"
+        target.write_text("keep me")
+        tui = tui_ratatui.RatatuiTui(binary="dummy", socket_path=str(directory / "test.sock"))
+        with pytest.raises(PermissionError):
+            tui.start()
+        assert target.read_text() == "keep me"
+
+    def test_existing_regular_file_is_not_unlinked(self, tmp_path):
+        import tui_ratatui
+
+        target = tmp_path / "test.sock"
+        target.write_text("keep me")
+        tui = tui_ratatui.RatatuiTui(binary="dummy", socket_path=str(target))
+        with pytest.raises(PermissionError):
+            tui.start()
+        assert target.read_text() == "keep me"
+
+    def test_stop_after_failed_bind_does_not_unlink_another_file(self, tmp_path, monkeypatch):
+        import tui_ratatui
+
+        target = tmp_path / "test.sock"
+        tui = tui_ratatui.RatatuiTui(binary="dummy", socket_path=str(target))
+
+        class FailedSocket:
+            def bind(self, path):
+                target.write_text("keep me")
+                raise OSError("bind failed")
+
+            def close(self):
+                pass
+
+        monkeypatch.setattr(tui_ratatui.socket, "socket", lambda *args: FailedSocket())
+        with pytest.raises(OSError, match="bind failed"):
+            tui.start()
+        tui.stop()
+        assert target.read_text() == "keep me"
+
+    def test_directory_creation_failure_does_not_fall_back_to_shared_tmp(self, monkeypatch, tmp_path):
+        import tempfile
+        import tui_ratatui
+
+        monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+        monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+        def fail(*args, **kwargs):
+            raise OSError("cannot create directory")
+        monkeypatch.setattr(os, "makedirs", fail)
+        with pytest.raises(OSError, match="cannot create"):
+            tui_ratatui.RatatuiTui(binary="dummy")
 
     def test_socket_permissions_chmod_0600(self, monkeypatch):
         import shutil

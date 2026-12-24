@@ -216,6 +216,7 @@ class VisualNotification:
 import tkinter as tk
 import time
 import sys
+sys.path.insert(0, {os.path.dirname(os.path.dirname(os.path.abspath(__file__)))!r})
 
 def create_overlay():
     try:
@@ -226,15 +227,22 @@ def create_overlay():
         root.attributes('-alpha', 0.85)
         root.configure(bg={color!r})
 
-        # Make window thinner and less intrusive
-        screen_width = root.winfo_screenwidth()
-        screen_height = root.winfo_screenheight()
+        # Query here, in the child, so monitor discovery cannot delay hotkeys.
+        from voice_transcriber import hal
+        bounds = hal.get_overlay_monitor_bounds()
+        screen_x, screen_y, screen_width, screen_height = bounds or (
+            0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
+        )
         window_width = 320
         window_height = 60
-        x = (screen_width - window_width) // 2
-        y = max(80, (screen_height - window_height) // 6)  # Higher up on screen
+        x = screen_x + max(0, (screen_width - window_width) // 2)
+        y = screen_y + min(max(0, screen_height - window_height),
+                          max(80, (screen_height - window_height) // 6))
 
-        root.geometry(f"{{window_width}}x{{window_height}}+{{x}}+{{y}}")
+        # Tk's negative offsets are distances from the right/bottom edge.
+        x_offset = f"+{{x}}" if x >= 0 else f"-{{root.winfo_screenwidth() - x - window_width}}"
+        y_offset = f"+{{y}}" if y >= 0 else f"-{{root.winfo_screenheight() - y - window_height}}"
+        root.geometry(f"{{window_width}}x{{window_height}}{{x_offset}}{{y_offset}}")
 
         # Minimal border frame
         border_frame = tk.Frame(root, bg='#333333', bd=1)

@@ -135,6 +135,36 @@ flowchart TD
 | **Console Encoding Safety** | [`src/voice_transcriber/console_text.py`](../src/voice_transcriber/console_text.py) | Keeps every output path from raising `UnicodeEncodeError` on a stream that cannot encode the UI's glyphs (legacy Windows code page, `LANG=C`, `PYTHONIOENCODING=ascii`). Installs `errors="replace"` on stdout/stderr, and downgrades `⚡ │ · ✓` to ASCII stand-ins per encoding (`EncodingSafeStream` wraps the Rich console). `VT_ASCII=1` forces ASCII. |
 | **UI Theme & Auto Accent** | [`src/voice_transcriber/accent.py`](../src/voice_transcriber/accent.py) | The one owner of the theme vocabulary and of what `auto` means: `VT_UI_THEME`, else `ACCENT_COLOR`, else the desktop's accent colour (GNOME's `accent-color` via `gsettings`, or KDE Plasma's `kdeglobals` `AccentColor` mapped to the nearest palette entry), else the `TERM_PROGRAM` heuristic, else green. The Rich TUI and the settings modals resolve through it, and the ratatui binary -- which cannot run the probe -- is spawned with the resolved colour as `ACCENT_COLOR`. |
 
+The Linux Tk indicator asks the HAL for primary-monitor bounds using RandR in
+the overlay child process. It uses the first active monitor if none is primary,
+or Tk screen bounds if monitor discovery is unavailable. Monitor discovery does
+not run on the engine's hotkey/UI threads. Wayland placement remains subject to
+the compositor's XWayland policy.
+
+Dictation history (`voice_transcriber/dictation_history.py`) is an off-by-default
+engine setting exposed in both Settings interfaces and the control API. Consent
+is sampled at capture start and rechecked before queuing. One lazy background
+encoder atomically publishes local FLAC/JSON pairs after transcription; no audio
+encoding or storage scans run on hotkey, UI or control threads. Limits and error
+behavior are documented in the README.
+
+Each dictation capture owns its stop event, batcher and returned frame list;
+capture/processing workers use that bound context rather than rereading a newer
+recording's shared frames. The batch dispatcher carries incoming speech overlap
+to the chunk that receives it, separately from its outgoing forced-cut flag.
+Failed chunks and exhausted join budgets raise `TranscriptionIncompleteError`
+instead of delivering a partial success. Opt-in history retains original ASR
+chunks separately from pre-final-cleanup stitched text, including error outcomes.
+
+Linux's optional stationary middle-button gesture uses kernel event timestamps
+to classify holds of at least 100 ms on release. A per-pointer pending press is
+swallowed for dictation or replayed before the first motion for native scrolling.
+Its evdev clone preserves device IDs and input properties (including pointing
+stick). The HAL reads engine recording state through a getter when the button
+is released; it does not maintain another authoritative recording/latch state.
+Ungrabbed pointers cannot activate the gesture. The existing hold-to-talk mouse
+mode is separate; native Windows/macOS retain that existing mode only.
+
 ---
 
 ## 4. Mathematical & Algorithmic Decision Rules

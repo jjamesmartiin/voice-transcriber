@@ -246,3 +246,12 @@ class TestRealModel:
             if w["start"] is not None and w["end"] is not None:
                 assert w["end"] >= w["start"]
         para.unload_model()
+
+
+def test_decode_failure_is_not_silence(monkeypatch):
+    monkeypatch.setattr(para, 'get_model', lambda **kw: object())
+    def fail(*args, **kwargs):
+        raise RuntimeError('synthetic decode failure')
+    monkeypatch.setattr(para, '_decode', fail)
+    with pytest.raises(RuntimeError, match='Parakeet inference failed'):
+        para.transcribe_audio(audio_data=np.ones(16000, dtype=np.float32))

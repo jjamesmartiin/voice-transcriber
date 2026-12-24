@@ -22,6 +22,7 @@ import logging
 import os
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -127,6 +128,7 @@ class RatatuiTui:
 
         # --- IPC plumbing ---
         self._server = None
+        self._socket_bound = False
         self._conn = None
         self._proc = None
         self._pending: list[dict] = []
@@ -147,32 +149,38 @@ class RatatuiTui:
             base = runtime_dir
         else:
             base = os.path.join(tempfile.gettempdir(), f"vt-{os.getuid()}")
-            try:
-                os.makedirs(base, mode=0o700, exist_ok=True)
-            except OSError:
-                base = tempfile.gettempdir()
+            os.makedirs(base, mode=0o700, exist_ok=True)
         return os.path.join(base, f"vt-tui-{os.getuid()}.sock")
 
     def start(self):
         """Bind the socket, spawn the ratatui binary, and begin forwarding."""
         if self._started:
             return
-        self._started = True
-
+        # Never unlink or bind in a directory that another user can replace
+        # entries in. lstat also rejects a symlink to a private directory.
+        directory = os.path.dirname(os.path.abspath(self.socket_path))
+        info = os.lstat(directory)
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_mode & 0o077):
+            raise PermissionError(f"Unsafe TUI socket directory: {directory}")
         try:
-            os.unlink(self.socket_path)
+            existing = os.lstat(self.socket_path)
         except FileNotFoundError:
             pass
-        except OSError as e:
-            logger.warning("Could not unlink existing socket %s: %s", self.socket_path, e)
+        else:
+            if not stat.S_ISSOCK(existing.st_mode) or existing.st_uid != os.getuid():
+                raise PermissionError(f"Unsafe existing TUI socket: {self.socket_path}")
+            os.unlink(self.socket_path)
 
         self._server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self._server.bind(self.socket_path)
+        self._socket_bound = True
         try:
             os.chmod(self.socket_path, 0o600)
         except OSError:
             pass
         self._server.listen(1)
+        self._started = True
 
         # Hand the child the real terminal file descriptors explicitly, plus the
         # already-resolved auto theme (see _child_env).
@@ -244,10 +252,12 @@ class RatatuiTui:
             except Exception:
                 pass
         self._proc = None
-        try:
-            os.unlink(self.socket_path)
-        except OSError:
-            pass
+        if self._socket_bound:
+            try:
+                os.unlink(self.socket_path)
+            except OSError:
+                pass
+            self._socket_bound = False
 
     # ------------------------------------------------------------------- wire
 
@@ -344,6 +354,9 @@ class RatatuiTui:
         elif cmd in ("cycle_formatter", "cycle_formatter_mode"):
             if getattr(self, "on_cycle_formatter", None):
                 self.on_cycle_formatter()
+        elif cmd == "toggle_dictation_history":
+            if getattr(self, "on_toggle_dictation_history", None):
+                self.on_toggle_dictation_history()
         elif cmd == "cycle_formatter_model":
             if getattr(self, "on_cycle_formatter_model", None):
                 self.on_cycle_formatter_model()
@@ -405,6 +418,9 @@ class RatatuiTui:
             chord = msg.get("chord") or msg.get("value") or ""
             if str(chord).strip():
                 self.on_hotkey_remove(str(chord).strip())
+        elif cmd == "toggle_middle_click_latch":
+            if getattr(self, "on_toggle_middle_click_latch", None):
+                self.on_toggle_middle_click_latch()
         elif cmd == "toggle_middle_click" and self.on_toggle_middle_click:
             self.on_toggle_middle_click()
         elif cmd == "toggle_trailing_space" and getattr(self, "on_toggle_trailing_space", None):
@@ -697,8 +713,13 @@ class RatatuiTui:
                          formatter=None, formatter_model=None, formatter_style=None, formatter_context=None,
                          trailing_space=None, auto_punctuate=None, number_digits=None,
                          number_mode=None, serial_collapse=None, spell_command=None,
-                         middle_click_enabled=None, typing_wpm=None, hotkeys=None):
+                         middle_click_enabled=None, typing_wpm=None, hotkeys=None,
+                         dictation_history=None, middle_click_latch=None):
         msg = {"t": "cfg"}
+        if middle_click_latch is not None:
+            msg["middle_click_latch"] = bool(middle_click_latch)
+        if dictation_history is not None:
+            msg["dictation_history"] = dictation_history
         if backend is not None:
             self.model_backend = backend
             msg["backend"] = backend

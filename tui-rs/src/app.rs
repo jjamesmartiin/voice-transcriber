@@ -182,11 +182,13 @@ pub struct App {
     /// `["alt+shift", "f13"]`. Empty until the first `cfg` payload arrives.
     pub hotkeys: Vec<String>,
     pub middle_click_enabled: bool,
+    pub middle_click_latch: bool,
     pub punctuation_mode: String,
     /// Configured list-formatting mode ("off"/"inline"/"blocks").
     pub structure_mode: String,
     /// Configured formatter toggle ("off"/"on").
     pub formatter: String,
+    pub dictation_history: String,
     /// Configured formatter backend identifier (e.g. "s1-mini").
     pub formatter_model: String,
     /// Configured formatter writing style ("casual"/"semi-casual"/"semi-formal"/"formal").
@@ -280,9 +282,11 @@ impl App {
             typing_wpm: 40,
             hotkeys: Vec::new(),
             middle_click_enabled: false,
+            middle_click_latch: false,
             punctuation_mode: "full".to_string(),
             structure_mode: "off".to_string(),
             formatter: "off".to_string(),
+            dictation_history: "off".to_string(),
             // `s1-mini` is the shipped *model* name, matching Python's default.
             // It is not a backend: the backend axis is separate (the
             // `llama-server` runtime) and was split from the model when the
@@ -668,6 +672,7 @@ impl App {
                 punctuation_mode,
                 structure_mode,
                 formatter,
+                dictation_history,
                 formatter_model,
                 formatter_style,
                 formatter_context,
@@ -681,6 +686,7 @@ impl App {
                 serial_collapse,
                 spell_command,
                 middle_click_enabled,
+                middle_click_latch,
                 typing_wpm,
                 hotkeys,
                 diarization,
@@ -689,40 +695,48 @@ impl App {
                 meeting_output_dir,
                 meeting_output_format,
                 speakers,
-            } => self.apply_config(
-                mic,
-                backend,
-                muted,
-                auto_type,
-                output_mode,
-                ui_theme,
-                punctuation_mode,
-                structure_mode,
-                formatter,
-                formatter_model,
-                formatter_style,
-                formatter_context,
-                cleanup_mode,
-                meeting_mode,
-                meeting_spill_minutes,
-                trailing_space,
-                auto_punctuate,
-                number_digits,
-                number_mode,
-                serial_collapse,
-                spell_command,
-                middle_click_enabled,
-                typing_wpm,
-                hotkeys,
-                diarization,
-                diarization_speakers,
-                diarization_model,
-                meeting_output_dir,
-                meeting_output_format,
-                speakers,
-                secondary,
-                sound_theme,
-            ),
+            } => {
+                if let Some(value) = middle_click_latch {
+                    self.middle_click_latch = value;
+                }
+                if let Some(value) = dictation_history {
+                    self.dictation_history = value;
+                }
+                self.apply_config(
+                    mic,
+                    backend,
+                    muted,
+                    auto_type,
+                    output_mode,
+                    ui_theme,
+                    punctuation_mode,
+                    structure_mode,
+                    formatter,
+                    formatter_model,
+                    formatter_style,
+                    formatter_context,
+                    cleanup_mode,
+                    meeting_mode,
+                    meeting_spill_minutes,
+                    trailing_space,
+                    auto_punctuate,
+                    number_digits,
+                    number_mode,
+                    serial_collapse,
+                    spell_command,
+                    middle_click_enabled,
+                    typing_wpm,
+                    hotkeys,
+                    diarization,
+                    diarization_speakers,
+                    diarization_model,
+                    meeting_output_dir,
+                    meeting_output_format,
+                    speakers,
+                    secondary,
+                    sound_theme,
+                );
+            }
             Wire::Quit => self.should_quit = true,
             Wire::Header | Wire::Suspend | Wire::Resume => {}
         }
@@ -1051,16 +1065,14 @@ mod tests {
         assert_eq!(app.meeting_phase.as_deref(), Some("processing"));
 
         // A tick without a phase keeps the current meeting phase.
-        let wire: Wire = serde_json::from_str(
-            r#"{"t":"state","state":"MEETING","sub":"reading · 50%"}"#,
-        )
-        .unwrap();
+        let wire: Wire =
+            serde_json::from_str(r#"{"t":"state","state":"MEETING","sub":"reading · 50%"}"#)
+                .unwrap();
         app.handle_modal_wire(wire);
         assert_eq!(app.meeting_phase.as_deref(), Some("processing"));
 
         // Leaving MEETING clears it.
-        let wire: Wire =
-            serde_json::from_str(r#"{"t":"state","state":"READY","sub":""}"#).unwrap();
+        let wire: Wire = serde_json::from_str(r#"{"t":"state","state":"READY","sub":""}"#).unwrap();
         app.handle_modal_wire(wire);
         assert_eq!(app.meeting_phase, None);
     }

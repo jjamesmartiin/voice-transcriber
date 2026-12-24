@@ -193,6 +193,16 @@ meeting_output_format: "text"
 # Default: "off"
 formatter: "off"
 
+# Opt-in local evaluation dataset: FLAC audio + raw/final text + corrections.
+# Off for new users. Settings: Data: Dictation History; control: history on|off.
+# 1 GiB storage limit, five minutes per capture; never auto-deletes old records.
+dictation_history: "off"
+
+# Linux-only stationary middle-button hands-free dictation (opt-in).
+# Hold still >=100 ms, release to start; click to stop; movement keeps scrolling.
+# Mutually exclusive with middle_click_enabled (the existing hold-to-talk mode).
+middle_click_latch_enabled: false
+
 # Which formatter model to load. A *model*, not a runtime: the runtime is an
 # implementation detail, chosen by the backend registry, and the shipped one is
 # the llama-server subprocess (see docs/archive/plan-on-device-formatter.md sec 6.1).

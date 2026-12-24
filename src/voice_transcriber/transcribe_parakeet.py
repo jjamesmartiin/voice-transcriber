@@ -350,8 +350,7 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
         else:
             return ""
     except Exception as e:
-        print(f"Parakeet audio load error: {e}")
-        return ""
+        raise RuntimeError("Parakeet audio could not be loaded") from e
 
     if audio.size == 0:
         return ""
@@ -365,15 +364,14 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
         # Never return an error string as text: it gets stitched into the
         # transcript and typed into the focused window.
         logger.error("Parakeet model failed to load, no text for this audio: %s", e)
-        return ""
+        raise RuntimeError("Parakeet model failed to load") from e
 
     start = time.time()
     try:
         result = _decode(recognizer, audio, sr)
         text = result.text or ""
     except Exception as e:  # pragma: no cover - inference failure
-        print(f"Parakeet transcription error: {e}")
-        text = ""
+        raise RuntimeError("Parakeet inference failed") from e
     elapsed = time.time() - start
     print(f"Transcription completed in {elapsed:.2f} seconds")
     return text.strip()

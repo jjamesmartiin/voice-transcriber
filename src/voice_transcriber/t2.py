@@ -231,6 +231,8 @@ MEETING_SETTINGS_TITLES = {
 #: shipped default and means the dictation path is byte-identical to a build
 #: without the feature.
 FORMATTER = "off"
+DICTATION_HISTORY = "off"
+MIDDLE_CLICK_LATCH_ENABLED = False
 FORMATTER_MODES = ["off", "on"]
 #: Which **model** the formatter loads. Not a backend: the runtime is an
 #: implementation detail (`formatter.DEFAULT_BACKEND`), and conflating the two is
@@ -293,6 +295,8 @@ DEFAULT_SETTINGS = {
     'MEETING_OUTPUT_DIR': "meetings",
     'MEETING_OUTPUT_FORMAT': "text",
     'FORMATTER': "off",
+    'DICTATION_HISTORY': "off",
+    'MIDDLE_CLICK_LATCH_ENABLED': False,
     'FORMATTER_MODEL': "s1-mini",
     'FORMATTER_STYLE': "semi-formal",
     'FORMATTER_CONTEXT': "general",
@@ -1126,7 +1130,12 @@ def _keys_from_environment() -> set:
     ``VT_IS_MUTED=0`` run silently became the user's saved default.
     """
     _note_external_env()
-    return set(_EXTERNAL_ENV_KEYS)
+    keys = set(_EXTERNAL_ENV_KEYS)
+    if "middle_click_enabled" in keys:
+        # The legacy override also suppresses the new gesture for this run;
+        # saving another setting must not erase the stored hands-free choice.
+        keys.add("middle_click_latch_enabled")
+    return keys
 
 
 def _env_override(name: str) -> str:
@@ -1151,6 +1160,7 @@ def _apply_env_overrides() -> None:
     global FORMATTER, FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, LANGUAGE
     global WAIT_FOR_MODEL_ON_STARTUP, ENABLE_SLM, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE
     global MIDDLE_CLICK_ENABLED, KEEP_BLUETOOTH_HANDSFREE, IS_MUTED, OUTPUT_MODE, AUTO_TYPE
+    global MIDDLE_CLICK_LATCH_ENABLED
     global SOUND_THEME, UI_THEME, NUMBER_MODE, NUMBER_DIGITS, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM
 
     # Record external overrides before this function overwrites/mirrors them.
@@ -1245,8 +1255,10 @@ def _apply_env_overrides() -> None:
     env_middle_click = os.environ.get("VT_MIDDLE_CLICK_ENABLED", "").strip().lower()
     if env_middle_click in ["1", "true", "yes"]:
         MIDDLE_CLICK_ENABLED = True
+        MIDDLE_CLICK_LATCH_ENABLED = False
     elif env_middle_click in ["0", "false", "no"]:
         MIDDLE_CLICK_ENABLED = False
+        MIDDLE_CLICK_LATCH_ENABLED = False
 
     env_bt_handsfree = os.environ.get("VT_KEEP_BLUETOOTH_HANDSFREE", "").strip().lower()
     if env_bt_handsfree in ["1", "true", "yes"]:
@@ -1313,6 +1325,10 @@ def _apply_env_overrides() -> None:
 
 def load_audio_config(file_path=None):
     """Load audio device configuration from local file with fallback"""
+    global DICTATION_HISTORY
+    global MIDDLE_CLICK_LATCH_ENABLED
+    MIDDLE_CLICK_LATCH_ENABLED = False
+    DICTATION_HISTORY = "off"
     global INPUT_DEVICE_INDEX, PRIMARY_DEVICE_NAME, SECONDARY_DEVICE_NAME, OVERRIDE_MODE, MODEL_BACKEND, IS_MUTED, AUTO_TYPE, OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE, NUMBER_DIGITS, NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, MIDDLE_CLICK_ENABLED, HOTKEY_BINDS, KEEP_BLUETOOTH_HANDSFREE, LANGUAGE, WAIT_FOR_MODEL_ON_STARTUP, ENABLE_SLM, SOUND_THEME, UI_THEME, PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, MEETING, MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS, DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT, FORMATTER, FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, TYPING_WPM, CONFIG_FILE
     if file_path is not None:
         CONFIG_FILE = Path(file_path)
@@ -1365,6 +1381,12 @@ def load_audio_config(file_path=None):
             SERIAL_COLLAPSE = _normalize_bool(config.get('serial_collapse', True), default=True)
             SPELL_COMMAND = _normalize_bool(config.get('spell_command', True), default=True)
             MIDDLE_CLICK_ENABLED = _normalize_bool(config.get('middle_click_enabled', False))
+            import hal
+            MIDDLE_CLICK_LATCH_ENABLED = (
+                hal.supports_middle_click_latch()
+                and _normalize_bool(config.get('middle_click_latch_enabled', False)))
+            if MIDDLE_CLICK_LATCH_ENABLED:
+                MIDDLE_CLICK_ENABLED = False
             HOTKEY_BINDS = _load_hotkey_binds(config.get('hotkeys'))
             MODEL_BACKEND = _load_model_backend(config.get('model_backend'))
             KEEP_BLUETOOTH_HANDSFREE = _normalize_bool(
@@ -1388,6 +1410,7 @@ def load_audio_config(file_path=None):
             MEETING_OUTPUT_FORMAT = normalize_meeting_output_format(
                 config.get('meeting_output_format', 'text'))
             FORMATTER = normalize_formatter_enabled(config.get('formatter', 'off'))
+            DICTATION_HISTORY = "on" if config.get('dictation_history') == "on" else "off"
             FORMATTER_MODEL = normalize_formatter_model(
                 config.get('formatter_model', FORMATTER_MODEL))
             FORMATTER_STYLE = normalize_formatter_style(
@@ -1595,6 +1618,7 @@ def _write_audio_config():
             'serial_collapse': SERIAL_COLLAPSE,
             'spell_command': SPELL_COMMAND,
             'middle_click_enabled': MIDDLE_CLICK_ENABLED,
+            'middle_click_latch_enabled': MIDDLE_CLICK_LATCH_ENABLED,
             'keep_bluetooth_handsfree': KEEP_BLUETOOTH_HANDSFREE,
             'punctuation_mode': PUNCTUATION_MODE,
             'preset': PUNCTUATION_MODE,
@@ -1608,6 +1632,7 @@ def _write_audio_config():
             'meeting_output_dir': MEETING_OUTPUT_DIR,
             'meeting_output_format': MEETING_OUTPUT_FORMAT,
             'formatter': FORMATTER,
+            'dictation_history': DICTATION_HISTORY,
             'formatter_model': FORMATTER_MODEL,
             'formatter_style': FORMATTER_STYLE,
             'formatter_context': FORMATTER_CONTEXT,
@@ -1706,6 +1731,7 @@ def reset_to_defaults() -> dict:
         import hotkeys
 
         hotkeys.set_global_binds(HOTKEY_BINDS)
+        _push_mouse_settings()
     except Exception:
         pass
     save_audio_config()
@@ -2217,6 +2243,30 @@ def set_formatter(value) -> str:
     return FORMATTER
 
 
+def dictation_history_setting_state(value):
+    if value == "on":
+        return "Saves local audio + text (1 GiB limit)", "[ON]", "green"
+    return "Off: no dictation history saved", "[OFF]", "dim white"
+
+
+def get_dictation_history() -> str:
+    return DICTATION_HISTORY
+
+
+def set_dictation_history(value) -> str:
+    global DICTATION_HISTORY
+    value = str(value).strip().lower()
+    if value not in ("off", "on"):
+        raise ValueError("dictation history must be off or on")
+    DICTATION_HISTORY = value
+    save_audio_config()
+    return value
+
+
+def toggle_dictation_history() -> str:
+    return set_dictation_history("off" if DICTATION_HISTORY == "on" else "on")
+
+
 def toggle_formatter() -> str:
     """Cycle off -> on -> off and persist."""
     return set_formatter("off" if FORMATTER == "on" else "on")
@@ -2268,8 +2318,8 @@ def formatter_setting_state(enabled: str):
     together by a source-level parity guard, exactly as the structure row is.
     """
     if enabled != "on":
-        return "Off: deterministic cleanup only", "[OFF]", "dim white"
-    return "Rewrites the transcript on this machine", "[ON]", "green"
+        return "Off: fast cleanup; enabling may delay text", "[OFF]", "dim white"
+    return "Local rewrite; may delay text by several seconds", "[ON]", "green"
 
 
 def formatter_model_setting_state(model: str = FORMATTER_MODEL):
@@ -2835,12 +2885,39 @@ def cycle_number_mode() -> str:
 def set_middle_click_enabled(enabled):
     """Runtime toggle for middle click hold push-to-talk mode."""
     global MIDDLE_CLICK_ENABLED
+    global MIDDLE_CLICK_LATCH_ENABLED
     MIDDLE_CLICK_ENABLED = bool(enabled)
+    if MIDDLE_CLICK_ENABLED:
+        MIDDLE_CLICK_LATCH_ENABLED = False
+    _push_mouse_settings()
+
+
+def _push_mouse_settings():
     try:
         import hotkeys
-        hotkeys.set_global_middle_click_enabled(MIDDLE_CLICK_ENABLED)
+        if not hotkeys.set_global_middle_click_latch(
+                MIDDLE_CLICK_LATCH_ENABLED, MIDDLE_CLICK_ENABLED or MIDDLE_CLICK_LATCH_ENABLED):
+            raise ValueError("Stationary middle-button dictation is unavailable")
+    except ValueError:
+        raise
     except Exception:
         pass
+
+
+def set_middle_click_latch(enabled):
+    global MIDDLE_CLICK_LATCH_ENABLED, MIDDLE_CLICK_ENABLED
+    import hal
+    if enabled and not hal.supports_middle_click_latch():
+        raise ValueError("Stationary middle-button dictation is currently Linux-only")
+    previous = MIDDLE_CLICK_LATCH_ENABLED, MIDDLE_CLICK_ENABLED
+    MIDDLE_CLICK_LATCH_ENABLED = bool(enabled)
+    if enabled:
+        MIDDLE_CLICK_ENABLED = False
+    try:
+        _push_mouse_settings()
+    except Exception:
+        MIDDLE_CLICK_LATCH_ENABLED, MIDDLE_CLICK_ENABLED = previous
+        raise
 
 
 def set_hotkey_binds(binds):
@@ -3468,10 +3545,12 @@ def select_settings_picker():
             OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE,
             NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM,
             PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, FORMATTER,
+            DICTATION_HISTORY,
             FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, MEETING,
             MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS,
             DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT,
             MIDDLE_CLICK_ENABLED, KEEP_BLUETOOTH_HANDSFREE, UI_THEME,
+            MIDDLE_CLICK_LATCH_ENABLED,
             tuple((b.keys, b.action) for b in keybinds.parse_binds(HOTKEY_BINDS)),
         )
 
@@ -3491,10 +3570,21 @@ def select_settings_picker():
             "keywords": "sound effects mute volume chimes audio audio cues notify silent audio sounds",
         },
         {
+            "id": "dictation_history",
+            "icon": "•",
+            "title": "Data: Dictation History",
+            "keywords": "history audio transcript correction dataset local privacy recording log flac",
+        },
+        {
             "id": "middle_click",
             "icon": "🖱️ ",
             "title": "Hotkey: Mouse (PTT)",
             "keywords": "middle click mouse hotkey push to talk button hold ptt",
+        },
+        {
+            "id": "middle_click_latch", "icon": "•",
+            "title": "Hotkey: Mouse (Hands-free)",
+            "keywords": "mouse middle button trackpoint stationary latch hold release scroll hands free",
         },
         {
             "id": "formatter_menu",
@@ -3668,7 +3758,9 @@ def select_settings_picker():
 
     def get_setting_state(item_id):
         eff_theme = effective_ui_theme()
-        if item_id in ("preset", "punctuation_mode"):
+        if item_id == "dictation_history":
+            return dictation_history_setting_state(DICTATION_HISTORY)
+        elif item_id in ("preset", "punctuation_mode"):
             # Same sample sentence the ratatui settings modal shows, so the
             # style of each preset is visible at a glance.
             _name, badge, preview, color = get_preset_presentation(PUNCTUATION_MODE)
@@ -3761,6 +3853,13 @@ def select_settings_picker():
                 return "Disabled", "[OFF]", "dim white"
         elif item_id == "typing_wpm":
             return f"{TYPING_WPM} WPM (time saved baseline)", f"[{TYPING_WPM} WPM]", "cyan"
+        elif item_id == "middle_click_latch":
+            import hal
+            if not hal.supports_middle_click_latch():
+                return "Unavailable on this platform", "[N/A]", "dim white"
+            if MIDDLE_CLICK_LATCH_ENABLED:
+                return "Still hold 100 ms, release to start; click to stop", "[ON]", "green"
+            return "Off: preserves normal mouse behavior", "[OFF]", "dim white"
         elif item_id == "middle_click":
             if MIDDLE_CLICK_ENABLED:
                 return "Enabled (hold middle click)", "[ON]", "green"
@@ -3980,6 +4079,8 @@ def select_settings_picker():
                     console.clear()
                 elif item_id == "meeting_output_format":
                     cycle_meeting_output_format()
+                elif item_id == "dictation_history":
+                    toggle_dictation_history()
                 elif item_id == "formatter":
                     toggle_formatter()
                 elif item_id == "formatter_model":
@@ -4024,6 +4125,10 @@ def select_settings_picker():
                     save_audio_config()
                 elif item_id == "middle_click":
                     set_middle_click_enabled(not MIDDLE_CLICK_ENABLED)
+                elif item_id == "middle_click_latch":
+                    import hal
+                    if hal.supports_middle_click_latch():
+                        set_middle_click_latch(not MIDDLE_CLICK_LATCH_ENABLED)
                     save_audio_config()
                 elif item_id == "sound_mute":
                     IS_MUTED = not IS_MUTED

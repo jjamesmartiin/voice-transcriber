@@ -148,6 +148,7 @@ VERBS: dict[str, dict] = {
         "returns": [
             "state", "recording", "device", "model", "muted", "output_mode",
             "command_mode",
+            "dictation_history", "history_error",
             "number_mode", "punctuation_mode", "structure_mode",
             "structure_setting", "cleanup_mode", "formatter", "formatter_setting",
             "formatter_model", "formatter_style", "formatter_context",
@@ -159,6 +160,8 @@ VERBS: dict[str, dict] = {
             "diarization_model",
             "meeting_output_dir", "meeting_output_format", "speakers",
             "ui_theme", "middle_click",
+            "middle_click_latch", "middle_click_latch_ready",
+            "middle_click_latch_devices",
             "last_transcription",
         ],
     },
@@ -292,6 +295,13 @@ VERBS: dict[str, dict] = {
         "summary": "Stop a meeting capture and read its audio back for the batch pipeline",
         "returns": ["meeting_state", "meeting_elapsed_s", "meeting_progress"],
     },
+    "history": {
+        "summary": "Save local dictation audio and transcripts for correction (off by default)",
+        "value": "state",
+        "choices": ["off", "on"],
+        "required": True,
+        "returns": ["dictation_history", "history_error"],
+    },
     "formatter": {
         "summary": "Rewrite the transcript with an optional on-device model",
         "value": "state",
@@ -355,6 +365,11 @@ VERBS: dict[str, dict] = {
         "value": "words-per-minute",
         "aliases": ["typing-wpm", "set-wpm"],
         "returns": ["typing_wpm"],
+    },
+    "middle-click-latch": {
+        "summary": "Stationary middle hold/release starts hands-free dictation (Linux, 100 ms)",
+        "value": "state", "choices": ["on", "off"], "toggles": True,
+        "returns": ["middle_click_latch", "middle_click_latch_ready", "middle_click_latch_devices"],
     },
     "middle-click": {
         "summary": "Middle-mouse-button push-to-talk",

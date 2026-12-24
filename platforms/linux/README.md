@@ -2,6 +2,16 @@
 
 Voice Transcriber runs on Linux under both Wayland and X11.
 
+Optional **Data: Dictation History** saves local compressed FLAC audio and
+transcript/correction pairs. It is off by default; `history on` enables it for
+this user. See the main README for the 1 GiB limit and correction workflow.
+
+The floating recording/status indicator is centered horizontally near the top
+of the primary monitor, rather than across the combined desktop. If no primary
+monitor is marked, it uses the first active monitor. Tk uses X11/XWayland monitor
+bounds; if those are unavailable, it falls back to Tk's screen bounds. A Wayland
+compositor may override window placement.
+
 ## Prerequisites
 
 1. **Input Group Membership** (required for global hotkeys without root):
@@ -54,6 +64,23 @@ nix develop                       # dev shell (python -m pytest tests/shared)
 ```
 
 ## Hotkeys
+
+**Optional one-button hands-free dictation:** Settings → **Hotkey: Mouse
+(Hands-free)**, or `./scripts/run.sh middle-click-latch on`. Hold the middle
+button still for at least **100 ms**, release, then speak. Click it again to stop
+and transcribe. A short idle tap remains a normal middle click; moving/scrolling
+at any time while holding keeps scrolling and does not start/stop dictation.
+It decides on release, not on a timer. This mode is off by default and replaces
+the optional mouse hold-to-talk mode when enabled. Keyboard binds stay available.
+
+This mode requires a grabbed relative pointer and `/dev/uinput`; it never falls
+back to passive detection that would leak clicks/pastes. The TrackPoint clone
+preserves pointing-stick input properties so libinput can retain button scrolling,
+including input-remapper's forwarded TrackPoint. No left+right → Enter chord is
+added in hands-free mode. `status` reports `middle_click_latch_ready`; a false
+value means the pointer is not available yet. `VT_GRAB_MOUSE=0` disables grabs.
+Pointer events pass through VT while this mode is on, so native scrolling feel
+and cursor responsiveness still require a check on the actual desktop.
 
 - `Alt+Shift` (hold): Push-to-Talk — record while held; transcribe and paste/type on release.
 - `Space` (tap while holding `Alt+Shift`): Hands-free latch mode. Release the keys and continue speaking; tap `Alt+Shift` again to stop.

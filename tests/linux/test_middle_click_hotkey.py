@@ -886,3 +886,205 @@ def test_reset_global_hotkeys_calls_manager_reset():
 
 
 
+
+
+@pytest.fixture
+def stationary_mouse(monkeypatch):
+    """Real grabbed-event routing, deterministic clock, no OS input injection."""
+    manager = ScriptedLinuxHotkeyManager(MagicMock(), MagicMock())
+    state = {"recording": False}
+    manager.recording_getter = lambda: state["recording"]
+    manager.callback_start.side_effect = lambda: state.update(recording=True)
+    manager.callback_stop.side_effect = lambda **kw: state.update(recording=False)
+    manager.set_middle_click_latch(True)
+    manager.set_middle_click_enabled(True)
+    forwarder = MagicMock()
+    clock = [0.0]
+    monkeypatch.setattr(hal.load_backend("linux", "hotkeys").time, "monotonic", lambda: clock[0])
+
+    def send(code, value, ev_type=1):
+        event = FakeEvdevEvent(code, value, ev_type)
+        if ev_type == 1:
+            manager._apply(event)
+        manager._handle_grabbed_event(manager.scripted_device, forwarder, event)
+
+    yield manager, forwarder, state, clock, send
+    manager.cleanup()
+
+
+@pytest.mark.parametrize("duration, starts", [(0.050, False), (0.075, False),
+                                              (0.099, False), (0.100, True), (0.500, True)])
+def test_stationary_hold_decides_only_on_release(stationary_mouse, duration, starts):
+    manager, forwarder, state, clock, send = stationary_mouse
+    send(274, 1)
+    clock[0] = duration
+    manager._expire_pending_middle_click()
+    manager.callback_start.assert_not_called()
+    send(274, 0)
+    assert state["recording"] is starts
+    assert manager.callback_start.call_count == int(starts)
+    if starts:
+        forwarder.emit.assert_not_called()
+    else:
+        manager._expire_click_releases(force=True)
+        assert forwarder.emit.call_args_list == [
+            call((1, 274), 1, syn=True), call((1, 274), 0, syn=True)]
+
+
+@pytest.mark.parametrize("motion_at", [0.030, 0.100, 0.250, 0.750])
+def test_motion_even_after_timeout_keeps_trackpoint_scroll(stationary_mouse, motion_at):
+    manager, forwarder, state, clock, send = stationary_mouse
+    send(274, 1)
+    clock[0] = motion_at
+    send(1, 4, ev_type=2)  # REL_Y, including motion well after the hold threshold.
+    clock[0] += 0.1
+    send(274, 0)
+    assert forwarder.emit.call_args_list == [
+        call((1, 274), 1, syn=True), call((2, 1), 4, syn=False),
+        call((1, 274), 0, syn=True)]
+    manager.callback_start.assert_not_called()
+    manager.callback_stop.assert_not_called()
+    assert not state["recording"]
+
+
+def test_quick_click_stops_latched_recording_without_middle_paste(stationary_mouse):
+    manager, forwarder, state, clock, send = stationary_mouse
+    send(274, 1)
+    clock[0] = .12
+    send(274, 0)
+    assert state["recording"]
+    send(274, 1)
+    clock[0] += .02
+    send(274, 0)
+    assert not state["recording"]
+    manager.callback_start.assert_called_once_with()
+    manager.callback_stop.assert_called_once_with(copy_to_clipboard=False)
+    forwarder.emit.assert_not_called()
+
+
+def test_scrolling_while_recording_does_not_stop_it(stationary_mouse):
+    manager, forwarder, state, clock, send = stationary_mouse
+    state["recording"] = True  # Started by the UI/control API, not a mouse flag.
+    send(274, 1)
+    clock[0] = .2
+    send(8, 1, ev_type=2)  # Wheel events cancel the gesture too.
+    send(274, 0)
+    assert state["recording"]
+    manager.callback_stop.assert_not_called()
+
+
+def test_engine_state_not_a_stale_mouse_latch_controls_next_tap(stationary_mouse):
+    manager, forwarder, state, clock, send = stationary_mouse
+    send(274, 1)
+    clock[0] = .15
+    send(274, 0)
+    state["recording"] = False  # Stopped through a different input path.
+    send(274, 1)
+    clock[0] += .02
+    send(274, 0)
+    manager.callback_start.assert_called_once_with()
+    manager.callback_stop.assert_not_called()
+    manager._expire_click_releases(force=True)
+    assert forwarder.emit.call_count == 2
+
+
+def test_ungrabbed_pointer_cannot_activate_stationary_mode(stationary_mouse):
+    manager, _, _, clock, _ = stationary_mouse
+    manager.handle_key_event(FakeEvdevEvent(274, 1))
+    clock[0] = 1
+    manager.handle_key_event(FakeEvdevEvent(274, 0))
+    assert manager._middle_click_timer is None
+    manager.callback_start.assert_not_called()
+
+
+def test_stationary_clone_preserves_pointing_stick_properties(stationary_mouse, monkeypatch):
+    from types import SimpleNamespace
+    manager, _, _, _, _ = stationary_mouse
+    device = SimpleNamespace(
+        capabilities=lambda: {1: [272, 273, 274], 2: [0, 1]},
+        input_props=lambda: [0, 5],
+        info=SimpleNamespace(vendor=2, product=10, version=99, bustype=17))
+    create = MagicMock()
+    monkeypatch.setattr(manager.evdev, "UInput", create)
+    clone = manager._create_virtual_mouse(device)
+    create.assert_called_once_with(
+        {1: [272, 273, 274], 2: [0, 1]}, name="vt-mouse", vendor=2,
+        product=10, version=99, bustype=17, input_props=[0, 5])
+    clone.emit((2, 0), 3, syn=False)
+    create.return_value.write.assert_called_once_with(2, 0, 3)
+    create.return_value.syn.assert_not_called()
+
+
+def test_forwarded_trackpoint_can_be_grabbed_but_other_remappers_cannot(
+        stationary_mouse, monkeypatch):
+    manager, _, _, _, _ = stationary_mouse
+    monkeypatch.delenv("VT_GRAB_MOUSE", raising=False)
+    trackpoint = FakeDevice("input-remapper TrackPoint forwarded", [272, 273, 274])
+    trackpoint.input_props = lambda: [0, 5]
+    assert manager._can_grab_mouse(trackpoint)
+    trackpoint.input_props = lambda: []
+    assert not manager._can_grab_mouse(trackpoint)
+    monkeypatch.setenv("VT_GRAB_MOUSE", "0")
+    trackpoint.input_props = lambda: [0, 5]
+    assert not manager._can_grab_mouse(trackpoint)
+
+
+def test_stationary_hold_uses_event_timestamps_when_reader_is_delayed(stationary_mouse):
+    manager, _, state, _, _ = stationary_mouse
+    press = FakeEvdevEvent(274, 1)
+    press.timestamp = lambda: 1000.0
+    release = FakeEvdevEvent(274, 0)
+    release.timestamp = lambda: 1000.125
+    # Both events reach the reader in the same tick, but the physical hold was
+    # 125 ms. Processing time must not misclassify it as a tap.
+    manager._handle_grabbed_event(manager.scripted_device, MagicMock(), press)
+    manager._handle_grabbed_event(manager.scripted_device, MagicMock(), release)
+    assert state["recording"]
+
+
+def test_zero_motion_does_not_cancel_but_another_button_does(stationary_mouse):
+    manager, _, state, clock, send = stationary_mouse
+    send(274, 1)
+    send(0, 0, ev_type=2)
+    clock[0] = .2
+    send(274, 0)
+    assert state["recording"]
+    send(274, 1)
+    send(272, 1)
+    send(272, 0)
+    send(274, 0)
+    assert state["recording"]
+    manager.callback_stop.assert_not_called()
+
+
+def test_switching_mode_cancels_old_hold_timer(stationary_mouse):
+    manager, _, _, _, _ = stationary_mouse
+    manager.set_middle_click_latch(False)
+    timer = MagicMock()
+    manager._middle_click_timer = timer
+    assert manager.set_middle_click_latch(True)
+    timer.cancel.assert_called_once_with()
+    assert manager._middle_click_timer is None
+
+
+def test_stationary_grab_rechecks_buttons_after_clone_enumeration(stationary_mouse, monkeypatch):
+    manager, _, _, _, _ = stationary_mouse
+    if manager.virtual_keyboard is None:
+        manager.virtual_keyboard = MagicMock()
+    pointer = FakeDevice("relative pointer", [272, 273, 274])
+    pointer.active_keys = MagicMock(side_effect=[[], [274]])
+    pointer.grab = MagicMock()
+    pointer.ungrab = MagicMock()
+    virtual = MagicMock()
+    monkeypatch.setattr(manager, "_create_virtual_mouse", lambda device: virtual)
+    monkeypatch.setattr(hal.load_backend("linux", "hotkeys").time, "sleep", lambda delay: None)
+    assert not manager._grab_mouse(pointer)
+    pointer.grab.assert_called_once_with()  # Probe only; no final grab while held.
+    virtual.destroy.assert_called_once_with()
+    assert pointer.path not in manager._mouse_grab_failed  # Retry is allowed.
+
+
+def test_stationary_mode_leaves_two_button_touchpad_mouse_interface_alone(stationary_mouse, monkeypatch):
+    manager, _, _, _, _ = stationary_mouse
+    monkeypatch.delenv("VT_GRAB_MOUSE", raising=False)
+    assert not manager._can_grab_mouse(FakeDevice("touchpad auxiliary mouse", [272, 273]))

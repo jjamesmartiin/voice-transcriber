@@ -14,9 +14,32 @@ Two halves, one vocabulary:
 The same verbs also arrive from the ratatui frontend over its own socket, so the
 two surfaces cannot drift apart.
 
+If a dictation chunk fails or the worker does not finish within its existing
+join budget, `last_capture_outcome` is `error`; the incomplete result is not
+typed or copied. `last_transcription` continues to hold the last nonempty
+successful result. Consumers must check the capture sequence/outcome to avoid
+reusing that older result. Opt-in history tags the failed capture as an error.
+
 ---
 
 ## Quick start
+
+`middle-click-latch` (`on`/`off`, or toggle when omitted) enables Linux stationary
+middle-button hands-free dictation. It is off by default and mutually exclusive
+with the existing `middle-click` hold-to-talk mode. Hold at least 100 ms without
+moving, release, then speak; a stationary click while recording stops it. Any
+motion/wheel event during the press preserves scrolling, including motion after
+100 ms. Requires exclusive pointer access and uinput; passive monitoring never
+activates this mode. `status` reports `middle_click_latch` and
+`middle_click_latch_ready` (at least one grabbed pointer). Other platforms reject
+enabling this mode and retain their existing hold-to-talk behavior.
+
+`python src/main.py history on` enables per-user local dictation audio/transcript
+history; `history off` disables new saves. The `history` setting is off by default.
+The value is required (`on` or `off`). `status` reports `dictation_history` and `history_error`
+(the latest background-save error, or null). No disk scan or audio encoding runs
+in these control replies. See the README's privacy section for the storage cap
+and correction workflow. Meeting artifacts remain a separate feature.
 
 ```bash
 # with the app already running in another terminal:

@@ -88,3 +88,18 @@ def test_scoring_preserves_auto_mode(score, restore_number_mode):
     post_processor.set_number_digits_mode("auto")
     score.normalize("room one oh one")
     assert post_processor.get_number_digits_mode() == "auto"
+
+
+@pytest.mark.parametrize('value, expected', [('auto', 'auto'), ('words', 'words'),
+                                            ('digits', 'digits'), (False, 'words'), (True, 'digits')])
+def test_eval_preserves_number_mode_vocabulary(score, restore_number_mode, value, expected):
+    import post_processor
+    assert score.configure_number_mode({'number_digits': value}) == expected
+    assert post_processor.get_number_digits_mode() == expected
+
+
+def test_eval_uses_app_default_and_explicit_cli_override(score, restore_number_mode):
+    assert score.configure_number_mode({}) == 'auto'
+    assert score.configure_number_mode({'number_mode': 'words'}) == 'words'
+    assert score.configure_number_mode({'number_digits': 'auto'}, True) == 'digits'
+    assert score.configure_number_mode({'number_digits': 'digits'}, False) == 'words'

@@ -78,6 +78,21 @@ def set_global_middle_click_enabled(enabled: bool):
             logger.debug(f"set_global_middle_click_enabled failed: {e}")
 
 
+def set_global_middle_click_latch(enabled: bool, pointer_enabled: bool) -> bool:
+    """Apply mouse gesture mode, without hiding a backend rejection."""
+    manager = _current_hotkey_instance
+    if manager is None:
+        return True  # Config loads before the engine constructs its manager.
+    setter = getattr(manager, 'set_middle_click_latch', None)
+    if setter is None:
+        if enabled:
+            return False
+    elif not setter(bool(enabled)):
+        return False
+    manager.set_middle_click_enabled(bool(pointer_enabled))
+    return True
+
+
 def reset_global_hotkeys():
     """Reset failed device grabs and path caches on the active hotkey manager."""
     global _current_hotkey_instance
@@ -143,6 +158,7 @@ __all__ = [
     "reset_global_hotkeys",
     "set_global_sound_theme",
     "set_global_middle_click_enabled",
+    "set_global_middle_click_latch",
     "WaylandGlobalHotkeys",
     "WindowsGlobalHotkeys",
     "MacOSGlobalHotkeys",
