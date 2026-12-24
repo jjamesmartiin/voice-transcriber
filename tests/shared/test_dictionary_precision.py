@@ -96,3 +96,17 @@ def test_networking_and_sysadmin_terms(spoken, written):
 ])
 def test_sysadmin_terms_leave_ordinary_speech_alone(sentence):
     assert clean(sentence) == sentence
+
+
+@pytest.mark.parametrize("spoken, written", [
+    ("check the journal control for errors", "journalctl"),
+    ("then restart engine x", "restart nginx"),
+    ("look in tilde slash dot cube", "~/.kube"),
+    ("edit tilde slash dot ssh slash config", "~/.ssh/config"),
+])
+def test_misses_from_dictation_comparison(spoken, written):
+    assert written in clean(spoken)
+
+
+def test_engine_x_stays_when_it_is_an_engine():
+    assert "engine X" in clean("The engine X prototype failed.")

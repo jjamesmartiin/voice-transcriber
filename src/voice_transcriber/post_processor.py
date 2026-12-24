@@ -150,6 +150,26 @@ def _path_repl(m: re.Match) -> str:
     return "/" + "/".join(s.lower() for s in segments)
 
 
+# "tilde slash dot ssh" -> "~/.ssh". "tilde" is not an everyday word, so a
+# single segment is enough here, unlike the bare-"slash" path pattern above.
+SPOKEN_HOME_PATH_REGEX = re.compile(
+    r'\btilde\s+slash\s+(?:dot\s+|\.)?[a-zA-Z0-9_-]+'
+    r'(?:\s+slash\s+(?:dot\s+|\.)?[a-zA-Z0-9_-]+)*',
+    re.IGNORECASE,
+)
+
+
+def _home_path_repl(m: re.Match) -> str:
+    parts = []
+    for dot, name in re.findall(r'slash\s+(dot\s+|\.)?([a-zA-Z0-9_-]+)',
+                                m.group(0), flags=re.IGNORECASE):
+        name = name.lower()
+        if dot and name == "cube":  # how "~/.kube" is heard
+            name = "kube"
+        parts.append(("." if dot else "") + name)
+    return "~/" + "/".join(parts)
+
+
 def _ip_repl(m: re.Match) -> str:
     ip = re.sub(r'\s+dot\s+', '.', m.group(1), flags=re.IGNORECASE)
     if m.group(2):
@@ -164,6 +184,7 @@ def clean_spoken_paths(text: str) -> str:
     low = text.lower()
     if "slash" not in low and " dot " not in low:
         return text
+    text = SPOKEN_HOME_PATH_REGEX.sub(_home_path_repl, text)
     text = SPOKEN_IP_REGEX.sub(_ip_repl, text)
     text = SPOKEN_SUBNET_REGEX.sub(r'/\1', text)
     text = SPOKEN_PATH_REGEX.sub(_path_repl, text)

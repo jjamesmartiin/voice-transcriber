@@ -349,6 +349,11 @@ dictionary:
   ns lookup: nslookup
   net stat: netstat
 
+  # Heard in side-by-side dictation tests.
+  journal control: journalctl
+  kube control: kubectl
+  kube config: kubeconfig
+
   # Fast Speech ASR Subword Glue Repairs
   maybepour: maybe pour
 
@@ -370,6 +375,21 @@ dictionary:
 # - triggers_after: Following technical nouns confirming technical context
 # - guards: Everyday English words that cancel replacement (keeps normal speech)
 contextual_rules:
+  - target: nginx
+    spoken:
+      - "engine x"
+    triggers_before:
+      - "restart"
+      - "reload"
+      - "start"
+      - "stop"
+      - "install"
+      - "configure"
+    triggers_after:
+      - "config"
+      - "server"
+      - "proxy"
+
   - target: Gitea
     spoken:
       - "get tea"
