@@ -36,10 +36,12 @@ desktop with real hotkeys and clipboard.
 
 - [ ] **P6. Small leftovers.** `test_a_squatter_that_cannot_share_the_port_is_not_trusted`
   failed once in a parallel run and passed 3 times alone. `ruff check` reports an
-  unused `t2` import at `tests/shared/test_control.py:1010`. The full suite hangs
-  about one run in six in `test_vk_keycode_matches_non_printable_bind`
-  (`tests/windows/test_hotkey_binds.py`): on Linux it starts a real pynput
-  listener, and `listener.stop()` sometimes never returns. All predate this plan.
+  unused `t2` import at `tests/shared/test_control.py:1010`. Both predate this
+  plan.
+- [x] **P7. The full suite hung about one run in six.** Tests that build a
+  Windows hotkey manager started real pynput listeners on the developer's
+  desktop, and `listener.stop()` sometimes never returned. `tests/conftest.py`
+  now stubs the listeners. Checked: no hang or error in 6 full runs on 4 cores.
 
 ## Decided 2026-12-24
 

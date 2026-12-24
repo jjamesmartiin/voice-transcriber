@@ -171,3 +171,13 @@ def test_short_phrase_after_other_text_is_still_dropped(monkeypatch):
     batcher.feed_audio(np.zeros(8000, dtype=np.float32))
     batcher.feed_audio(speech)
     assert batcher.finish_and_get_text() == "Run the backup script."
+
+
+# -- the suite must not hook the developer's real input devices ----------
+
+def test_pynput_listeners_are_stubbed_in_tests():
+    from unittest.mock import MagicMock
+    keyboard = pytest.importorskip("pynput.keyboard", exc_type=ImportError)
+    mouse = pytest.importorskip("pynput.mouse", exc_type=ImportError)
+    assert isinstance(keyboard.Listener, MagicMock)
+    assert isinstance(mouse.Listener, MagicMock)

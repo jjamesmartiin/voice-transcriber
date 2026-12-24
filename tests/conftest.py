@@ -16,6 +16,7 @@ import pytest
 import numpy as np
 import soundfile as sf
 from pathlib import Path
+from unittest.mock import MagicMock
 
 # Add src directory to sys.path
 src_dir = Path(__file__).parent.parent / "src"
@@ -205,6 +206,28 @@ def _no_writes_to_real_user_state(live_engine_running):
         )
         return
     assert not changed, message
+
+
+@pytest.fixture(autouse=True)
+def _no_real_input_listeners():
+    """Keep pynput from hooking the developer's real keyboard and mouse.
+
+    Building a Windows or macOS hotkey manager starts listeners. Under Xorg
+    their ``stop()`` can block forever, which hung the suite.
+
+    Uses its own MonkeyPatch: requesting the shared ``monkeypatch`` here would
+    set it up before the real-user-state guard, so a test's patched env would
+    still be in place when the guard takes its second snapshot.
+    """
+    try:
+        from pynput import keyboard, mouse
+    except Exception:  # not installed, or no display to import against
+        yield
+        return
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(keyboard, "Listener", MagicMock())
+        patch.setattr(mouse, "Listener", MagicMock())
+        yield
 
 
 @pytest.fixture(autouse=True)
