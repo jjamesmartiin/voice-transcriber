@@ -65,17 +65,17 @@ acceleration and the weight cache, and is the right thing to paste into an issue
 
 ## 📊 Benchmark & Accuracy
 
-Voice Transcriber is evaluated with a reproducible test suite in `eval/` across 154 speech and silence clips, scoring the real streaming pipeline with dynamic INT8 quantization on CPU. The recorded configuration is written into `eval/results.json` itself — backend, int8, number digits, block size, git revision, and a single copy-pasteable `reproduce` command — so these numbers can be re-derived rather than taken on trust:
+Voice Transcriber is evaluated with a reproducible test suite in `eval/` across 154 speech and silence clips, scoring the real streaming pipeline with dynamic INT8 quantization on CPU. The recorded configuration is written into `eval/results.json` itself — backend, int8, number digits, block size, git revision, and a single copy-pasteable `reproduce` command — so these numbers can be re-derived rather than taken on trust. The current run used 4 CPU threads; the thread count moves overall WER by about 0.1 points:
 
 | Dataset Slice | Sample Count (N) | Word Error Rate (WER) | Character Error Rate (CER) | Exact Match Rate | Silence Hallucination |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| **Clean read speech** | 44 | **2.07%** | 0.72% | 81.8% | — |
-| **Noisy speech (5–20 dB SNR)** | 24 | **2.73%** | 1.58% | 75.0% | — |
-| **Long-form speech (15–40s)** | 12 | **2.19%** | 0.75% | 33.3% | — |
-| **Technical vocabulary** | 28 | **4.52%** | 2.07% | 82.1% | — |
+| **Clean read speech** | 44 | **2.07%** | 0.79% | 79.5% | — |
+| **Noisy speech (5–20 dB SNR)** | 24 | **3.01%** | 1.64% | 75.0% | — |
+| **Long-form speech (15–40s)** | 12 | **1.92%** | 0.66% | 33.3% | — |
+| **Technical vocabulary** | 28 | **4.52%** | 2.40% | 78.6% | — |
 | **Technical + background noise** | 12 | 0.64% | 0.25% | 91.7% | — |
-| **Accented meeting speech** | 22 | 9.42% | 3.65% | 36.4% | — |
-| **Overall Speech Pipeline** | **142** | **3.57%** | **1.43%** | **70.4%** | — |
+| **Accented meeting speech** | 22 | 8.21% | 3.05% | 36.4% | — |
+| **Overall Speech Pipeline** | **142** | **3.35%** | **1.39%** | **69.0%** | — |
 | **Silence / Quiet Room Gate** | **12** | — | — | — | **0 / 12 (0.0%)** |
 
 > **Latency Breakdown**: Streaming VAD: `< 1 ms` · Post-Processor: `15–40 µs` · Cohere CPU Inference: `~0.15–0.25x RTF` (~0.7–1.2s on 5s audio) · Typical Delivery: `~0.8–1.4 s`.  
