@@ -294,6 +294,15 @@ def trim_trailing_silence(audio_pcm, sample_rate=16000, frame_len_ms=25, silence
 
     return flat
 
+#: Longest recording the final pass re-transcribes. Past this the wait after
+#: release gets long, and the audio kept for it would keep growing.
+FINAL_PASS_MAX_SEC = 300
+
+#: Audio taken from each side of a pause cut for the seam check. Shorter windows
+#: disagreed with a whole-recording pass on some cuts; five seconds did not.
+SEAM_WINDOW_SEC = 5.0
+_SEAM_WORD = re.compile(r"[A-Za-z0-9']+")
+
 class TranscriptionIncompleteError(RuntimeError):
     """A failed or unfinished chunk must never masquerade as complete dictation."""
 
@@ -341,6 +350,16 @@ class StreamingMicroBatcher:
         self._incoming_speech_overlap = False
         self.failed_chunks = []
         self.asr_chunks = []
+        #: Re-transcribe the whole recording on release (the "final_pass"
+        #: setting). Off unless the caller turns it on before start().
+        self.final_pass = False
+        self._full_audio = []
+        self._full_samples = 0
+        #: Re-check pause cuts that left a full stop (the cheap alternative to
+        #: ``final_pass``). Off unless the caller turns it on before start().
+        self.seam_check = False
+        self._seam_prev = None
+        self._joined = set()
 
         self.chunk_queue = queue.Queue()
         self.results_lock = threading.Lock()
@@ -361,6 +380,10 @@ class StreamingMicroBatcher:
         self._incoming_speech_overlap = False
         self.failed_chunks = []
         self.asr_chunks = []
+        self._full_audio = []
+        self._full_samples = 0
+        self._seam_prev = None
+        self._joined = set()
         self._live_text = ''
         self._live_index = -1
         self._live_turns = []
@@ -475,6 +498,58 @@ class StreamingMicroBatcher:
         self._live_pending_forced = bool(is_forced)
         return self._live_text
 
+    def _check_seam(self, chunk_index, audio, raw, text, is_forced):
+        """Drop the sentence ending a pause cut left mid-sentence.
+
+        Each chunk is punctuated on its own, so a short pause can end a
+        sentence that had not ended. Transcribe a few seconds from both sides of
+        the cut together; only if the same two words come back with no stop
+        between them is the stop removed, using that window's casing for the
+        second word. Anything less certain leaves the text alone.
+        """
+        previous, self._seam_prev = self._seam_prev, None
+        if not self.seam_check or not text:
+            return text
+        if not is_forced:
+            self._seam_prev = (chunk_index, audio[-int(SEAM_WINDOW_SEC * self.sample_rate):], raw)
+        if previous is None:
+            return text
+        prev_index, prev_audio, prev_raw = previous
+        with self.results_lock:
+            position = next((i for i, item in enumerate(self.transcribed_chunks)
+                             if item[0] == prev_index), None)
+            prev_text = self.transcribed_chunks[position][1] if position is not None else ''
+        left, right = _SEAM_WORD.findall(prev_raw), _SEAM_WORD.findall(raw)
+        first = _SEAM_WORD.search(text)
+        if not (prev_text.rstrip().endswith(('.', '?', '!')) and left and right and first
+                and first.group().lower() == right[0].lower()):
+            return text
+        try:
+            window = np.concatenate([prev_audio, audio[:int(SEAM_WINDOW_SEC * self.sample_rate)]])
+            heard = transcribe2.transcribe_audio(audio_data=window, sample_rate=self.sample_rate) or ''
+        except Exception as e:
+            logger.debug("Seam check failed: %s", e)
+            return text
+        # The pair must occur exactly once, so an earlier "to the" elsewhere in
+        # the window cannot answer for this cut. A question or exclamation mark
+        # is only dropped when the window hears nothing at all between them.
+        found = list(re.finditer(
+            rf"(?<![\w']){re.escape(left[-1])}([^\w']+)({re.escape(right[0])})(?![\w'])",
+            heard, re.IGNORECASE))
+        allowed = r"\s*[,;:]?\s+" if prev_text.rstrip().endswith('.') else r"\s+"
+        if len(found) != 1 or not re.fullmatch(allowed, found[0].group(1)):
+            return text
+        with self.results_lock:
+            item = self.transcribed_chunks[position]
+            self.transcribed_chunks[position] = (item[0], item[1].rstrip().rstrip('.?!'), *item[2:])
+            self._joined.add(chunk_index)
+        # Only ever lower the sentence capital: the window's raw spelling must
+        # not replace a dictionary casing such as pfSense or NGINX.
+        word = first.group()
+        if found[0].group(2)[0].islower() and word[0].isupper() and word[1:] == word[1:].lower():
+            word = word[0].lower() + word[1:]
+        return text[:first.start()] + word + text[first.end():]
+
     def _worker_loop(self):
         while self.running or not self.chunk_queue.empty():
             chunk_data = None
@@ -503,6 +578,7 @@ class StreamingMicroBatcher:
                 else:
                     flat = np.asarray(audio_chunk, dtype=np.float32).ravel()
                 n = len(flat)
+                raw = ''
                 if n == 0:
                     text = ''
                 else:
@@ -520,6 +596,7 @@ class StreamingMicroBatcher:
                     if peak >= SPEECH_PEAK_THRESH:
                         # Definite speech energy: transcribe chunk directly
                         text = transcribe2.transcribe_audio(audio_data=flat, sample_rate=self.sample_rate)
+                        raw = text or ''
                         if getattr(self, 'history_enabled', False):
                             self.asr_chunks.append({"index": chunk_index, "text": text or ''})
                         text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter, clear_speech=clear)
@@ -530,11 +607,14 @@ class StreamingMicroBatcher:
                             text = ''
                         else:
                             text = transcribe2.transcribe_audio(audio_data=flat, sample_rate=self.sample_rate)
+                            raw = text or ''
                             if getattr(self, 'history_enabled', False):
                                 self.asr_chunks.append({"index": chunk_index, "text": text or ''})
                             text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter, clear_speech=clear)
                     if is_inter and is_forced and text:
                         text = text.rstrip('. \t\r\n')
+
+                text = self._check_seam(chunk_index, flat if n else None, raw, text, is_forced)
 
                 spk_id = None
                 spk_label = None
@@ -586,6 +666,9 @@ class StreamingMicroBatcher:
 
         self.audio_buffer.append(flat)
         self.total_samples += n_samples
+        if self.final_pass and self._full_samples <= FINAL_PASS_MAX_SEC * self.sample_rate:
+            self._full_audio.append(flat)
+            self._full_samples += n_samples
 
         # Calculate RMS energy of this block using SIMD dot product
         sum_sq = float(np.dot(flat, flat))
@@ -684,6 +767,26 @@ class StreamingMicroBatcher:
         self._incoming_speech_overlap = has_speech_overlap
         self.silence_samples = 0
 
+    def _run_final_pass(self):
+        """Transcribe the whole recording in one go, or return ''.
+
+        Each live chunk is punctuated on its own, which leaves full stops at
+        pauses; one pass over everything does not. Skipped when there was only
+        one chunk (it already saw all the audio) and past the length limit. Any
+        failure keeps the stitched chunk text.
+        """
+        if (not self.final_pass or self.next_chunk_idx < 2 or not self._full_audio
+                or self._full_samples > FINAL_PASS_MAX_SEC * self.sample_rate):
+            return ''
+        try:
+            audio = trim_trailing_silence(
+                np.concatenate(self._full_audio), sample_rate=self.sample_rate)
+            text = transcribe2.transcribe_audio(audio_data=audio, sample_rate=self.sample_rate)
+            return (text or '').strip()
+        except Exception as e:
+            logger.warning("Final pass failed; keeping the live transcript: %s", e)
+            return ''
+
     def finish_and_get_text(self, skip_slm: bool = True) -> str:
         """
         Stop background worker loop, join worker thread, stitch all audio micro-chunks
@@ -733,6 +836,8 @@ class StreamingMicroBatcher:
                 # separate, and only when the cut was clean (see dedup above).
                 if raw_full:
                     separator = SOFT_SEGMENT_SENTINEL if pending_forced else SEGMENT_SENTINEL
+                    if item[0] in self._joined:
+                        separator = " "  # mid-sentence: no break of any kind
                 else:
                     separator = " "
                 raw_full = deduplicate_text_overlap(
@@ -744,6 +849,8 @@ class StreamingMicroBatcher:
             # starts a new chunk still attaches to the sentence before it.
             raw_full = re.sub(r"[\s\x1e\x1f]+([.,!?;:])", r"\1", raw_full)
             raw_full = re.sub(r"([.!?])\s*\1+", r"\1", raw_full)
+
+            raw_full = self._run_final_pass() or raw_full
 
             # Execute final cleaning pass (skip_slm=True for instant ASR, skip_slm=False for vLLM SLM)
             self.last_raw_text = raw_full

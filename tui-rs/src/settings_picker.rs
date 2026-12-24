@@ -43,6 +43,7 @@ pub enum SettingKind {
     Formatter,
     FormatterModel,
     DictationHistory,
+    FinalPass,
     FormatterStyle,
     FormatterContext,
     CleanupMode,
@@ -70,7 +71,7 @@ pub struct SettingItem {
     pub menu: SettingsMenu,
 }
 
-pub const SETTINGS: [SettingItem; 33] = [
+pub const SETTINGS: [SettingItem; 34] = [
     // NOTE: icons must be exactly one glyph whose *own* codepoint already
     // occupies its final width in every terminal - never a `U+FE0F`
     // variation-selector sequence and never a ZWJ sequence. Terminals that
@@ -101,6 +102,13 @@ pub const SETTINGS: [SettingItem; 33] = [
         icon: "•",
         title: "Data: Dictation History",
         keywords: "history audio transcript correction dataset local privacy recording log flac",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
+        kind: SettingKind::FinalPass,
+        icon: "•",
+        title: "Accuracy: Final Pass",
+        keywords: "accuracy second pass whole recording periods punctuation gpu cpu slow",
         menu: SettingsMenu::Main,
     },
     SettingItem {
@@ -715,6 +723,18 @@ impl SettingItem {
                         Color::DarkGray,
                     )
                 }
+            }
+            SettingKind::FinalPass => {
+                let (desc, badge, color) = match app.final_pass.as_str() {
+                    "on" => (
+                        "Re-reads the whole recording on release: slower, fewer stray periods",
+                        "[ON]",
+                        Color::Green,
+                    ),
+                    "off" => ("Off: fastest, no re-checking", "[OFF]", Color::DarkGray),
+                    _ => ("Auto: full pass with a GPU, else re-check pauses", "[AUTO]", Color::Cyan),
+                };
+                (desc.to_string(), badge, color)
             }
             SettingKind::Formatter => {
                 // Spec: the formatter design plan. The formatter is the
@@ -1866,6 +1886,9 @@ pub fn run_settings_picker(
                                 }
                                 SettingKind::DictationHistory => {
                                     ipc::fire(writer, "toggle_dictation_history", app);
+                                }
+                                SettingKind::FinalPass => {
+                                    ipc::fire(writer, "cycle_final_pass", app);
                                 }
                                 SettingKind::Formatter => {
                                     app.cycle_formatter();

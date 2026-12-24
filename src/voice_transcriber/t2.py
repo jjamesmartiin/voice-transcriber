@@ -232,6 +232,8 @@ MEETING_SETTINGS_TITLES = {
 #: without the feature.
 FORMATTER = "off"
 DICTATION_HISTORY = "off"
+FINAL_PASS = "auto"
+FINAL_PASS_MODES = ["auto", "on", "off"]
 MIDDLE_CLICK_LATCH_ENABLED = False
 FORMATTER_MODES = ["off", "on"]
 #: Which **model** the formatter loads. Not a backend: the runtime is an
@@ -296,6 +298,7 @@ DEFAULT_SETTINGS = {
     'MEETING_OUTPUT_FORMAT': "text",
     'FORMATTER': "off",
     'DICTATION_HISTORY': "off",
+    'FINAL_PASS': "auto",
     'MIDDLE_CLICK_LATCH_ENABLED': False,
     'FORMATTER_MODEL': "s1-mini",
     'FORMATTER_STYLE': "semi-formal",
@@ -1326,6 +1329,8 @@ def _apply_env_overrides() -> None:
 def load_audio_config(file_path=None):
     """Load audio device configuration from local file with fallback"""
     global DICTATION_HISTORY
+    global FINAL_PASS
+    FINAL_PASS = "auto"
     global MIDDLE_CLICK_LATCH_ENABLED
     MIDDLE_CLICK_LATCH_ENABLED = False
     DICTATION_HISTORY = "off"
@@ -1411,6 +1416,10 @@ def load_audio_config(file_path=None):
                 config.get('meeting_output_format', 'text'))
             FORMATTER = normalize_formatter_enabled(config.get('formatter', 'off'))
             DICTATION_HISTORY = "on" if config.get('dictation_history') == "on" else "off"
+            # YAML reads a bare on/off as a boolean.
+            raw_pass = config.get('final_pass', 'auto')
+            raw_pass = {True: "on", False: "off"}.get(raw_pass, raw_pass)
+            FINAL_PASS = raw_pass if raw_pass in FINAL_PASS_MODES else "auto"
             FORMATTER_MODEL = normalize_formatter_model(
                 config.get('formatter_model', FORMATTER_MODEL))
             FORMATTER_STYLE = normalize_formatter_style(
@@ -1633,6 +1642,7 @@ def _write_audio_config():
             'meeting_output_format': MEETING_OUTPUT_FORMAT,
             'formatter': FORMATTER,
             'dictation_history': DICTATION_HISTORY,
+            'final_pass': FINAL_PASS,
             'formatter_model': FORMATTER_MODEL,
             'formatter_style': FORMATTER_STYLE,
             'formatter_context': FORMATTER_CONTEXT,
@@ -2265,6 +2275,43 @@ def set_dictation_history(value) -> str:
 
 def toggle_dictation_history() -> str:
     return set_dictation_history("off" if DICTATION_HISTORY == "on" else "on")
+
+
+def final_pass_setting_state(value):
+    if value == "on":
+        return "Re-reads the whole recording on release: slower, fewer stray periods", "[ON]", "green"
+    if value == "off":
+        return "Off: fastest, no re-checking", "[OFF]", "dim white"
+    return "Auto: full pass with a GPU, else re-check pauses", "[AUTO]", "cyan"
+
+
+def get_final_pass() -> str:
+    return FINAL_PASS
+
+
+def final_pass_active() -> bool:
+    """Whether this machine runs the final pass with the current setting."""
+    if FINAL_PASS == "auto":
+        try:
+            return get_device() == "cuda"
+        except Exception:
+            return False
+    return FINAL_PASS == "on"
+
+
+def set_final_pass(value) -> str:
+    global FINAL_PASS
+    value = str(value).strip().lower()
+    if value not in FINAL_PASS_MODES:
+        raise ValueError("final pass must be auto, on or off")
+    FINAL_PASS = value
+    save_audio_config()
+    return value
+
+
+def cycle_final_pass() -> str:
+    index = FINAL_PASS_MODES.index(FINAL_PASS)
+    return set_final_pass(FINAL_PASS_MODES[(index + 1) % len(FINAL_PASS_MODES)])
 
 
 def toggle_formatter() -> str:
@@ -3545,7 +3592,7 @@ def select_settings_picker():
             OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE,
             NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM,
             PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, FORMATTER,
-            DICTATION_HISTORY,
+            DICTATION_HISTORY, FINAL_PASS,
             FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, MEETING,
             MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS,
             DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT,
@@ -3574,6 +3621,12 @@ def select_settings_picker():
             "icon": "•",
             "title": "Data: Dictation History",
             "keywords": "history audio transcript correction dataset local privacy recording log flac",
+        },
+        {
+            "id": "final_pass",
+            "icon": "•",
+            "title": "Accuracy: Final Pass",
+            "keywords": "accuracy second pass whole recording periods punctuation gpu cpu slow",
         },
         {
             "id": "middle_click",
@@ -3760,6 +3813,8 @@ def select_settings_picker():
         eff_theme = effective_ui_theme()
         if item_id == "dictation_history":
             return dictation_history_setting_state(DICTATION_HISTORY)
+        elif item_id == "final_pass":
+            return final_pass_setting_state(FINAL_PASS)
         elif item_id in ("preset", "punctuation_mode"):
             # Same sample sentence the ratatui settings modal shows, so the
             # style of each preset is visible at a glance.
@@ -4081,6 +4136,8 @@ def select_settings_picker():
                     cycle_meeting_output_format()
                 elif item_id == "dictation_history":
                     toggle_dictation_history()
+                elif item_id == "final_pass":
+                    cycle_final_pass()
                 elif item_id == "formatter":
                     toggle_formatter()
                 elif item_id == "formatter_model":

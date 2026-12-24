@@ -358,6 +358,7 @@ class SimpleVoiceTranscriber:
             speakers=self.get_speaker_names(),
             formatter=getattr(t2, 'get_formatter', lambda: 'off')(),
             dictation_history=t2.get_dictation_history(),
+            final_pass=t2.get_final_pass(),
             formatter_model=getattr(t2, 'get_formatter_model', lambda: 's1-mini')(),
             formatter_style=getattr(t2, 'get_formatter_style', lambda: 'semi-formal')(),
             formatter_context=getattr(t2, 'get_formatter_context', lambda: 'general')(),
@@ -425,6 +426,7 @@ class SimpleVoiceTranscriber:
         self.tui.on_set_speaker_names = self._on_tui_set_speaker_names
         self.tui.on_cycle_formatter = self._on_tui_cycle_formatter
         self.tui.on_toggle_dictation_history = self._on_tui_toggle_dictation_history
+        self.tui.on_cycle_final_pass = self._on_tui_cycle_final_pass
         self.tui.on_cycle_formatter_model = self._on_tui_cycle_formatter_model
         self.tui.on_cycle_formatter_style = self._on_tui_cycle_formatter_style
         self.tui.on_cycle_formatter_context = self._on_tui_cycle_formatter_context
@@ -1054,6 +1056,10 @@ class SimpleVoiceTranscriber:
         t2.toggle_dictation_history()
         self._sync_tui_state()
 
+    def _on_tui_cycle_final_pass(self):
+        t2.cycle_final_pass()
+        self._sync_tui_state()
+
     def _on_tui_cycle_formatter(self):
         import t2
         new_mode = t2.toggle_formatter()
@@ -1516,6 +1522,8 @@ class SimpleVoiceTranscriber:
                 from micro_batcher import StreamingMicroBatcher
                 batcher = StreamingMicroBatcher(sample_rate=16000, tui=self.tui)
                 batcher.history_enabled = t2.get_dictation_history() == "on"
+                batcher.final_pass = t2.final_pass_active()
+                batcher.seam_check = t2.get_final_pass() != "off" and not batcher.final_pass
                 self.micro_batcher = batcher
                 batcher.start()
 
@@ -2041,6 +2049,7 @@ class SimpleVoiceTranscriber:
             "output_mode": getattr(t2, "OUTPUT_MODE", "clipboard"),
             "command_mode": bool(getattr(self, "command_mode", False)),
             "dictation_history": t2.get_dictation_history(),
+            "final_pass": t2.get_final_pass(),
             "history_error": getattr(getattr(self, "history_writer", None), "last_error", None),
             "number_mode": getattr(t2, "NUMBER_MODE", "auto"),
             "punctuation_mode": getattr(t2, "PUNCTUATION_MODE", "full"),
@@ -2573,6 +2582,12 @@ class SimpleVoiceTranscriber:
         if verb == "history":
             need_value()
             t2.set_dictation_history(value)
+            self._sync_tui_state()
+            return self._control_status(verb)
+
+        if verb == "final-pass":
+            need_value()
+            t2.set_final_pass(value)
             self._sync_tui_state()
             return self._control_status(verb)
 

@@ -148,7 +148,7 @@ VERBS: dict[str, dict] = {
         "returns": [
             "state", "recording", "device", "model", "muted", "output_mode",
             "command_mode",
-            "dictation_history", "history_error",
+            "dictation_history", "history_error", "final_pass",
             "number_mode", "punctuation_mode", "structure_mode",
             "structure_setting", "cleanup_mode", "formatter", "formatter_setting",
             "formatter_model", "formatter_style", "formatter_context",
@@ -301,6 +301,13 @@ VERBS: dict[str, dict] = {
         "choices": ["off", "on"],
         "required": True,
         "returns": ["dictation_history", "history_error"],
+    },
+    "final-pass": {
+        "summary": "Re-transcribe the whole recording on release (auto: with a GPU, else only re-check pauses)",
+        "value": "state",
+        "choices": ["auto", "on", "off"],
+        "required": True,
+        "returns": ["final_pass"],
     },
     "formatter": {
         "summary": "Rewrite the transcript with an optional on-device model",

@@ -41,6 +41,14 @@ The value is required (`on` or `off`). `status` reports `dictation_history` and 
 in these control replies. See [privacy](privacy.md) for the storage cap
 and correction workflow. Meeting artifacts remain a separate feature.
 
+`python src/main.py final-pass auto|on|off` sets whether the whole recording is
+transcribed again when you release the key. The live chunks are each punctuated
+on their own, which can leave full stops at pauses; one pass over everything
+avoids that but makes you wait longer. `auto` (the default) does it only with a
+GPU; without one it re-transcribes just a few seconds around each pause that
+left a full stop. Recordings over five minutes keep the live transcript. `status` reports
+`final_pass`.
+
 ```bash
 # with the app already running in another terminal:
 python src/main.py status      # what is it doing right now?
@@ -382,6 +390,7 @@ settings modal would. See
 | `hotkey` | command | `list` (default), `keys`, `add <chord>`, `remove <chord>`, `reset` |
 | `mute` | state | `on`, `off` (omit to toggle) |
 | `wpm` | words-per-minute | Integer WPM, e.g. `40`, `60`, `80` (omit to cycle presets) |
+| `final-pass` | `auto`, `on`, `off` | Transcribes the whole recording again on release. Returns `final_pass` |
 | `formatter` | `off`, `on` | Enables the on-device formatter. Returns `formatter` and `formatter_setting` |
 | `formatter-model` | `s1-mini` | Which formatter model to load. Returns `formatter_model` |
 | `formatter-style` | `casual`, `semi-casual`, `semi-formal`, `formal` | The formatter's writing style. Returns `formatter_style` |

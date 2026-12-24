@@ -150,6 +150,8 @@ pub enum Wire {
         formatter: Option<String>,
         #[serde(default)]
         dictation_history: Option<String>,
+        #[serde(default)]
+        final_pass: Option<String>,
         /// Configured formatter backend identifier, e.g. "s1-mini".
         #[serde(default)]
         formatter_model: Option<String>,
@@ -261,6 +263,7 @@ pub const MAX_LINE_BYTES: usize = 65536;
 fn parse_cfg_tolerant(map: serde_json::Map<String, serde_json::Value>) -> Wire {
     Wire::Cfg {
         dictation_history: map.get("dictation_history").and_then(|v| v.as_str().map(String::from)),
+        final_pass: map.get("final_pass").and_then(|v| v.as_str().map(String::from)),
         mic: map.get("mic").and_then(|v| v.as_str().map(String::from)),
         secondary: map.get("secondary").and_then(|v| v.as_str().map(String::from)),
         backend: map.get("backend").and_then(|v| v.as_str().map(String::from)),

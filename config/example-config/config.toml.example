@@ -117,6 +117,8 @@ diarization_model = "diarization"
 # On-Device Formatter (optional local language model)
 # ------------------------------------------------------------------------------
 # Rewrites the transcript with a local llama-server. Off by default.
+# Transcribe the whole recording again on release: "auto" (GPU, else just pauses), "on", "off"
+final_pass = "auto"
 formatter = "off"
 # Registry name of the formatter model bundle
 formatter_model = "s1-mini"

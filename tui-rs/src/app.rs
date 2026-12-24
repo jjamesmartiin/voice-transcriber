@@ -189,6 +189,7 @@ pub struct App {
     /// Configured formatter toggle ("off"/"on").
     pub formatter: String,
     pub dictation_history: String,
+    pub final_pass: String,
     /// Configured formatter backend identifier (e.g. "s1-mini").
     pub formatter_model: String,
     /// Configured formatter writing style ("casual"/"semi-casual"/"semi-formal"/"formal").
@@ -287,6 +288,7 @@ impl App {
             structure_mode: "off".to_string(),
             formatter: "off".to_string(),
             dictation_history: "off".to_string(),
+            final_pass: "auto".to_string(),
             // `s1-mini` is the shipped *model* name, matching Python's default.
             // It is not a backend: the backend axis is separate (the
             // `llama-server` runtime) and was split from the model when the
@@ -673,6 +675,7 @@ impl App {
                 structure_mode,
                 formatter,
                 dictation_history,
+                final_pass,
                 formatter_model,
                 formatter_style,
                 formatter_context,
@@ -701,6 +704,9 @@ impl App {
                 }
                 if let Some(value) = dictation_history {
                     self.dictation_history = value;
+                }
+                if let Some(value) = final_pass {
+                    self.final_pass = value;
                 }
                 self.apply_config(
                     mic,

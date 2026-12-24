@@ -357,6 +357,9 @@ class RatatuiTui:
         elif cmd == "toggle_dictation_history":
             if getattr(self, "on_toggle_dictation_history", None):
                 self.on_toggle_dictation_history()
+        elif cmd == "cycle_final_pass":
+            if getattr(self, "on_cycle_final_pass", None):
+                self.on_cycle_final_pass()
         elif cmd == "cycle_formatter_model":
             if getattr(self, "on_cycle_formatter_model", None):
                 self.on_cycle_formatter_model()
@@ -714,8 +717,10 @@ class RatatuiTui:
                          trailing_space=None, auto_punctuate=None, number_digits=None,
                          number_mode=None, serial_collapse=None, spell_command=None,
                          middle_click_enabled=None, typing_wpm=None, hotkeys=None,
-                         dictation_history=None, middle_click_latch=None):
+                         dictation_history=None, middle_click_latch=None, final_pass=None):
         msg = {"t": "cfg"}
+        if final_pass is not None:
+            msg["final_pass"] = final_pass
         if middle_click_latch is not None:
             msg["middle_click_latch"] = bool(middle_click_latch)
         if dictation_history is not None:

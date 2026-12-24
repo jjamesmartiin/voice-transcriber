@@ -337,6 +337,14 @@ FILLER_WORDS_REGEX = re.compile(
     re.IGNORECASE
 )
 
+# "where, uh, is it": the commas fence off the filler, and after a word that
+# cannot end a clause neither belongs once it is gone. Elsewhere one is kept
+# ("If it fails, uh, restart it"), so this list stays deliberately short.
+FENCED_FILLER_REGEX = re.compile(
+    r"(?<![\w'])(a|an|the|my|your|our|their|to|of|and|or|but|where),\s*(?:um|uh|er|ah),\s*",
+    re.IGNORECASE
+)
+
 TRAILING_MUTTERINGS_REGEX = re.compile(
     r"([.?!,;:]|\s)\s*(?:oops|whoops|oopsy|whoopsy|oop|opps|nevermind|never\s+mind)[.!?,;:]*\s*$",
     re.IGNORECASE
@@ -3425,6 +3433,7 @@ def _clean_speech_transcription_impl(
     if english and _removes_noise() and ("um" in cleaned_lower or "uh" in cleaned_lower or "ah" in cleaned_lower or
         " er" in cleaned_lower or "er " in cleaned_lower or cleaned_lower.startswith("er") or cleaned_lower.endswith("er")):
         if FILLER_WORDS_REGEX.search(cleaned):
+            cleaned = FENCED_FILLER_REGEX.sub(r"\1 ", cleaned)
             cleaned = FILLER_WORDS_REGEX.sub(" ", cleaned)
             cleaned_lower = cleaned.lower()
 
