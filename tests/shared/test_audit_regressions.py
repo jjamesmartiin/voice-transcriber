@@ -180,6 +180,7 @@ class TestResetTerminal:
 
         assert ran == [], "reset_terminal must not kill or spawn unrelated processes in the TUI"
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="reset_terminal is a POSIX path")
     def test_it_never_shells_out_or_pkills_clipboard_owners(self, monkeypatch):
         import subprocess
         import t2

@@ -576,6 +576,7 @@ class TestSocketPathLength:
     and it looked like the control API was broken on macOS.
     """
 
+    @requires_af_unix
     def test_the_default_path_fits_in_sun_path(self, monkeypatch):
         """The derived path must be bindable on the strictest platform."""
         monkeypatch.delenv(control.CONTROL_SOCKET_ENV, raising=False)

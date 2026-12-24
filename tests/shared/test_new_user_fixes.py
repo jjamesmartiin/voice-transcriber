@@ -127,7 +127,7 @@ def test_batcher_passes_loudness_to_the_cleanup(monkeypatch, level, expected):
 # -- D3: no input group costs the hotkeys, not the app -------------------
 
 def test_missing_input_group_does_not_stop_the_launch(monkeypatch):
-    import grp
+    grp = pytest.importorskip("grp")  # POSIX only
     from voice_transcriber import main
     monkeypatch.setattr(main.hal, "detect_platform", lambda: main.hal.LINUX)
     monkeypatch.setattr(main.os, "geteuid", lambda: 1000, raising=False)
