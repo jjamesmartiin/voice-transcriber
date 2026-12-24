@@ -1,7 +1,7 @@
 # Current plan
 
 **This is the only active work list.** Started 2026-12-24 from a new-user audit
-of `2e2f3a7`. If another document asks for work that is not listed here, treat it
+of `aee7b74`. If another document asks for work that is not listed here, treat it
 as background, not as a task.
 
 | Document | What it is now |
@@ -13,7 +13,7 @@ Every claim in an older document must be checked against the code before use.
 
 ## To fix
 
-P1 to P5 fixed and committed 2026-12-24 (`5bcdfb8`). P1 to P4 are covered by
+P1 to P5 fixed and committed 2026-12-24 (`d504b2d`). P1 to P4 are covered by
 `tests/shared/test_new_user_fixes.py` (fails on the old source); P5 was checked
 by running the e2e tier (28 passed, 1 skipped). None has been tried on a real
 desktop with real hotkeys and clipboard.

@@ -283,7 +283,7 @@ wins on accuracy, so the trade-off would have to be made deliberately.
 `int8_dynamic = "1"`. Re-running the **same** configuration on the current branch
 (`--int8`) gives **3.57 %**, not 5.10 %. The 154 references are byte-identical; 85 of
 154 hypotheses differ. The cause is code drift after the baseline commit
-(`b7f9ad4`, 2026-09-18, "optimize micro-batching energy cuts, stem overlap
+(`7ce1b72`, 2026-09-18, "optimize micro-batching energy cuts, stem overlap
 deduplication, punctuation modes, and the SLM pass").
 
 So the honest comparison is the fresh Cohere run above (3.57 % int8 / 3.35 % default),

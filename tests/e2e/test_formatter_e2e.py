@@ -228,7 +228,7 @@ def test_long_fixture_matches_wispr_end_to_end(formatter_on):
 
 
 # NOTE (2026-10-08): these three used to xfail, first on guardrail false-positives
-# (fixed in ceb42d0) and then on two cosmetic deviations (fixed by the two rules
+# (fixed in cbcd185) and then on two cosmetic deviations (fixed by the two rules
 # below). They are plain assertions now - which is exactly the point of having
 # written them as xfail: the gap stayed visible instead of being smoothed over.
 #
@@ -245,7 +245,7 @@ def test_long_fixture_matches_wispr_end_to_end(formatter_on):
 
 
 def test_the_guardrails_no_longer_discard_the_models_answer(formatter_on):
-    """Regression for ceb42d0, from the outside.
+    """Regression for cbcd185, from the outside.
 
     A guardrail rejection is indistinguishable from the formatter being switched
     off: both return the cleaned-but-unformatted transcript. So the honest way to
