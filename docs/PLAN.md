@@ -86,6 +86,19 @@ Also open:
 - [x] **V2. URLs and paths were split into sentences.** Fixed; tested with no
   dictionary loaded.
 
+## Wanted features
+
+- [ ] **F1. Live preview overlay.** Asked for by the user 2026-12-24.
+  - While recording, an overlay shows the transcription so far. A setting turns
+    it on and off.
+  - Older text scrolls up and off as more arrives.
+  - When latched hands-free, the user can scroll up to read back. New speech
+    must not pull the view down while scrolled up.
+  - A button jumps back to the bottom, for long meetings or notes.
+  - Starting point: meeting mode already produces live text
+    (`status.meeting_live_transcript`); dictation has no live view.
+  - Constraint: no extra CPU or memory while idle.
+
 ## Decided 2026-12-24
 
 - [x] **D1. Short real phrases were deleted.** "Thank you.", "Thanks.", "Bye."
