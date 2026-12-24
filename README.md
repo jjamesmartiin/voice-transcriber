@@ -20,8 +20,9 @@
 ## ⚡ 30-Second Quickstart
 
 **Nix is the primary tier.** One command builds and runs the whole stack —
-Python, PyTorch, PortAudio, the clipboard/typing tools, and the Rust `vt-tui`
-frontend — with nothing else to install. Native **Windows** is the second tier,
+Python, PyTorch, PortAudio, the clipboard tools, and the Rust `vt-tui`
+frontend. To have text typed for you on Linux, also install `ydotool` or
+`xdotool` on the host; without one it is left on the clipboard. Native **Windows** is the second tier,
 shipped as a self-contained PyInstaller `.exe`. The AppImage and venv
 `setup.sh`/`run.sh` paths are convenience alternatives.
 
@@ -73,7 +74,7 @@ presets and meeting mode are in the [usage guide](docs/usage.md).
 
 ## 📊 Benchmark & Accuracy
 
-Voice Transcriber is evaluated with a reproducible test suite in `eval/` across 154 speech and silence clips, scoring the real streaming pipeline with dynamic INT8 quantization on CPU. The recorded configuration is written into `eval/results.json` itself — backend, int8, number digits, block size, git revision, and a single copy-pasteable `reproduce` command — so these numbers can be re-derived rather than taken on trust. The current run used 4 CPU threads; the thread count moves overall WER by about 0.1 points:
+Voice Transcriber is evaluated with a reproducible test suite in `eval/` across 154 speech and silence clips, scoring the real streaming pipeline on CPU. These figures were recorded with dynamic INT8 quantization (`VT_INT8_DYNAMIC=1`), which is **off by default**. The technical-vocabulary slices are synthetic (text-to-speech) audio, not a human speaker. The recorded configuration is written into `eval/results.json` itself — backend, int8, number digits, block size, git revision, and a single copy-pasteable `reproduce` command — so these numbers can be re-derived rather than taken on trust. The current run used 4 CPU threads; the thread count moves overall WER by about 0.1 points:
 
 | Dataset Slice | Sample Count (N) | Word Error Rate (WER) | Character Error Rate (CER) | Exact Match Rate | Silence Hallucination |
 | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -85,8 +86,6 @@ Voice Transcriber is evaluated with a reproducible test suite in `eval/` across 
 | **Accented meeting speech** | 22 | 8.21% | 3.05% | 36.4% | — |
 | **Overall Speech Pipeline** | **142** | **3.35%** | **1.39%** | **69.0%** | — |
 | **Silence / Quiet Room Gate** | **12** | — | — | — | **0 / 12 (0.0%)** |
-
-> **Latency Breakdown**: Streaming VAD: `< 1 ms` · Post-Processor: `15–40 µs` · Cohere CPU Inference: `~0.15–0.25x RTF` (~0.7–1.2s on 5s audio) · Typical Delivery: `~0.8–1.4 s`.
 
 The same 154-clip harness was used to evaluate **Parakeet TDT 0.6B v3** as an
 alternative ASR backend. It is faster and much lighter, but loses every accuracy
@@ -114,15 +113,14 @@ real hardware (a daily driver, with a real microphone and real dictation).
 
 | | What is proven | What is *not* |
 | :--- | :--- | :--- |
-| **Linux** | Daily use: capture, hotkeys, typing, clipboard. Unit and end-to-end tiers | Not every feature has been re-checked by hand on each release; see [`docs/PLAN.md`](docs/PLAN.md) |
+| **Linux** | Daily use: capture, hotkeys, typing, clipboard. Unit and end-to-end tiers | Not every feature is re-checked by hand on each release |
 | **Windows (native)** | The suite runs green on a `windows-latest` CI runner; the code path is exercised with fakes | Never launched on a Windows machine by the maintainer. No real global hotkey, `SendInput`, or microphone has been exercised |
 | **macOS** | The suite runs green on a `macos-latest` CI runner | Never launched on a Mac by the maintainer. No real Accessibility permission or CoreAudio device has been exercised |
 
 That means the platform code is written, reviewed and pinned structurally, but a
 first-run problem on Windows or macOS is plausible.
-[`docs/TODO.md`](docs/TODO.md) lists exactly what needs confirming on each platform, with the
-steps to do it — it is a real checklist, not a formality. If you hit something
-there, an issue with the output of `./scripts/run.sh doctor` (or `scripts\run.bat doctor`) is the
+Known limitations are logged in [`docs/TODO.md`](docs/TODO.md). If you hit a
+problem, an issue with the output of `./scripts/run.sh doctor` (or `scripts\run.bat doctor`) is the
 most useful thing you can send, and it will be treated as a bug in the claim
 above rather than as user error.
 
@@ -148,6 +146,9 @@ specifics. See [`docs/architecture.md`](docs/architecture.md).
 ![Voice Transcriber system architecture](docs/assets/vt-architecture.svg)
 
 ## Documentation
+
+These pages describe `main`, which can be ahead of the
+[latest release](https://github.com/jjamesmartiin/voice-transcriber/releases/latest).
 
 | Guide | Contents |
 | :--- | :--- |

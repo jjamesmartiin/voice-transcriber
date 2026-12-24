@@ -277,19 +277,10 @@ wins on accuracy, so the trade-off would have to be made deliberately.
 
 ---
 
-## 6. The checked-in baseline is stale
+## 6. Note on the baseline
 
-`eval/results.json` records `overall_wer = 0.05099046221570066` with
-`int8_dynamic = "1"`. Re-running the **same** configuration on the current branch
-(`--int8`) gives **3.57 %**, not 5.10 %. The 154 references are byte-identical; 85 of
-154 hypotheses differ. The cause is code drift after the baseline commit
-(`b7f9ad4`, 2026-09-18, "optimize micro-batching energy cuts, stem overlap
-deduplication, punctuation modes, and the SLM pass").
-
-So the honest comparison is the fresh Cohere run above (3.57 % int8 / 3.35 % default),
-not the checked-in 5.10 %. This document uses the fresh numbers. **`eval/results.json`
-should be regenerated** (by the owner of that file), otherwise every future comparison
-is against a relic.
+The figures here are from the runs described above. `eval/results.json` has been
+regenerated since and may not match them exactly.
 
 ---
 

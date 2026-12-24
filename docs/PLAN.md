@@ -1,7 +1,7 @@
 # Current plan
 
 **This is the only active work list.** Started 2026-12-24 from a new-user audit
-of `2e2f3a7`. If another document asks for work that is not listed here, treat it
+of `aee7b74`. If another document asks for work that is not listed here, treat it
 as background, not as a task.
 
 | Document | What it is now |
@@ -13,7 +13,7 @@ Every claim in an older document must be checked against the code before use.
 
 ## To fix
 
-P1 to P5 fixed and committed 2026-12-24 (`5bcdfb8`). P1 to P4 are covered by
+P1 to P5 fixed and committed 2026-12-24 (`d504b2d`). P1 to P4 are covered by
 `tests/shared/test_new_user_fixes.py` (fails on the old source); P5 was checked
 by running the e2e tier (28 passed, 1 skipped). None has been tried on a real
 desktop with real hotkeys and clipboard.
@@ -46,6 +46,18 @@ desktop with real hotkeys and clipboard.
   Windows hotkey manager started real pynput listeners on the developer's
   desktop, and `listener.stop()` sometimes never returned. `tests/conftest.py`
   now stubs the listeners. Checked: no hang or error in 6 full runs on 4 cores.
+
+From the pre-publication security review, 2026-12-24 (not yet fixed):
+
+- [ ] **S1. Dictated text in process arguments** (`osascript -e` on macOS; the
+  `ydotool`/`xdotool` fallback on Linux). Pass it on stdin; needs a real-host
+  typing test.
+- [ ] **S2. An existing model directory is loaded with `trust_remote_code` and no
+  hash check.** Verify at least the `.py` and JSON files before loading.
+- [ ] **S3. Meeting audio spill file survives a crash** in `$TMPDIR`; no sweep.
+- [ ] **S4. Windows control API:** endpoint file has no explicit ACL, and 32 idle
+  connections can block control verbs before authentication.
+- [ ] **S5. Release jobs install unpinned packages** while holding write access.
 
 ## Decided 2026-12-24
 

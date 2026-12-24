@@ -97,7 +97,8 @@ Model graphs were already installed at
 
 ```bash
 # 1. Generate the fixture (espeak-ng is not on the devshell PATH; build it once).
-cd /home/jamesm/gitprojects/voice-transcriber-d3-sherpa
+# The /tmp scripts below were one-off and are not in the repository;
+# eval/diarization/gen_fixture.py builds the committed fixture.
 ES=$(nix build nixpkgs#espeak-ng --no-link --print-out-paths)/bin/espeak-ng
 nix develop --command env ESPEAK_NG="$ES" python /tmp/gen_diar_fixture.py /tmp/diar_bench.wav
 

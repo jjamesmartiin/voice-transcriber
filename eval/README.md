@@ -9,6 +9,8 @@ replacing the meaningless 11-clean-clip smoke test.
 - **`score_diarization.py`** — scores **speaker diarization** (DER) on a committed
   synthetic fixture; see [Diarization (DER)](#diarization-der--evalscore_diarizationpy).
 - **`diarization/`** — the tracked diarization fixture (WAV + RTTM + generator).
+- **`devvocab/`** — developer-vocabulary evaluation on your own recordings; see
+  [devvocab/README.md](devvocab/README.md).
 - **`pinned_ids.json`** — the pinned source-sample ids that make network selection
   reproducible.
 - **`data/`** — generated audio. **Never committed** (see `data/.gitignore`, which

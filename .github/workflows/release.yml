@@ -35,7 +35,7 @@ on:
         default: "true"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   gate-tests:
@@ -44,6 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Validate tag matches the app version
@@ -75,6 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Set up Python
@@ -99,6 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Install PortAudio
@@ -120,6 +123,8 @@ jobs:
         run: python -m pytest tests/shared tests/macos -q
 
   create-draft:
+    permissions:
+      contents: write
     name: Create draft release
     runs-on: ubuntu-latest
     needs: [gate-tests, gate-tests-windows, gate-tests-macos]
@@ -143,6 +148,8 @@ jobs:
           fi
 
   appimage:
+    permissions:
+      contents: write
     name: Build portable Linux AppImage + REQUIREMENTS.txt
     runs-on: ubuntu-latest
     needs: [gate-tests, gate-tests-windows, gate-tests-macos, create-draft]
@@ -153,6 +160,7 @@ jobs:
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Install Nix
@@ -187,6 +195,8 @@ jobs:
         run: gh release upload "$TAG" ./vt-x86_64.AppImage ./REQUIREMENTS.txt --clobber
 
   windows-exe:
+    permissions:
+      contents: write
     name: Build standalone Windows EXE
     runs-on: windows-latest
     needs: [gate-tests, gate-tests-windows, gate-tests-macos, create-draft]
@@ -196,6 +206,7 @@ jobs:
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Set up Python
@@ -237,6 +248,8 @@ jobs:
           gh release upload "$env:TAG" ./VoiceTranscriber-windows-x86_64.zip ./dist/installer/VoiceTranscriber-windows-x86_64-setup.exe --clobber
 
   checksums:
+    permissions:
+      contents: write
     name: SHA256SUMS.txt over the attached binaries
     runs-on: ubuntu-latest
     needs: [appimage, windows-exe]
@@ -268,6 +281,8 @@ jobs:
         run: gh release upload "$TAG" ./SHA256SUMS.txt --clobber
 
   publish:
+    permissions:
+      contents: write
     name: Publish the verified release
     runs-on: ubuntu-latest
     needs: [checksums]

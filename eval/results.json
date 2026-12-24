@@ -19,7 +19,7 @@
     "blocks_ms": 100,
     "skip_slm": true,
     "device": "cpu",
-    "git_rev": "9ae2473576758b9f1eeb6c24dc1c7c4e100e2dd8",
+    "git_rev": "0fbf5a4fb51d52624c758b3b1f6873bb6b82b626",
     "git_dirty": false,
     "config_source": {
       "path": "config/config.yaml",

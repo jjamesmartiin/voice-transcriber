@@ -96,8 +96,8 @@ def _search_bases() -> list[str]:
         bases.append(os.path.join(root, "models", "parakeet"))
     if data_dir:
         bases.append(os.path.join(data_dir, "models", "parakeet"))
-    # Last resort: cwd-relative, matching how the repo's own tooling runs.
-    bases.append(os.path.join(os.getcwd(), "models", "parakeet"))
+    # Deliberately no cwd fallback: whoever controls the launch directory must
+    # not be able to choose which model files get parsed.
     return bases
 
 

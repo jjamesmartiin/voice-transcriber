@@ -1,3 +1,4 @@
+import glob
 import os
 
 # Configure OpenBLAS and MKL single-threading before NumPy/PyTorch are imported:
@@ -227,6 +228,36 @@ def _no_real_input_listeners():
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(keyboard, "Listener", MagicMock())
         patch.setattr(mouse, "Listener", MagicMock())
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _no_real_input_devices():
+    """Keep the Linux backend off the developer's real input devices.
+
+    Building a hotkey manager created a real uinput keyboard each time. A full
+    run made hundreds a minute, and the desktop reacted to every hotplug with
+    lag and repeated keys. It also opened the real ``/dev/input`` nodes.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        try:
+            import uinput
+            patch.setattr(uinput, "Device", MagicMock())
+        except Exception:  # not installed on this platform
+            pass
+        try:
+            import evdev
+            patch.setattr(evdev, "UInput", MagicMock())
+            patch.setattr(evdev, "list_devices", lambda *args, **kwargs: [])
+        except Exception:
+            pass
+        real_glob = glob.glob
+        patch.setattr(
+            glob, "glob",
+            lambda pattern, *args, **kwargs: []
+            if str(pattern).startswith("/dev/input")
+            else real_glob(pattern, *args, **kwargs),
+        )
         yield
 
 

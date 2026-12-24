@@ -391,7 +391,7 @@ dictionary:
     local_file = tmp_path / "config" / "dictionary.local.yaml"
     local_file.write_text("""
 dictionary:
-  home dash james m5: home-jamesm5
+  home dash lab five: home-lab5
   server one: MyCustomServer
 """)
 
@@ -401,17 +401,17 @@ dictionary:
     merged_map, _, sources = dictionary.load_merged_dictionary()
     assert merged_map["kubernetes"] == "Kubernetes"
     assert sources["kubernetes"] == "common"
-    assert merged_map["home dash james m5"] == "home-jamesm5"
-    assert sources["home dash james m5"] == "local"
+    assert merged_map["home dash lab five"] == "home-lab5"
+    assert sources["home dash lab five"] == "local"
     # Local overrides common
     assert merged_map["server one"] == "MyCustomServer"
     assert sources["server one"] == "local"
 
     post_processor.set_custom_dictionary(merged_map)
     res = post_processor.clean_speech_transcription(
-        "i deployed kubernetes on home dash james m5 and server one"
+        "i deployed kubernetes on home dash lab five and server one"
     )
-    assert res == "I deployed Kubernetes on home-jamesm5 and MyCustomServer."
+    assert res == "I deployed Kubernetes on home-lab5 and MyCustomServer."
 
 
 def test_packaged_install_applies_a_cli_added_dictionary(tmp_path, monkeypatch):

@@ -27,7 +27,7 @@ nix build .#vt-tui --no-link --print-out-paths
 # 3. Commit, tag, push the tag. Pushing the tag is what creates the release.
 git add -A && git commit -m "release: v1.3.1"
 git tag v1.3.1
-git push github main --tags        # remote 'github' == git@github.com:jjamesmartiin/voice-transcriber.git
+git push github main v1.3.1     # this one tag only; never --tags (old local tags must stay local)
 
 # 4. Wait for the `release` workflow to finish. Nothing is built until the Linux,
 #    Windows and macOS test gates pass and the tag matches __version__; assets

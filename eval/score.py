@@ -64,7 +64,7 @@ _RECORDED_ENV_VARS = ("PYTHONPATH", "VT_INT8_DYNAMIC", "VT_MODEL_DIR", "VT_PLATF
 
 #: Path values are redacted to their basenames before being recorded, so a
 #: scoring run cannot reintroduce the contributor's ``/home/<user>/...`` layout
-#: into the committed JSON. ``3ee6f84`` sanitized the artifacts by hand, which
+#: into the committed JSON. ``8e9e79d`` sanitized the artifacts by hand, which
 #: was the bug: the generator itself was left leaking absolute paths.
 _PATH_LIKE_ENV_VARS = ("PYTHONPATH", "VT_MODEL_DIR")
 

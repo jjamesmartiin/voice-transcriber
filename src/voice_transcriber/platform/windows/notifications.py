@@ -124,7 +124,7 @@ class WindowsVisualNotification:
         self.update_state("PROCESSING", message)
 
     def show_completed(self, sub_text=None, **kwargs):
-        logger.info(f"Transcription: {sub_text}")
+        logger.info("Transcription ready (%d characters)", len(sub_text or ""))
 
         overlay = self.overlay
         if overlay:

@@ -104,10 +104,10 @@ No fixture produced invented content, a summary, or a refusal. The failures are
 
 ---
 
-## 3. Blockers found — **both fixed in `ceb42d0`**
+## 3. Blockers found — **both fixed in `cbcd185`**
 
 > **Status (2026-10-08):** both blockers below were real and both are now fixed on
-> `main` in `ceb42d0`, exactly as suggested, with regression tests. The sections are
+> `main` in `cbcd185`, exactly as suggested, with regression tests. The sections are
 > kept as written because they are the reproduction record.
 >
 > Consequence worth knowing: before the fix, a **guardrail rejection was
@@ -167,7 +167,7 @@ acceptance criterion is only met at the model level, not at the rendered level.
 
 ### 3.3 What still differs from Wispr — cosmetic, and one open decision
 
-After `ceb42d0` the pipeline returns the model's real answer for all four fixtures, so
+After `cbcd185` the pipeline returns the model's real answer for all four fixtures, so
 these are deviations in *rendering*, not answers being discarded:
 
 | fixture | ours | Wispr | kind |
