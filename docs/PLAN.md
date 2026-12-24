@@ -14,7 +14,7 @@ Every claim in an older document must be checked against the code before use.
 
 ## To fix
 
-P1 to P5 fixed 2026-12-24, uncommitted. P1 to P4 are covered by
+P1 to P5 fixed and committed 2026-12-24 (`5bcdfb8`). P1 to P4 are covered by
 `tests/shared/test_new_user_fixes.py` (fails on the old source); P5 was checked
 by running the e2e tier (28 passed, 1 skipped). None has been tried on a real
 desktop with real hotkeys and clipboard.
@@ -34,20 +34,27 @@ desktop with real hotkeys and clipboard.
   feeds synthetic tones to a text assertion. Done when serial is the default for
   e2e and the fixture skips without real speech.
 
-- [ ] **P6. Two small leftovers.** `test_a_squatter_that_cannot_share_the_port_is_not_trusted`
-  failed once in a parallel run and passed 3 times alone; `ruff check` reports an
-  unused `t2` import at `tests/shared/test_control.py:1010`, which predates this
-  plan.
+- [ ] **P6. Small leftovers.** `test_a_squatter_that_cannot_share_the_port_is_not_trusted`
+  failed once in a parallel run and passed 3 times alone. `ruff check` reports an
+  unused `t2` import at `tests/shared/test_control.py:1010`. The full suite hangs
+  about one run in six in `test_vk_keycode_matches_non_printable_bind`
+  (`tests/windows/test_hotkey_binds.py`): on Linux it starts a real pynput
+  listener, and `listener.stop()` sometimes never returns. All predate this plan.
 
-## Needs a maintainer decision (do not start)
+## Decided 2026-12-24
 
-- [ ] **D1. Short real phrases are deleted.** A whole utterance of "Thank you.",
-  "Thanks.", "Bye." or "You." becomes empty in the default cleanup mode.
-- [ ] **D2. Retractions depend on phrasing.** "meet on Tuesday, no wait, make
-  that Wednesday" resolves; without "on", and "send it to John, scratch that,
-  send it to Jane", do not.
-- [ ] **D3. No `input` group means no app at all**, including terminal and
-  control-API recording. Start degraded with a warning, or keep the hard exit?
+- [x] **D1. Short real phrases were deleted.** "Thank you.", "Thanks.", "Bye."
+  and "You." are now kept when they are the whole recording and the audio is
+  clearly speech (`has_clear_speech`). Checked: the benchmark on 154 clips
+  matches the previous code exactly, 0 of 17 synthetic noise, hum, tone and
+  click clips produce text, and 141 of 142 speech clips pass the measure. Its
+  thresholds have not been tried with a real microphone or a real spoken
+  "thanks"; a quiet microphone still loses the phrase, as before.
+- [x] **D2. Retractions depend on phrasing.** Left alone until there are real
+  examples: over-eager rewriting can delete words the speaker meant.
+- [x] **D3. No `input` group meant no app at all.** Linux now starts with a
+  "Global hotkeys are off" warning. Checked in a sandbox with no input devices:
+  the built app started and recorded from Space.
 
 ## Not yet verified by anyone in this audit
 

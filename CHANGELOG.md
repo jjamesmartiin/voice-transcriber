@@ -22,6 +22,10 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 - Flags before the verb (`--json status`) no longer launch the app.
 - The formatter "not installed" notice is no longer dropped during processing.
 - `test.sh e2e` runs serially.
+- A spoken "Thank you.", "Thanks.", "Bye." or "You." on its own is no longer
+  deleted as a silence hallucination when the audio is clearly speech.
+- Linux without the `input` group starts without global hotkeys instead of
+  exiting.
 
 ### Added
 

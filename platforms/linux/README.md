@@ -18,7 +18,8 @@ compositor may override window placement.
    ```bash
    sudo usermod -a -G input $USER
    ```
-   Log out and log back in for this change to take effect.
+   Log out and log back in for this change to take effect. Without it the app
+   still starts, with global hotkeys off.
 
    *NixOS configuration equivalent:*
    ```nix

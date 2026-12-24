@@ -63,6 +63,10 @@ artifacts   : (empty)
 full        : (empty)
 ```
 
+"Thank you.", "Thanks.", "Bye." and "You." are also things people say. When one
+of them is the whole recording and the audio is clearly speech (loud enough, long
+enough and uneven, unlike hiss or a hum), every mode keeps it.
+
 ## 4. Invariants
 
 1. `artifacts` is the default: strips silence hallucinations and noise while keeping spoken words intact.

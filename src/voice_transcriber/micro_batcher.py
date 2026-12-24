@@ -57,8 +57,42 @@ def has_speech_activity(audio_data):
     rms = float(np.sqrt(np.dot(arr, arr) / len(arr)))
     return rms >= 0.0035
 
-def clean_hallucinations(text, skip_slm=False, is_intermediate=False):
-    return clean_speech_transcription(text, skip_slm=skip_slm, is_intermediate=is_intermediate)
+#: A 25 ms frame at or above this RMS counts as voiced, and this much voiced
+#: audio, rising well above the quiet parts, means somebody clearly spoke. Well above ``has_speech_activity``, which
+#: only decides whether audio is worth transcribing at all (a click passes it).
+CLEAR_SPEECH_RMS = 0.01
+CLEAR_SPEECH_MIN_SEC = 0.15
+#: Speech swells and pauses; a fan, hum or tone holds one level. The loud frames
+#: must be this many times the RMS of the quiet ones.
+CLEAR_SPEECH_DYNAMIC_RANGE = 3.0
+
+
+def has_clear_speech(audio_data, sample_rate=16000):
+    """True when the audio is loud and uneven enough to be somebody speaking."""
+    if audio_data is None or len(audio_data) == 0:
+        return False
+    try:
+        if isinstance(audio_data, list) and isinstance(audio_data[0], np.ndarray):
+            audio_data = np.concatenate([c.ravel() for c in audio_data])
+        arr = np.asarray(audio_data, dtype=np.float32).ravel()
+    except (TypeError, ValueError):
+        return False
+    frame = max(1, int(sample_rate * 0.025))
+    n = len(arr) // frame
+    if n == 0:
+        return False
+    frames = arr[:n * frame].reshape(n, frame)
+    mean_sq = np.einsum("ij,ij->i", frames, frames) / frame
+    voiced = int(np.count_nonzero(mean_sq >= CLEAR_SPEECH_RMS ** 2))
+    if voiced * frame < CLEAR_SPEECH_MIN_SEC * sample_rate:
+        return False
+    quiet, loud = np.percentile(mean_sq, (10, 95))
+    return bool(loud >= quiet * CLEAR_SPEECH_DYNAMIC_RANGE ** 2)
+
+
+def clean_hallucinations(text, skip_slm=False, is_intermediate=False, clear_speech=False):
+    return clean_speech_transcription(
+        text, skip_slm=skip_slm, is_intermediate=is_intermediate, clear_speech=clear_speech)
 
 def _common_prefix_len(a: str, b: str) -> int:
     i = 0
@@ -301,6 +335,7 @@ class StreamingMicroBatcher:
 
         self.audio_buffer = []
         self.total_samples = 0
+        self.lone_clear_reply = False
         self.silence_samples = 0
         self.next_chunk_idx = 0
         self._incoming_speech_overlap = False
@@ -319,6 +354,7 @@ class StreamingMicroBatcher:
         self.audio_buffer = []
         self.total_samples = 0
         self.accumulated_text = ''
+        self.lone_clear_reply = False
         self.silence_samples = 0
         self.transcribed_chunks = []
         self.next_chunk_idx = 0
@@ -471,6 +507,14 @@ class StreamingMicroBatcher:
                     text = ''
                 else:
                     is_inter = not is_tail
+                    # A lone "Thank you." is only believable as the whole
+                    # recording: after other text it is the decoder filling in
+                    # the noise that followed it.
+                    clear = (is_tail
+                             and not any(c[1] for c in self.transcribed_chunks)
+                             and has_clear_speech(flat, self.sample_rate))
+                    if clear:
+                        self.lone_clear_reply = True
                     # Fast speech energy detection: check peak first
                     peak = max(float(np.max(flat)), -float(np.min(flat)))
                     if peak >= SPEECH_PEAK_THRESH:
@@ -478,7 +522,7 @@ class StreamingMicroBatcher:
                         text = transcribe2.transcribe_audio(audio_data=flat, sample_rate=self.sample_rate)
                         if getattr(self, 'history_enabled', False):
                             self.asr_chunks.append({"index": chunk_index, "text": text or ''})
-                        text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter)
+                        text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter, clear_speech=clear)
                     else:
                         # Low peak: check RMS energy to confirm silence
                         mean_sq = float(np.dot(flat, flat)) / n
@@ -488,7 +532,7 @@ class StreamingMicroBatcher:
                             text = transcribe2.transcribe_audio(audio_data=flat, sample_rate=self.sample_rate)
                             if getattr(self, 'history_enabled', False):
                                 self.asr_chunks.append({"index": chunk_index, "text": text or ''})
-                            text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter)
+                            text = clean_hallucinations(text.strip() if text else '', skip_slm=True, is_intermediate=is_inter, clear_speech=clear)
                     if is_inter and is_forced and text:
                         text = text.rstrip('. \t\r\n')
 
@@ -703,6 +747,8 @@ class StreamingMicroBatcher:
 
             # Execute final cleaning pass (skip_slm=True for instant ASR, skip_slm=False for vLLM SLM)
             self.last_raw_text = raw_full
-            full_text = clean_hallucinations(raw_full, skip_slm=skip_slm, is_intermediate=False)
+            full_text = clean_hallucinations(
+                raw_full, skip_slm=skip_slm, is_intermediate=False,
+                clear_speech=self.lone_clear_reply)
 
         return full_text

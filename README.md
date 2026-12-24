@@ -51,7 +51,7 @@ If it does not do that, it is almost always one of these — each has a one-line
 
 | Symptom | Cause | Fix |
 | :--- | :--- | :--- |
-| Nothing happens on the hotkey | No access to the input device | Linux: `sudo usermod -aG input $USER`, then log out and back in. macOS: allow **Accessibility** for your terminal. |
+| Nothing happens on the hotkey | No access to the input device | Linux: `sudo usermod -aG input $USER`, then log out and back in (until then `Space` in the app's terminal still records). macOS: allow **Accessibility** for your terminal. |
 | Recording works, nothing is typed | No typing tool on `PATH` | Install `ydotool` (Wayland), `xdotool` (X11), or allow Accessibility on macOS. The text is still on the clipboard, so `Ctrl`/`Cmd+V` works meanwhile. |
 | Records silence | The default microphone is muted | `./scripts/run.sh doctor --fix` (Windows: `scripts\run.bat doctor --fix`). |
 | `vt …` says *no running Voice Transcriber* | Every verb except `help` and `doctor` talks to a **running** engine | Start the app first, or point `VT_CONTROL_SOCKET` at the instance you mean. |
@@ -182,7 +182,7 @@ for the platform you are targeting.
 | **Nix (recommended)** | Nix with flakes enabled. `nix run .` supplies Python, PyTorch, PortAudio, `wl-clipboard`, `evdev`, and `uinput` — nothing else to install. |
 | **Python (alternative)** | Python 3.10+ with the dependencies from `flake.nix` / `platforms/windows/requirements.txt`. |
 | **Audio server** | PipeWire or PulseAudio running, with your microphone as the default source. |
-| **`input` group** | Required for global hotkeys without root: `sudo usermod -a -G input $USER`, then re-login. |
+| **`input` group** | Required for global hotkeys without root: `sudo usermod -a -G input $USER`, then re-login. Without it the app still starts, with hotkeys off. |
 | **evdev + uinput** | Read access to `/dev/input/event*` and the `uinput` kernel module. Powers push-to-talk, the mouse chord, and synthetic keystrokes. |
 | **Clipboard sink** | Wayland: `wl-clipboard`. X11: `xclip` to copy. |
 | **Auto-type** | `ydotool` (Wayland or X11) or `xdotool` (X11). Without them the app degrades to clipboard-only output. |

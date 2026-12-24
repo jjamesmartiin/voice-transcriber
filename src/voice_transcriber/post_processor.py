@@ -3326,6 +3326,7 @@ def _clean_speech_transcription_impl(
     is_intermediate: bool = False,
     structure_mode: str | None = None,
     language: str | None = None,
+    clear_speech: bool = False,
 ) -> str:
     """
     Cleans raw speech transcription text of ASR artifacts, false sentence breaks,
@@ -3421,7 +3422,10 @@ def _clean_speech_transcription_impl(
 
     if english and _removes_noise() and len(cleaned) <= 40:
         stripped_h = cleaned.strip(" .?!").lower()
-        if stripped_h in ("you", "bye", "thank you", "thanks", "subtitles", "shh", "shhh", "ptl"):
+        # "Thank you." is also a thing people say: the reply-like ones survive
+        # when the audio was clearly somebody speaking.
+        if stripped_h in ("subtitles", "shh", "shhh", "ptl") or (
+                not clear_speech and stripped_h in ("you", "bye", "thank you", "thanks")):
             return ""
 
     # If the text was reduced to only punctuation / whitespace, return empty
@@ -3613,6 +3617,7 @@ def clean_speech_transcription(
     structure_mode: str | None = None,
     cleanup_mode: str | None = None,
     language: str | None = None,
+    clear_speech: bool = False,
 ) -> str:
     """Clean a transcript with a per-call cleanup mode without leaking state."""
     global _CLEANUP_MODE
@@ -3627,6 +3632,7 @@ def clean_speech_transcription(
             is_intermediate=is_intermediate,
             structure_mode=structure_mode,
             language=language,
+            clear_speech=clear_speech,
         )
     finally:
         _CLEANUP_MODE = previous_cleanup

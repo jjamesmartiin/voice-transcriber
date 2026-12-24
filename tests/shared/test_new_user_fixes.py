@@ -83,3 +83,91 @@ def test_download_consent_notice_is_shown_while_processing():
 
     app.tui.print_warning.assert_called_once_with(model_download.CONSENT_STAGE, "run the verb")
     app.tui.update_state.assert_not_called()
+
+
+# -- D1: short replies survive when somebody clearly spoke ---------------
+
+@pytest.mark.parametrize("said", ["Thank you.", "Thanks.", "Bye.", "you"])
+def test_short_reply_is_kept_only_with_clear_speech(said):
+    import post_processor
+    clean = post_processor.clean_speech_transcription
+    assert clean(said, cleanup_mode="artifacts") == ""
+    assert clean(said, cleanup_mode="artifacts", clear_speech=True) != ""
+
+
+def test_clear_speech_is_not_noise_or_a_click():
+    import numpy as np
+    from micro_batcher import has_clear_speech
+    click = np.zeros(16000, dtype=np.float32)
+    click[8000:8100] = 0.5
+    hiss = np.full(16000, 0.004, dtype=np.float32)
+    spoken = np.zeros(16000, dtype=np.float32)
+    spoken[4000:8000] = 0.05
+    assert not has_clear_speech(click)
+    assert not has_clear_speech(hiss)
+    assert not has_clear_speech(np.full(16000, 0.05, dtype=np.float32))  # loud, steady
+    assert has_clear_speech(spoken)
+    assert has_clear_speech([spoken[:8000], spoken[8000:]])
+
+
+@pytest.mark.parametrize("level,expected", [(0.05, "Thank you."), (0.005, "")])
+def test_batcher_passes_loudness_to_the_cleanup(monkeypatch, level, expected):
+    import numpy as np
+    import micro_batcher
+    monkeypatch.setattr(micro_batcher.transcribe2, "transcribe_audio",
+                        lambda **kw: "Thank you.")
+    batcher = micro_batcher.StreamingMicroBatcher(sample_rate=16000)
+    batcher.start()
+    audio = np.zeros(16000, dtype=np.float32)
+    audio[4000:12000] = level
+    batcher.feed_audio(audio)
+    assert batcher.finish_and_get_text() == expected
+
+
+# -- D3: no input group costs the hotkeys, not the app -------------------
+
+def test_missing_input_group_does_not_stop_the_launch(monkeypatch):
+    import grp
+    from voice_transcriber import main
+    monkeypatch.setattr(main.hal, "detect_platform", lambda: main.hal.LINUX)
+    monkeypatch.setattr(main.os, "geteuid", lambda: 1000, raising=False)
+    monkeypatch.setattr(main.os, "getgroups", lambda: [], raising=False)
+    monkeypatch.setattr(grp, "getgrnam", lambda name: type("G", (), {"gr_gid": 4242})())
+    assert main.check_permissions() is True
+
+
+@pytest.mark.parametrize("manager", [None, "no devices"])
+def test_run_without_hotkeys_keeps_the_app_up(monkeypatch, manager):
+    from unittest.mock import MagicMock
+    from voice_transcriber import main
+    monkeypatch.setattr(main.hal, "detect_platform", lambda: main.hal.LINUX)
+    monkeypatch.setattr(main.t2, "prewarm_input_stream", lambda: None)
+    app = MagicMock()
+    ran = []
+    if manager is None:
+        app.hotkey_system = None
+        monkeypatch.setattr(main.time, "sleep",
+                            lambda s: (ran.append(1), setattr(app, "running", False)))
+    else:
+        app.hotkey_system.devices = []
+        app.hotkey_system.run.side_effect = lambda: ran.append(1) or True
+    assert main.SimpleVoiceTranscriber.run(app) is True
+    assert ran
+    app.tui.print_warning.assert_called_once()
+
+
+def test_short_phrase_after_other_text_is_still_dropped(monkeypatch):
+    import numpy as np
+    import micro_batcher
+    replies = iter(["Run the backup script.", "Thank you."])
+    monkeypatch.setattr(micro_batcher.transcribe2, "transcribe_audio",
+                        lambda **kw: next(replies))
+    batcher = micro_batcher.StreamingMicroBatcher(sample_rate=16000)
+    batcher.start()
+    speech = np.zeros(16000, dtype=np.float32)
+    speech[4000:12000] = 0.05
+    for _ in range(50):
+        batcher.feed_audio(np.full(1600, 0.05, dtype=np.float32))
+    batcher.feed_audio(np.zeros(8000, dtype=np.float32))
+    batcher.feed_audio(speech)
+    assert batcher.finish_and_get_text() == "Run the backup script."

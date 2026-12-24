@@ -1837,7 +1837,10 @@ class SimpleVoiceTranscriber:
                 if history_record is not None:
                     history_record["raw_text"] = result
                 from post_processor import clean_speech_transcription
-                transcription = clean_speech_transcription(result.strip(), skip_slm=False)
+                from micro_batcher import has_clear_speech
+                transcription = clean_speech_transcription(
+                    result.strip(), skip_slm=False,
+                    clear_speech=has_clear_speech(audio_frames, t2.ACTUAL_RATE))
             proc_time = time.time() - t0_proc
 
             # Explicitly free the audio data memory after processing
@@ -2701,7 +2704,11 @@ class SimpleVoiceTranscriber:
 
     def run(self):
         """Run the voice transcriber with Live TUI"""
-        if not self.hotkey_system or not self.hotkey_system.devices:
+        no_hotkeys = not self.hotkey_system or not self.hotkey_system.devices
+        # On Linux this is nearly always the missing 'input' group, and the
+        # terminal and control API still record, so start without hotkeys.
+        degraded = no_hotkeys and hal.detect_platform() == hal.LINUX
+        if no_hotkeys and not degraded:
             if hasattr(self, 'tui') and self.tui:
                 self.tui.print_error("Hotkey System Error", "No global hotkey system available.\nMake sure you're running as root or in the input group.\nRun: sudo usermod -aG input $USER")
             return False
@@ -2709,6 +2716,11 @@ class SimpleVoiceTranscriber:
         # Start TUI live dashboard & input listener
         if hasattr(self, 'tui') and self.tui:
             self.tui.start()
+            if degraded:
+                self.tui.print_warning(
+                    "Global hotkeys are off",
+                    "Press Space here to record. For hotkeys run: "
+                    "sudo usermod -aG input $USER, then log out and back in.")
 
         # Enter the hotkey loop IMMEDIATELY, without waiting for the model (the
         # model-load watcher was already started in __init__). A slow or stalled
@@ -2725,6 +2737,10 @@ class SimpleVoiceTranscriber:
 
         try:
             # Run the hotkey monitoring system
+            if self.hotkey_system is None:
+                while self.running:
+                    time.sleep(0.5)
+                return True
             hotkey_result = self.hotkey_system.run()
             return hotkey_result
         except KeyboardInterrupt:
@@ -2740,7 +2756,7 @@ class SimpleVoiceTranscriber:
                 self.hotkey_system.stop()
 
 def check_permissions():
-    """Check if user has proper permissions for input device access"""
+    """Report input device access. Lacking the group only costs global hotkeys."""
     # Only native Linux needs the input group: Windows and macOS inject input a
     # different way. Ask the HAL, which is the only place that decides a platform.
     if hal.detect_platform() != hal.LINUX:
@@ -2777,14 +2793,14 @@ def check_permissions():
                 except Exception:
                     group_names.append(str(gid))
 
-            logger.error(f"User {current_user} is NOT in the 'input' group.")
-            logger.error(f"Current groups: {', '.join(group_names)}")
-            logger.error(f"Run: sudo usermod -aG input {current_user}")
-            logger.error("Then LOG OUT and LOG BACK IN for changes to take effect.")
-            return False
+            logger.warning(f"User {current_user} is NOT in the 'input' group; global hotkeys will not work.")
+            logger.warning(f"Current groups: {', '.join(group_names)}")
+            logger.warning(f"Run: sudo usermod -aG input {current_user}")
+            logger.warning("Then LOG OUT and LOG BACK IN for changes to take effect.")
+            return True
     except Exception as e:
-        logger.error(f"Error checking permissions: {e}")
-        return False
+        logger.warning(f"Error checking permissions: {e}")
+        return True
 
 
 def cli():
