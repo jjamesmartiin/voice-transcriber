@@ -123,6 +123,11 @@ def _user_state_snapshot():
             continue
         for entry in found:
             try:
+                # A folder's own timestamp moves without any write by a test
+                # (NTFS updates it lazily), so only its existence counts.
+                if entry.is_dir():
+                    state[entry.path] = ()
+                    continue
                 info = entry.stat()
             except OSError:
                 continue

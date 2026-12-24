@@ -65,7 +65,7 @@ jobs:
           PY
 
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@2cb76beab460be7e44442c7ebdcbc30b638416df # v23
+        uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544 # v23
 
       - name: Run shared + Linux tests
         run: nix develop --command python -m pytest tests/shared tests/linux -q
@@ -80,7 +80,7 @@ jobs:
           ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Set up Python
-        uses: actions/setup-python@3892123fbe74688ccc83ec7c465dc688359e5199 # v5
+        uses: actions/setup-python@bb5e5575e12eb054fcabfc659449102a2e4d0c9d # v5
         with:
           python-version: "3.11"
 
@@ -108,7 +108,7 @@ jobs:
         run: brew install portaudio
 
       - name: Set up Python
-        uses: actions/setup-python@3892123fbe74688ccc83ec7c465dc688359e5199 # v5
+        uses: actions/setup-python@bb5e5575e12eb054fcabfc659449102a2e4d0c9d # v5
         with:
           python-version: "3.11"
 
@@ -164,7 +164,7 @@ jobs:
           ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@2cb76beab460be7e44442c7ebdcbc30b638416df # v23
+        uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544 # v23
 
       - name: Build and bundle the app into a single AppImage
         run: |
@@ -210,7 +210,7 @@ jobs:
           ref: ${{ github.event.inputs.tag_name || github.ref }}
 
       - name: Set up Python
-        uses: actions/setup-python@3892123fbe74688ccc83ec7c465dc688359e5199 # v5
+        uses: actions/setup-python@bb5e5575e12eb054fcabfc659449102a2e4d0c9d # v5
         with:
           python-version: "3.11"
 
