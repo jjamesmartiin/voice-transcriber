@@ -55,12 +55,13 @@ desktop with real hotkeys and clipboard.
 
 From the pre-publication security review, 2026-12-24 (not yet fixed):
 
-- [ ] **S1. Dictated text in process arguments** (`osascript -e` on macOS; the
-  `ydotool`/`xdotool` fallback on Linux). Pass it on stdin; needs a real-host
+- [x] **S1. Dictated text in process arguments.** `osascript`, `ydotool` and
+  `xdotool` now get it on stdin. Fake-process tests only; needs a real-host
   typing test.
 - [ ] **S2. An existing model directory is loaded with `trust_remote_code` and no
   hash check.** Verify at least the `.py` and JSON files before loading.
-- [ ] **S3. Meeting audio spill file survives a crash** in `$TMPDIR`; no sweep.
+- [x] **S3. Meeting audio spill file survives a crash.** Files untouched for a
+  day are swept when the next one is created.
 - [ ] **S4. Windows control API:** endpoint file has no explicit ACL, and 32 idle
   connections can block control verbs before authentication.
 - [ ] **S5. Release jobs install unpinned packages** while holding write access.
@@ -75,14 +76,14 @@ From the slowness and repeated-keys investigation, 2026-12-24:
   missed releases are now delivered. Fake-device test only; no live overflow.
 - [ ] **K3. Blocking work on the mouse-forwarding thread** (`callback_start`,
   the sleeps in `_grab_mouse` and its error path).
-- [ ] **K4. Text is typed while modifiers are still held** once the wait times
-  out.
+- [x] **K4. Text was typed while modifiers were still held.** It now waits up to
+  3 s, then leaves the text on the clipboard instead. Not tried by hand.
 - [x] **K5. The fallback typer could type text twice.** A `ydotool` timeout now
   goes to the clipboard instead of retyping. Test only; not tried on real tools.
 Also open:
 
-- [ ] **V1. Existing packaged installs keep the old dictionary**, which is only
-  seeded when missing.
+- [x] **V1. Existing packaged installs kept the old dictionary.** A per-user
+  copy identical to any shipped version is now updated; edited ones are not.
 - [x] **V2. URLs and paths were split into sentences.** Fixed; tested with no
   dictionary loaded.
 

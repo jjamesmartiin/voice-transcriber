@@ -36,6 +36,7 @@ import os
 import tempfile
 import threading
 import time
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -60,6 +61,9 @@ logger = logging.getLogger(__name__)
 
 #: Bytes per float32 sample.
 _BYTES_PER_SAMPLE = 4
+
+#: A spill file this long untouched belongs to a run that never cleaned up.
+STALE_SPILL_AGE_SEC = 24 * 3600
 
 #: Shipped spill threshold, in minutes. The plan suggests ~10 minutes.
 DEFAULT_SPILL_MINUTES = 10
@@ -235,7 +239,22 @@ class AudioSpillBuffer:
         if self._memory_frames >= self.spill_after_frames:
             self._spill()
 
+    def _sweep_stale_spills(self) -> None:
+        """Delete meeting audio a crashed run left behind.
+
+        Only files untouched for a day: a meeting being recorded, by this or
+        another instance, writes to its spill file continuously.
+        """
+        cutoff = time.time() - STALE_SPILL_AGE_SEC
+        for path in Path(self._directory or tempfile.gettempdir()).glob("vt-meeting-*.f32"):
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+            except OSError:
+                pass  # someone else's, or already gone
+
     def _open_temp_file(self) -> None:
+        self._sweep_stale_spills()
         handle = tempfile.NamedTemporaryFile(
             mode="wb",
             prefix="vt-meeting-",

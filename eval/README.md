@@ -193,10 +193,14 @@ nix develop --command env PYTHONPATH=$PWD/src VT_INT8_DYNAMIC=1 OMP_NUM_THREADS=
 | accented | 22 | 8.21% | 3.05% | 36.36% |
 | noisy | 24 | 3.01% | 1.64% | 75.00% |
 | long | 12 | 1.92% | 0.66% | 33.33% |
-| technical | 28 | 4.52% | 2.40% | 78.57% |
+| technical | 28 | 5.59% | 3.41% | 75.00% |
 | technical_noisy | 12 | 0.64% | 0.25% | 91.67% |
-| **overall (speech)** | **142** | **3.35%** | **1.39%** | **69.01%** |
+| **overall (speech)** | **142** | **3.49%** | **1.55%** | **68.31%** |
 | silence | 12 | — | — | hallucination **0/12** |
+
+`technical-0018` is referenced as spoken words ("tilde slash dot SSH slash
+config") but the app now types `~/.ssh/config`, so it counts as 4 word errors.
+Without that one clip's change the overall figure is 3.35%.
 
 The thread count changes int8 arithmetic enough to move a few transcripts: the
 same code scored 3.46% overall WER on this host's default thread count. Treat

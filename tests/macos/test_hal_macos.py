@@ -55,10 +55,11 @@ class TestMacOSClipboardSink:
         assert copied_texts == ["fallback text"]
 
     def test_type_text_osascript(self, monkeypatch):
-        calls = []
+        calls, scripts = [], []
 
         def fake_run(args, **kwargs):
             calls.append(args)
+            scripts.append(kwargs.get("input"))
             return subprocess.CompletedProcess(args, 0)
 
         monkeypatch.setattr(
@@ -69,9 +70,9 @@ class TestMacOSClipboardSink:
         sink = hal.get_clipboard_sink(hal.MACOS)
         assert sink.type_text('Hello "World" \\ test') is True
         assert len(calls) == 1
-        assert calls[0][0] == "osascript"
-        assert calls[0][1] == "-e"
-        assert calls[0][2] == 'tell application "System Events" to keystroke "Hello \\"World\\" \\\\ test"'
+        # The text goes on stdin, never into the arguments `ps` shows.
+        assert calls[0] == ["osascript", "-"]
+        assert scripts[0].decode() == 'tell application "System Events" to keystroke "Hello \\"World\\" \\\\ test"'
 
     def test_type_text_pynput_fallback(self, monkeypatch):
         monkeypatch.setattr(shutil, "which", lambda name: None)

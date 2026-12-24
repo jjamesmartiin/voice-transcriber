@@ -97,6 +97,9 @@ MODEL_READY_TIMEOUT_S = 30.0
 RECORD_THREAD_JOIN_TIMEOUT_S = 10.0
 
 
+#: How long to wait for the hotkey to be let go before giving up on typing.
+MODIFIER_RELEASE_TIMEOUT_SEC = 3.0
+
 class SimpleVoiceTranscriber:
     _process_lock = threading.Lock()
     _clipboard_lock = threading.Lock()
@@ -1907,12 +1910,16 @@ class SimpleVoiceTranscriber:
                     try:
                         logger.debug("Waiting for modifier release before typing...")
                         is_fast = (effective_mode == "type_fast")
-                        timeout = 0.4 if is_fast else 1.0
+                        timeout = MODIFIER_RELEASE_TIMEOUT_SEC
                         start_wait = time.time()
                         had_modifiers = bool(self.hotkey_system and self.hotkey_system.are_modifiers_pressed())
                         while self.hotkey_system and self.hotkey_system.are_modifiers_pressed() and (time.time() - start_wait < timeout):
                             time.sleep(0.01 if is_fast else 0.02)
 
+                        if had_modifiers and self.hotkey_system.are_modifiers_pressed():
+                            # Typing now would arrive as shortcuts (Alt+letter,
+                            # Ctrl+letter). The clipboard copy below still happens.
+                            raise Exception("a modifier key is still held; not typing")
                         if had_modifiers:
                             time.sleep(0.01 if is_fast else 0.05)
 

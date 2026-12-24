@@ -81,11 +81,15 @@ Voice Transcriber is evaluated with a reproducible test suite in `eval/` across 
 | **Clean read speech** | 44 | **2.07%** | 0.79% | 79.5% | — |
 | **Noisy speech (5–20 dB SNR)** | 24 | **3.01%** | 1.64% | 75.0% | — |
 | **Long-form speech (15–40s)** | 12 | **1.92%** | 0.66% | 33.3% | — |
-| **Technical vocabulary** | 28 | **4.52%** | 2.40% | 78.6% | — |
+| **Technical vocabulary** | 28 | **5.59%** | 3.41% | 75.0% | — |
 | **Technical + background noise** | 12 | 0.64% | 0.25% | 91.7% | — |
 | **Accented meeting speech** | 22 | 8.21% | 3.05% | 36.4% | — |
-| **Overall Speech Pipeline** | **142** | **3.35%** | **1.39%** | **69.0%** | — |
+| **Overall Speech Pipeline** | **142** | **3.49%** | **1.55%** | **68.3%** | — |
 | **Silence / Quiet Room Gate** | **12** | — | — | — | **0 / 12 (0.0%)** |
+
+One technical clip is scored against spelled-out words ("tilde slash dot ssh")
+while the app now types the path (`~/.ssh/config`). That one clip accounts for
+the difference between 3.49% and 3.35% overall.
 
 The same 154-clip harness was used to evaluate **Parakeet TDT 0.6B v3** as an
 alternative ASR backend. It is faster and much lighter, but loses every accuracy

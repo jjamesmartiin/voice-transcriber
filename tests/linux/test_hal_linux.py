@@ -92,10 +92,10 @@ class TestLinuxClipboardSink:
 
         sink = hal.get_clipboard_sink(hal.LINUX)
         assert sink.type_text("one") is True
-        assert seen[-1] == ["ydotool", "type", "--", "one"]
+        assert seen[-1] == ["ydotool", "type", "--file", "-"]
 
         assert sink.type_text("one", fast=True) is True
-        assert seen[-1] == ["ydotool", "type", "-d", "1", "-s", "1", "--", "one"]
+        assert seen[-1] == ["ydotool", "type", "-d", "1", "-s", "1", "--file", "-"]
 
     def test_ydotool_failure_falls_back_to_xdotool(self, monkeypatch):
         """When ydotool exits with error (e.g. ydotoold not running), xdotool is tried."""

@@ -73,9 +73,9 @@ class LinuxClipboardSink(BaseClipboardSink):
         # roughly 1 ms per character, so this scales with the text.
         timeout = max(TYPING_TIMEOUT_FLOOR_SEC, len(text) * 0.02)
         if shutil.which("ydotool"):
-            cmd = ["ydotool", "type", "-d", "1", "-s", "1", "--", text] if fast else ["ydotool", "type", "--", text]
+            cmd = ["ydotool", "type", "-d", "1", "-s", "1", "--file", "-"] if fast else ["ydotool", "type", "--file", "-"]
             try:
-                res = subprocess.run(cmd, check=False, timeout=timeout)
+                res = subprocess.run(cmd, input=text.encode(), check=False, timeout=timeout)
                 if res.returncode == 0:
                     return True
             except subprocess.TimeoutExpired:
@@ -86,9 +86,9 @@ class LinuxClipboardSink(BaseClipboardSink):
             except OSError:
                 pass
         if shutil.which("xdotool"):
-            cmd = ["xdotool", "type", "--delay", "1", "--clearmodifiers", "--", text] if fast else ["xdotool", "type", "--clearmodifiers", "--", text]
+            cmd = ["xdotool", "type", "--delay", "1", "--clearmodifiers", "--file", "-"] if fast else ["xdotool", "type", "--clearmodifiers", "--file", "-"]
             try:
-                res = subprocess.run(cmd, check=False, timeout=timeout)
+                res = subprocess.run(cmd, input=text.encode(), check=False, timeout=timeout)
                 if res.returncode == 0:
                     return True
             except subprocess.TimeoutExpired:

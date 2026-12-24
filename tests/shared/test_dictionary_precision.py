@@ -110,3 +110,11 @@ def test_misses_from_dictation_comparison(spoken, written):
 
 def test_engine_x_stays_when_it_is_an_engine():
     assert "engine X" in clean("The engine X prototype failed.")
+
+
+def test_ci_pipeline_is_restored_only_with_context():
+    from micro_batcher import clean_hallucinations
+
+    assert clean_hallucinations("Our C pipeline builds the image.", skip_slm=True) \
+        == "Our CI pipeline builds the image."
+    assert clean_hallucinations("I wrote a C pipeline.", skip_slm=True) == "I wrote a C pipeline."

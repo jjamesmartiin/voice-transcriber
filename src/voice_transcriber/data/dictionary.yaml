@@ -375,6 +375,18 @@ dictionary:
 # - triggers_after: Following technical nouns confirming technical context
 # - guards: Everyday English words that cancel replacement (keeps normal speech)
 contextual_rules:
+  # "CI pipeline" is heard as "C pipeline". Only fixed when what follows is
+  # something a CI pipeline does, so a pipeline written in C keeps its name.
+  - target: CI pipeline
+    spoken:
+      - "c pipeline"
+    triggers_after:
+      - "builds"
+      - "deploys"
+      - "failed"
+      - "fails"
+      - "job"
+      - "passed"
   - target: nginx
     spoken:
       - "engine x"

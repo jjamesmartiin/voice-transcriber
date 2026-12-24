@@ -14,6 +14,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import hashlib
 import shutil
 import sys
 import tempfile
@@ -51,6 +52,35 @@ LOCAL_CANDIDATE_PATHS = [
 ]
 
 
+#: SHA-256 (with LF line endings) of every common dictionary ever shipped. A
+#: per-user copy matching one has never been edited, so it can be updated. Add
+#: the new hash whenever data/dictionary.yaml changes; a test insists.
+SHIPPED_DICTIONARY_HASHES = frozenset((
+    "ae8e199301614d7bb8445036d9b76474d20b1bba312d545b510c509221594a18",
+    "0a8198074621aad86aa77bc6559432fe918d668b9b3cace2ce72b4049871e95e",
+    "5015fdf4a449f330123ce876352e622a73f7d04d64591e2acc8a41a61b70f8f8",
+    "1b50a7e38824f37f05972c7907e1ec75561e10c74e79da871527adabd07be227",
+    "b03abf8b90427e0c2e40c0182f420a9b8cb3cf7b41a1a7da452047fbd81f76c0",
+))
+
+
+def _dictionary_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _update_unedited_dictionary(dest: Path) -> None:
+    """Replace a per-user common dictionary that is an untouched old copy."""
+    bundled = Path(__file__).resolve().parent / "data" / "dictionary.yaml"
+    try:
+        current = _dictionary_digest(dest)
+        if current in SHIPPED_DICTIONARY_HASHES and current != _dictionary_digest(bundled):
+            staged = dest.with_name(dest.name + ".new")
+            shutil.copyfile(bundled, staged)
+            os.replace(staged, dest)
+    except OSError:
+        pass  # keep the old copy; it still works
+
+
 def find_repo_root() -> Optional[Path]:
     """Find the root repository directory if running from a git checkout."""
     root = paths.find_repo_root()
@@ -71,6 +101,8 @@ def get_common_dictionary_path() -> Path:
         for c in COMMON_CANDIDATE_PATHS:
             p = base / c.name
             if p.exists():
+                if p.name == "dictionary.yaml":
+                    _update_unedited_dictionary(p)
                 return p.resolve()
 
     dest = base / "dictionary.yaml"

@@ -59,7 +59,8 @@ class MacOSClipboardSink(BaseClipboardSink):
                 escaped = _escape_applescript_string(text)
                 script = f'tell application "System Events" to keystroke "{escaped}"'
                 res = subprocess.run(
-                    ["osascript", "-e", script],
+                    ["osascript", "-"],  # script on stdin: keeps the text out of `ps`
+                    input=script.encode(),
                     capture_output=True,
                     check=False,
                     timeout=max(TYPING_TIMEOUT_FLOOR_SEC, len(text) * 0.02),
