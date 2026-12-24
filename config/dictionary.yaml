@@ -259,6 +259,96 @@ dictionary:
   docker-compose: docker-compose
   gitlab-ci: gitlab-ci
 
+  # Networking, Linux and sysadmin terms. Same rule: no ordinary words.
+  cidr: CIDR
+  ntp: NTP
+  vxlan: VXLAN
+  lacp: LACP
+  mtu: MTU
+  ttl: TTL
+  qos: QoS
+  dmz: DMZ
+  sfp: SFP
+  wpa2: WPA2
+  wireshark: Wireshark
+  tcpdump: tcpdump
+  iptables: iptables
+  nftables: nftables
+  netplan: netplan
+  traceroute: traceroute
+  nslookup: nslookup
+  netstat: netstat
+  iperf: iperf
+  nmap: nmap
+  dnsmasq: dnsmasq
+  unifi: UniFi
+  mikrotik: MikroTik
+  ubiquiti: Ubiquiti
+  fortinet: Fortinet
+  fortigate: FortiGate
+  sudo: sudo
+  chmod: chmod
+  chown: chown
+  rsync: rsync
+  tmux: tmux
+  neovim: neovim
+  fstab: fstab
+  crontab: crontab
+  initramfs: initramfs
+  selinux: SELinux
+  apparmor: AppArmor
+  debian: Debian
+  ubuntu: Ubuntu
+  fedora: Fedora
+  rhel: RHEL
+  centos: CentOS
+  luks: LUKS
+  mdadm: mdadm
+  smartctl: smartctl
+  htop: htop
+  lsblk: lsblk
+  ufw: ufw
+  firewalld: firewalld
+  intune: Intune
+  hyper-v: Hyper-V
+  vmware: VMware
+  pxe: PXE
+  idrac: iDRAC
+  ipmi: IPMI
+  gpo: GPO
+  rdp: RDP
+  smb: SMB
+  cifs: CIFS
+  iscsi: iSCSI
+  zabbix: Zabbix
+  prometheus: Prometheus
+  splunk: Splunk
+  nagios: Nagios
+  podman: Podman
+  aws: AWS
+  t mux: tmux
+  r sync: rsync
+  ch mod: chmod
+  ch own: chown
+  tcp dump: tcpdump
+  wire shark: Wireshark
+  hyper v: Hyper-V
+  vm ware: VMware
+  s e linux: SELinux
+  app armor: AppArmor
+  fs tab: fstab
+  cron tab: crontab
+  pi hole: Pi-hole
+  uni fi: UniFi
+  mikro tik: MikroTik
+  micro tik: MikroTik
+  i scsi: iSCSI
+  i drac: iDRAC
+  entra id: Entra ID
+  n map: nmap
+  ns lookup: nslookup
+  net stat: netstat
+
   # Fast Speech ASR Subword Glue Repairs
   maybepour: maybe pour
 

@@ -77,3 +77,22 @@ def test_ordinary_text_is_unchanged(sentence):
 ])
 def test_developer_terms_are_corrected(spoken, wanted):
     assert clean(spoken) == wanted
+
+
+@pytest.mark.parametrize("spoken, written", [
+    ("run r sync over the t mux session", "rsync"),
+    ("check it with tcp dump", "tcpdump"),
+    ("the vm ware host uses i scsi", "VMware"),
+    ("open the uni fi controller", "UniFi"),
+])
+def test_networking_and_sysadmin_terms(spoken, written):
+    assert written in clean(spoken)
+
+
+@pytest.mark.parametrize("sentence", [
+    "The nas in the hallway is loud.",
+    "Trace the route on the map.",
+    "She is in tune with the team.",
+])
+def test_sysadmin_terms_leave_ordinary_speech_alone(sentence):
+    assert clean(sentence) == sentence
