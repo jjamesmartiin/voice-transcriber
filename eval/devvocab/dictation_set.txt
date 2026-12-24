@@ -1,0 +1,30 @@
+Check journalctl for the failed systemd unit, then restart nginx.
+Run kubectl get pods, and if it fails, check the kubeconfig.
+Run rsync from the Proxmox host to the NAS over SSH.
+I was thinking we could move the VLAN to the other switch.
+The UniFi switch isn't getting a DHCP lease from pfSense.
+Can you check whether port 443 is open on the firewall?
+The ZFS pool is degraded, so replace the drive before we reboot.
+Add the SSH key to the server and disable password logins.
+I want the Ansible playbook to install Docker and start the service.
+DNS resolves fine from my laptop, but not from inside the container.
+Give me the last fifty lines of the log, and filter for errors.
+The GitHub Actions job failed again on the Windows runner.
+We should back up the PostgreSQL database before the upgrade.
+Mount the NFS share and add it to fstab so it survives a reboot.
+The certificate expires next week, so renew it and reload nginx.
+Open a tmux session, then start the long job inside it.
+Wireshark shows the packets leaving, but nothing comes back.
+Set the MTU to nine thousand on both ends of the link.
+I'm not sure that's the right approach, but let's try it and see.
+Push the branch to Gitea and open a pull request.
+The new hypervisor needs more memory than the old one did.
+Use chmod to make the script executable, then run it with sudo.
+Our VPN uses WireGuard, and the phone connects through it too.
+It worked yesterday, and I haven't changed anything since then.
+The build takes about ten minutes, which is way too slow.
+Can we schedule that for Friday afternoon instead of Thursday?
+Check the disk space, the memory usage, and the load average.
+Traefik is returning a 502 for that one service only.
+I'll write it up tonight and send it to the team tomorrow.
+Restart the router, wait two minutes, and try the connection again.
