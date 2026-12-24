@@ -54,7 +54,7 @@ def load_manifest(path: str = MANIFEST) -> list[dict]:
 # ---------------------------------------------------------------------------
 def count_term(term: str, text: str, ignore_case: bool = False) -> int:
     """Occurrences of *term* as a whole token (``git`` is not in ``GitHub``)."""
-    before = r"(?<![\w.\-/])" if term[:1].isalnum() else r"(?<!\w)"
+    before = r"(?<![\w.\-/])" if term[:1].isalnum() else r"(?<![\w\-])"
     after = r"(?!\w|[.\-/]\w)" if term[-1:].isalnum() else ""
     flags = re.IGNORECASE if ignore_case else 0
     return len(re.findall(before + re.escape(term) + after, text, flags))
