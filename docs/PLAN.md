@@ -71,8 +71,8 @@ From the slowness and repeated-keys investigation, 2026-12-24:
   likely cause of the lag and repeated keys. `tests/conftest.py` now fakes the
   device layer; a full run adds none (checked in the kernel log). Not yet
   confirmed by the user that the symptom is gone.
-- [ ] **K2. A lost mouse release can stick a button:** `_forward_event` treats
-  `SYN_DROPPED` as an ordinary sync.
+- [x] **K2. A lost mouse release could stick a button.** After `SYN_DROPPED` the
+  missed releases are now delivered. Fake-device test only; no live overflow.
 - [ ] **K3. Blocking work on the mouse-forwarding thread** (`callback_start`,
   the sleeps in `_grab_mouse` and its error path).
 - [ ] **K4. Text is typed while modifiers are still held** once the wait times

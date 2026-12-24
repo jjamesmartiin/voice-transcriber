@@ -13,6 +13,7 @@ import os
 import select
 import threading
 import time
+from types import SimpleNamespace
 
 from voice_transcriber import keybinds
 
@@ -30,6 +31,10 @@ def _grab_opted_out() -> bool:
     """
     return (os.environ.get("VT_GRAB_MOUSE") or "").strip().lower() in (
         "0", "false", "no", "off")
+
+#: Kernel ``EV_SYN`` codes (input-event-codes.h).
+SYN_REPORT = 0
+SYN_DROPPED = 3
 
 
 class _EvdevMouseClone:
@@ -116,6 +121,7 @@ class LinuxHotkeyManager(BaseHotkeyManager):
         self.MOUSE_BUTTON_KEYS = [272, 273]
         self.MOUSE_CHORD_WINDOW = 0.05  # seconds allowed between the two presses
         self.EV_SYN = 0
+        self._resyncing = set()  # paths whose event buffer overflowed
         self.EV_KEY = 1
         self.EV_REL = 2
         self.EV_ABS = 3
@@ -1048,6 +1054,16 @@ class LinuxHotkeyManager(BaseHotkeyManager):
 
     def _handle_grabbed_event(self, device, forwarder, event):
         """Handle an event from a grabbed mouse, forwarding everything else."""
+        if event.type == self.EV_SYN and event.code == SYN_DROPPED:
+            self._resyncing.add(device.path)
+            return
+        if getattr(device, "path", None) in self._resyncing:
+            # Everything up to the next report is incomplete.
+            if event.type == self.EV_SYN and event.code == SYN_REPORT:
+                self._resyncing.discard(device.path)
+                self._release_lost_buttons(device, forwarder)
+                self._forward_event(forwarder, event)
+            return
         if self.middle_click_latch_enabled:
             if event.type == self.EV_KEY and event.code in self.MIDDLE_MOUSE_KEYS:
                 self._record_key_state(device, event.code, event.value)
@@ -1072,6 +1088,24 @@ class LinuxHotkeyManager(BaseHotkeyManager):
                 self._handle_mouse_button_event(event, forwarder, device)
                 return
         self._forward_event(forwarder, event)
+
+    def _release_lost_buttons(self, device, forwarder):
+        """Deliver button releases that a dropped buffer swallowed.
+
+        Without this the virtual mouse keeps the button held, and every later
+        click of it is ignored.
+        """
+        try:
+            held = set(device.active_keys())
+        except Exception:
+            return
+        with self._lock:
+            seen = dict(self._seen_keys.get(device.path, {}))
+        for code in self.MOUSE_BUTTON_KEYS + self.MIDDLE_MOUSE_KEYS:
+            if seen.get(code) and code not in held:
+                release = SimpleNamespace(type=self.EV_KEY, code=code, value=0)
+                self._handle_grabbed_event(device, forwarder, release)
+                self._forward_event(forwarder, SimpleNamespace(type=self.EV_SYN, code=SYN_REPORT, value=0))
 
     def _handle_grabbed_middle_event(self, forwarder, event):
         """Middle click: a sub-100ms tap passes through, a hold records.
