@@ -513,4 +513,5 @@ def sample_audio_file(tmp_path_factory):
              0.2 * np.sin(2 * np.pi * 2100 * t)).astype(np.float32)
 
     sf.write(str(wav_path), audio, sr)
-    return str(wav_path), expected_text, sr, duration
+    # Tones are not speech: no expected text, so accuracy assertions can skip.
+    return str(wav_path), None, sr, duration

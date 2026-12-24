@@ -15,6 +15,14 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- The transcript is shown even when the clipboard copy fails.
+- `hotkey add ctrl+shift` works without quotes.
+- Flags before the verb (`--json status`) no longer launch the app.
+- The formatter "not installed" notice is no longer dropped during processing.
+- `test.sh e2e` runs serially.
+
 ### Added
 
 - **Voice-command mode (session-only, non-injecting).** The `command-mode`

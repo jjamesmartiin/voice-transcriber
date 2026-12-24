@@ -1395,7 +1395,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Control verbs: " + ", ".join(VERBS),
     )
     parser.add_argument("verb", nargs="?", help="Control verb (see `help`)")
-    parser.add_argument("value", nargs="?", help="Value for verbs that take one")
+    parser.add_argument("value", nargs="*", help="Value for verbs that take one")
     parser.add_argument(
         "--json", action="store_true", help="Print the raw JSON reply"
     )
@@ -1521,13 +1521,25 @@ def _print_returns(verb: str, response: dict) -> bool:
     return printed
 
 
+def wants_cli(argv) -> bool:
+    """Whether these arguments are for the CLI rather than an app launch.
+
+    Flags may come before the verb (`--json status`), so look past them. With no
+    verb, `run_cli` returns None and the caller launches as before.
+    """
+    return any(a in ("-h", "--help", "-V", "--version") or not a.startswith("-")
+               for a in argv)
+
+
 def run_cli(argv=None, stream=None) -> int | None:
     """Run the control CLI.
 
     Returns an exit code, or ``None`` when no verb was given and the caller
     should fall through to launching the app normally.
     """
-    args = build_parser().parse_args(argv)
+    args = build_parser().parse_intermixed_args(argv)
+    # Words after the verb are one value: `hotkey add f13` == `hotkey "add f13"`.
+    args.value = " ".join(args.value) if args.value else None
     if not args.verb:
         return None
 

@@ -435,6 +435,11 @@ def set_status_handler(fn):
     _status_handler = fn
 
 
+#: Stage of the one-off "not installed, run the download verb" notice. UIs must
+#: show it even while busy: it is raised from the transcription thread.
+CONSENT_STAGE = "Download needed"
+
+
 def _notify(stage, pct, text):
     if _status_handler:
         try:
@@ -1300,7 +1305,7 @@ def ensure_model_async(name, dest=None, base_url=None, revision=None, *,
         # No safe way to ask. Tell the user the size and how to proceed, once.
         if first_notice:
             _notify(
-                "Model download", 0,
+                CONSENT_STAGE, 0,
                 f"{spec.display_name} model not installed "
                 f"({spec.download_hint}); run \"{spec.name}-download\" to install it.",
             )

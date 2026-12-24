@@ -134,18 +134,18 @@ class VisualNotification:
         if not self.tui:
             self._show_terminal_notification(f"Loading {text}...")
 
-    def show_completed(self, text="COMPLETED", sub_text=None, elapsed_sec=None, rec_duration=None, proc_time=None, time_saved=0.0, session_time_saved=0.0, lifetime_time_saved=0.0, **kwargs):
+    def show_completed(self, text="COMPLETED", sub_text=None, elapsed_sec=None, rec_duration=None, proc_time=None, time_saved=0.0, session_time_saved=0.0, lifetime_time_saved=0.0, copy_success=True, typed_success=None, **kwargs):
         """Show a completion notification."""
         self._cleanup_overlays()
         self._create_overlay("COMPLETED", "#00aaff", persistent=False)
 
         if self.tui and sub_text:
             import t2
-            typed = getattr(t2, 'AUTO_TYPE', False)
+            typed = getattr(t2, 'AUTO_TYPE', False) if typed_success is None else typed_success
             self.tui.print_transcription(
                 sub_text,
                 elapsed_sec=elapsed_sec or 0.0,
-                copy_success=True,
+                copy_success=copy_success,
                 typed_success=typed,
                 device_name=self.active_device,
                 rec_duration=rec_duration or 0.0,

@@ -1,5 +1,8 @@
 # Fix this (Dictation Scratchpad)
 
+> **Not the work plan.** Active work is in [`PLAN.md`](PLAN.md). This file is the
+> dictation scratchpad plus a log of limitations; verify an entry before acting.
+
 <!-- Paste new unstructured issues, transcription bugs, or dictation examples here. -->
 <!-- E.g.:
 ### case:

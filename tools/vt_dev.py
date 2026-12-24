@@ -479,7 +479,10 @@ def cmd_test(args: list[str]) -> int:
     if not ensure_dev_tool(py, "pytest", "pytest", no_dev):
         return 1
     # Auto-parallelize with xdist when available and not overridden.
-    if not any(a == "-n" or a.startswith("-n") for a in rest):
+    # e2e tiers stay serial: each worker loads the model, and latency budgets
+    # are meaningless while workers compete for the CPU.
+    serial = tier in ("model", "e2e", "perf", "latency", "benchmark")
+    if not serial and not any(a == "-n" or a.startswith("-n") for a in rest):
         try:
             has_xdist = subprocess.call(
                 [str(py), "-c", "import xdist"],

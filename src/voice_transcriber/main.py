@@ -489,8 +489,16 @@ class SimpleVoiceTranscriber:
     def _on_model_download_status(self, stage, pct, text):
         """Show first-run model-download progress in the TUI prompt line.
 
-        Never clobbers the state of an in-progress recording/processing.
+        Never clobbers the state of an in-progress recording/processing. The
+        consent notice is printed to scrollback, which does not touch state.
         """
+        import model_download
+        if stage == model_download.CONSENT_STAGE:
+            try:
+                self.tui.print_warning(stage, text)
+            except Exception:
+                logger.warning(text)
+            return
         if self.recording:
             return
         process = getattr(self, 'process_thread', None)
@@ -1883,6 +1891,7 @@ class SimpleVoiceTranscriber:
                     )
                     return
 
+                typed = False
                 if effective_mode in ("type", "type_fast"):
                     try:
                         logger.debug("Waiting for modifier release before typing...")
@@ -1902,6 +1911,7 @@ class SimpleVoiceTranscriber:
                         safe_text = re.sub(r'[\r\n]+', ' ', transcription).strip()
                         text_to_type = (safe_text + ' ') if add_space else safe_text
                         if self.hotkey_system and self.hotkey_system.type_text(text_to_type, fast=is_fast):
+                            typed = True
                             logger.info("Typed (%s, %d chars)", 'fast' if is_fast else 'slow', len(text_to_type))
                             logger.debug("Typed text: %s", text_to_type)
                         else:
@@ -1924,30 +1934,34 @@ class SimpleVoiceTranscriber:
                     if copy_success:
                         logger.info("Copied transcription to clipboard (%d chars)", len(transcription))
                         logger.debug("Copied text: %s", transcription)
+                    else:
+                        logger.error("Failed to copy transcription to clipboard")
 
-                        # Show completion notification only after clipboard successfully copies
-                        try:
-                            post_release_latency = time.time() - release_time
-                            self.visual_notification.show_completed(
-                                sub_text=transcription,
-                                elapsed_sec=post_release_latency,
-                                rec_duration=audio_rec_duration,
-                                proc_time=proc_time,
-                                time_saved=time_saved,
-                                session_time_saved=self.session_time_saved_sec,
-                                lifetime_time_saved=self.lifetime_time_saved_sec,
-                            )
-                        except Exception as e:
-                            logger.warning(f"Visual notification error: {e}")
+                    # The card is shown either way: a failed copy must not hide
+                    # the words.
+                    try:
+                        post_release_latency = time.time() - release_time
+                        self.visual_notification.show_completed(
+                            sub_text=transcription,
+                            copy_success=copy_success,
+                            typed_success=typed,
+                            elapsed_sec=post_release_latency,
+                            rec_duration=audio_rec_duration,
+                            proc_time=proc_time,
+                            time_saved=time_saved,
+                            session_time_saved=self.session_time_saved_sec,
+                            lifetime_time_saved=self.lifetime_time_saved_sec,
+                        )
+                    except Exception as e:
+                        logger.warning(f"Visual notification error: {e}")
 
+                    if copy_success:
                         # Play the platform completion earcon.
                         try:
                             if not getattr(t2, 'IS_MUTED', False):
                                 self.audio_cues.play_cue("complete")
                         except Exception:
                             pass
-                    else:
-                        logger.error("Failed to copy transcription to clipboard")
 
                 # Spawn background thread to wait for clipboard access
                 threading.Thread(target=finalize_transcription, daemon=True).start()
@@ -2787,10 +2801,7 @@ def cli():
     # by the same parser; other leading-`-` arguments are left for the app
     # launch path, so bare and flagged launches keep behaving as before.
     _argv = sys.argv[1:]
-    if _argv and (
-        _argv[0] in ("-h", "--help", "-V", "--version")
-        or not _argv[0].startswith("-")
-    ):
+    if control.wants_cli(_argv):
         try:
             _control_exit = control.run_cli(_argv)
         except SystemExit as exc:

@@ -103,8 +103,8 @@ class MacOSVisualNotification:
             self.tui.print_transcription(
                 sub_text,
                 elapsed_sec=elapsed_sec or 0.0,
-                copy_success=True,
-                typed_success=typed,
+                copy_success=kwargs.get("copy_success", True),
+                typed_success=kwargs.get("typed_success", typed),
                 device_name=self.active_device,
                 rec_duration=rec_duration or 0.0,
                 proc_time=proc_time or 0.0,

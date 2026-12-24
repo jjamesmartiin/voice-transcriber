@@ -11,6 +11,9 @@ core (`src/`) behind a Hardware/OS Abstraction Layer, three hosts: **Linux**,
 `wsl` platform, its PowerShell bridge and `tests/wsl/` are gone; do not re-add
 them without a real host to verify on.)
 
+**Start with `docs/PLAN.md`: it is the only active work list.** Anything in
+`docs/archive/` is history, and `docs/TODO.md` is reference, not a task list.
+
 `README.md` is the user-facing guide. `docs/architecture.md` covers internals.
 `docs/control_api.md` is the programmatic interface — read it before scripting
 the app. `docs/releasing.md` is the release runbook — read it before cutting a

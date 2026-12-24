@@ -143,8 +143,8 @@ class WindowsVisualNotification:
             tui.print_transcription(
                 sub_text,
                 elapsed_sec=kwargs.get("elapsed_sec") or 0.0,
-                copy_success=True,
-                typed_success=typed,
+                copy_success=kwargs.get("copy_success", True),
+                typed_success=kwargs.get("typed_success", typed),
                 device_name=getattr(self, "active_device", None),
                 rec_duration=kwargs.get("rec_duration") or 0.0,
                 proc_time=kwargs.get("proc_time") or 0.0,

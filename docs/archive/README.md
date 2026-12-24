@@ -8,6 +8,7 @@ Living documentation stays one level up in [`docs/`](../):
 
 | Document | Topic |
 | --- | --- |
+| [`PLAN.md`](../PLAN.md) | The only active work list |
 | [`architecture.md`](../architecture.md) | How the core, HAL and engine fit together |
 | [`control_api.md`](../control_api.md) | The programmatic verb surface |
 | [`TODO.md`](../TODO.md) | Limitations, open work and the verification log |
