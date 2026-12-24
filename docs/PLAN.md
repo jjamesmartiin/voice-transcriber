@@ -42,6 +42,12 @@ desktop with real hotkeys and clipboard.
 - [x] **P8. README too long for a new reader.** Split into an overview plus
   `docs/` pages; unmeasured Whisper comparison and archive links removed. Local
   links and anchors checked, full suite 2418 passed, 3 skipped.
+- [x] **P9. Shipped dictionary rewrote ordinary speech.** "server's ram" became
+  "server'SRAM", "get tea" after "and" became "Gitea", "10.130.8.1" and URLs were
+  altered. Fixed, and developer terms added. To tick: run
+  `tests/shared/test_dictionary_precision.py` (its cases pass in a plain script;
+  pytest and the accuracy benchmark not re-run). Existing packaged installs keep their
+  seeded copy of the old dictionary.
 - [x] **P7. The full suite hung about one run in six.** Tests that build a
   Windows hotkey manager started real pynput listeners on the developer's
   desktop, and `listener.stop()` sometimes never returned. `tests/conftest.py`
@@ -58,6 +64,27 @@ From the pre-publication security review, 2026-12-24 (not yet fixed):
 - [ ] **S4. Windows control API:** endpoint file has no explicit ACL, and 32 idle
   connections can block control verbs before authentication.
 - [ ] **S5. Release jobs install unpinned packages** while holding write access.
+
+From the slowness and repeated-keys investigation, 2026-12-24:
+
+- [x] **K1. Tests created real virtual keyboards** (thousands in a day), the
+  likely cause of the lag and repeated keys. `tests/conftest.py` now fakes the
+  device layer; a full run adds none (checked in the kernel log). Not yet
+  confirmed by the user that the symptom is gone.
+- [ ] **K2. A lost mouse release can stick a button:** `_forward_event` treats
+  `SYN_DROPPED` as an ordinary sync.
+- [ ] **K3. Blocking work on the mouse-forwarding thread** (`callback_start`,
+  the sleeps in `_grab_mouse` and its error path).
+- [ ] **K4. Text is typed while modifiers are still held** once the wait times
+  out.
+- [ ] **K5. The fallback typer can type text twice** if `ydotool` fails partway.
+
+Also open:
+
+- [ ] **V1. Existing packaged installs keep the old dictionary**, which is only
+  seeded when missing.
+- [ ] **V2. With no dictionary loaded,** `api.example.com` becomes
+  `api. Example.com` and `~/.ssh` becomes `~/. Ssh`.
 
 ## Decided 2026-12-24
 

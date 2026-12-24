@@ -183,11 +183,12 @@ dictionary:
   git hub: GitHub
   pull request: PR
   pull request review: PR review
-  c pipeline: CI pipeline
+  nix os: NixOS
 ```
 
 - **Case-Insensitive Matching**: `github`, `GitHub`, and `GIT HUB` all match the rule.
 - **Word-Boundary Protection**: Shorter words will not corrupt longer words (e.g., `pr` will not match the "pr" inside "program" or "spring").
+- **Paths Stay Put**: An entry that only changes casing is skipped inside paths, URLs, filenames and command flags (`github.com`, `~/.ssh`, `--url`).
 - **Acronym Preservation**: Target words with capital letters (e.g., `GitHub`, `PR`, `Kubernetes`, `CI`) are automatically protected from mid-sentence lowercasing.
 
 ### Contextual Disambiguation Rules

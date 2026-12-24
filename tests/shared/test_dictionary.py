@@ -221,11 +221,11 @@ def test_dictionary_execution_latency():
 
 def test_shipped_dictionary_maps_github_variants():
     """Regression: the shipped dictionary had GitLab but not GitHub, so dictated
-    "git hub"/"get hub" fell through un-repaired."""
+    "git hub" fell through un-repaired. "get hub" is contextual ("hub caps")."""
     repo_root = Path(__file__).resolve().parents[2]
     mapping = post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
     assert mapping.get("github") == "GitHub"
-    for variant in ("git hub", "git-hub", "get hub"):
+    for variant in ("git hub", "git-hub"):
         assert mapping.get(variant) == "GitHub", f"missing dictionary variant {variant!r}"
     assert "GitHub" in post_processor.clean_speech_transcription("push it to git hub", skip_slm=True)
 
@@ -476,8 +476,8 @@ def test_a_dictionary_in_the_launch_directory_is_ignored(tmp_path, monkeypatch):
     assert merged_map.get("server one") == "Mine"
 
 
-def test_vram_and_gpu_model_repairs():
-    """Verify common hardware dictionary repairs ERAM -> VRAM and 130.90 -> one 3090."""
+def test_vram_repairs_leave_numbers_alone():
+    """ERAM is repaired to VRAM; a dictated decimal is not turned into a GPU."""
     repo_root = Path(__file__).resolve().parents[2]
     post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
 
@@ -488,8 +488,7 @@ def test_vram_and_gpu_model_repairs():
     )
     out = post_processor.clean_speech_transcription(input_text, skip_slm=True)
     assert "VRAM" in out
-    assert "one 3090" in out
-    assert "130.90" not in out
+    assert "130.90" in out
     assert "ERAM" not in out
 
 

@@ -38,14 +38,12 @@ dictionary:
   systemd: systemd
 
   # DevOps, Cloud & CI/CD
-  c pipeline: CI pipeline
   ci pipeline: CI pipeline
   gitlab: GitLab
   git lab: GitLab
   github: GitHub
   git hub: GitHub
   git-hub: GitHub
-  get hub: GitHub
   gitea: Gitea
   git ea: Gitea
   git tea: Gitea
@@ -57,7 +55,6 @@ dictionary:
 
   # Databases & Mail & Infrastructure
   mysql: MySQL
-  my sql: MySQL
   postgresql: PostgreSQL
   postgres: Postgres
   veeam: Veeam
@@ -101,17 +98,11 @@ dictionary:
   e ram: VRAM
   e-ram: VRAM
   erams: VRAM
-  iram: VRAM
-  i ram: VRAM
-  i-ram: VRAM
   ee ram: VRAM
   ee-ram: VRAM
   nvram: NVRAM
   nv ram: NVRAM
-  dram: DRAM
-  d ram: DRAM
   sram: SRAM
-  s ram: SRAM
   3060 ti: 3060 Ti
   3070 ti: 3070 Ti
   3080 ti: 3080 Ti
@@ -138,38 +129,6 @@ dictionary:
   rocm: ROCm
   r o c m: ROCm
 
-  # GPU Models & ASR Number Repairs (e.g. "one thirty ninety" heard as decimal 130.90)
-  "130.90": "one 3090"
-  "130.9": "one 3090"
-  "130.80": "one 3080"
-  "130.8": "one 3080"
-  "130.70": "one 3070"
-  "130.7": "one 3070"
-  "130.60": "one 3060"
-  "130.6": "one 3060"
-  "140.90": "one 4090"
-  "140.9": "one 4090"
-  "140.80": "one 4080"
-  "140.8": "one 4080"
-  "140.70": "one 4070"
-  "140.7": "one 4070"
-  "140.60": "one 4060"
-  "140.6": "one 4060"
-  "150.90": "one 5090"
-  "150.9": "one 5090"
-  "150.80": "one 5080"
-  "150.8": "one 5080"
-  "150.70": "one 5070"
-  "150.7": "one 5070"
-  "150.60": "one 5060"
-  "150.6": "one 5060"
-  "120.80": "one 2080"
-  "120.8": "one 2080"
-  "120.70": "one 2070"
-  "120.7": "one 2070"
-  "120.60": "one 2060"
-  "120.6": "one 2060"
-
   # Networking & Protocols
   vlan: VLAN
   ldap: LDAP
@@ -192,8 +151,113 @@ dictionary:
   hexadecimal deadbeef: "0xDEADBEEF"
   deadbeef: "0xDEADBEEF"
   0x dead beef: "0xDEADBEEF"
-  0xdeadbeef: "0xDEADBEEF"
-  3735928559: "0xDEADBEEF"
+  0x deadbeef: "0xDEADBEEF"
+  # Quoted: bare 0xdeadbeef is a YAML integer, so the key became 3735928559.
+  "0xdeadbeef": "0xDEADBEEF"
+
+  # Developer / IT casing and split names. Only terms that are not ordinary
+  # English words or common names: a missed correction is cheap, a changed word
+  # is not. Deliberately absent: iam, rest, raid, nat, pam, lan, bios, vs code,
+  # "engine x", "elastic search", "tail scale", "power shell", "type script".
+  # A casing-only entry leaves paths, URLs, filenames and flags alone.
+  cube ctl: kubectl
+  kube ctl: kubectl
+  n g i n x: nginx
+  devops: DevOps
+  gitops: GitOps
+  ci/cd: CI/CD
+  ci cd: CI/CD
+  argocd: Argo CD
+  argo cd: Argo CD
+  dockerfile: Dockerfile
+  powershell: PowerShell
+  macos: macOS
+  mac os: macOS
+  proxmox: Proxmox
+  prox mox: Proxmox
+  esxi: ESXi
+  vsphere: vSphere
+  vcenter: vCenter
+  zfs: ZFS
+  btrfs: Btrfs
+  lvm: LVM
+  uefi: UEFI
+  ssd: SSD
+  nvme: NVMe
+  sata: SATA
+  pcie: PCIe
+  usb: USB
+  hdmi: HDMI
+
+  grafana: Grafana
+  traefik: Traefik
+  haproxy: HAProxy
+  cloudflare: Cloudflare
+  tailscale: Tailscale
+  wireguard: WireGuard
+  opnsense: OPNsense
+  opn sense: OPNsense
+  pfsense: pfSense
+  pf sense: pfSense
+
+  sql: SQL
+  sqlite: SQLite
+  postgre sql: PostgreSQL
+  mariadb: MariaDB
+  maria db: MariaDB
+  mongodb: MongoDB
+  mongo db: MongoDB
+  influxdb: InfluxDB
+
+  javascript: JavaScript
+  typescript: TypeScript
+  graphql: GraphQL
+  graph ql: GraphQL
+  json: JSON
+  yaml: YAML
+  xml: XML
+  html: HTML
+  css: CSS
+  cli: CLI
+  sdk: SDK
+  api: API
+  apis: APIs
+  url: URL
+  urls: URLs
+
+  http: HTTP
+  sftp: SFTP
+  nfs: NFS
+  udp: UDP
+  tcp/ip: TCP/IP
+  icmp: ICMP
+  bgp: BGP
+  ospf: OSPF
+  snmp: SNMP
+  smtp: SMTP
+  dnssec: DNSSEC
+  ipv4: IPv4
+  ip v4: IPv4
+  ipv6: IPv6
+  ip v6: IPv6
+  ssl: SSL
+  openssl: OpenSSL
+  openssh: OpenSSH
+  oauth: OAuth
+  o auth: OAuth
+  jwt: JWT
+  saml: SAML
+  sso: SSO
+  mfa: MFA
+  rbac: RBAC
+
+  # Hyphenated command names, so the shorter entry does not recase their prefix.
+  ssh-keygen: ssh-keygen
+  ssh-agent: ssh-agent
+  ssh-add: ssh-add
+  ssh-copy-id: ssh-copy-id
+  docker-compose: docker-compose
+  gitlab-ci: gitlab-ci
 
   # Fast Speech ASR Subword Glue Repairs
   maybepour: maybe pour
@@ -233,7 +297,10 @@ contextual_rules:
       - "our"
       - "self hosted"
       - "self-hosted"
-      - "and"
+      # A bare "and" turned "go out and get tea" into "go out and Gitea".
+      - "push to get home and"
+      - "push to github and"
+      - "push to git hub and"
     triggers_after:
       - "server"
       - "instance"
@@ -276,9 +343,6 @@ contextual_rules:
       - "repo on"
       - "hosted on"
     triggers_after:
-      - "and gitea"
-      - "and get tea"
-      - "and gitlab"
       - "repo"
       - "repository"
       - "actions"
@@ -300,6 +364,10 @@ contextual_rules:
       - "bike"
       - "wheel"
       - "bearing"
+      - "final push"
+      - "big push"
+      - "last push"
+      - "early"
 
   - target: UART
     spoken:
@@ -336,7 +404,6 @@ contextual_rules:
   - target: Pura
     spoken:
       - "pyrrha"
-      - "pure a"
     triggers_after:
       - "diffuser"
       - "diffusers"
@@ -381,7 +448,6 @@ contextual_rules:
       - "switch"
       - "rebase"
       - "override"
-      - "track"
     triggers_after:
       - "revision"
       - "rev"

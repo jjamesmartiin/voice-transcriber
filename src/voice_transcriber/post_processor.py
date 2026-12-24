@@ -2174,6 +2174,18 @@ def set_inline_dictionary(mapping: dict[str, str] | None) -> None:
     _CUSTOM_DICT_INITIALIZED = False
 
 
+_CODE_TOKEN_BEFORE_REGEX = re.compile(r"(?:[./\\@~]|(?<!\S)--?)\Z")
+_CODE_TOKEN_AFTER_REGEX = re.compile(r"[./\\@]\w|://")
+
+
+def _is_part_of_code_token(text: str, start: int, end: int) -> bool:
+    """True when ``text[start:end]`` sits inside a path, URL, filename or flag."""
+    return bool(
+        _CODE_TOKEN_BEFORE_REGEX.search(text, max(0, start - 3), start)
+        or _CODE_TOKEN_AFTER_REGEX.match(text, end)
+    )
+
+
 def set_custom_dictionary(mapping: dict[str, str] | None) -> None:
     """
     Sets and compiles the custom word/phrase replacement dictionary.
@@ -2213,7 +2225,12 @@ def set_custom_dictionary(mapping: dict[str, str] | None) -> None:
 
     def _replace(m: re.Match) -> str:
         key = m.group(0).lower()
-        return _CUSTOM_DICTIONARY.get(key, m.group(0))
+        value = _CUSTOM_DICTIONARY.get(key, m.group(0))
+        # Paths, hosts, filenames and flags are case-sensitive: recasing one
+        # turned "https://github.com" into "HTTPS://GitHub.com".
+        if value.lower() == key and _is_part_of_code_token(m.string, m.start(), m.end()):
+            return m.group(0)
+        return value
 
     def _custom_dict_replacer(text):
         return pattern.sub(_replace, text)
