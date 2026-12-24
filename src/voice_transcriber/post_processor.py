@@ -2537,6 +2537,21 @@ def _normalize_period_no_space(m: re.Match) -> str:
     word = m.group(2)
     if word.lower() in _COMMON_FILE_OR_DOMAIN_EXTENSIONS:
         return m.group(0)
+    # The whole space-delimited token: a path, or a host ending in a known
+    # suffix ("api.example.com"), is not two sentences run together.
+    text = m.string
+    start = m.start()
+    while start and not text[start - 1].isspace():
+        start -= 1
+    end = m.end()
+    while end < len(text) and not text[end].isspace():
+        end += 1
+    token = text[start:end].rstrip(".,;:!?)")
+    suffix = token.rpartition(".")[2].lower()
+    if any(c in token for c in "/\\@~") or (
+        "." in token and suffix in _COMMON_FILE_OR_DOMAIN_EXTENSIONS
+    ):
+        return m.group(0)
     new_word = word[0].upper() + word[1:] if word.islower() else word
     return f"{punct} {new_word}"
 

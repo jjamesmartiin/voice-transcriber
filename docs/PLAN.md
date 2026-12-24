@@ -77,14 +77,14 @@ From the slowness and repeated-keys investigation, 2026-12-24:
   the sleeps in `_grab_mouse` and its error path).
 - [ ] **K4. Text is typed while modifiers are still held** once the wait times
   out.
-- [ ] **K5. The fallback typer can type text twice** if `ydotool` fails partway.
-
+- [x] **K5. The fallback typer could type text twice.** A `ydotool` timeout now
+  goes to the clipboard instead of retyping. Test only; not tried on real tools.
 Also open:
 
 - [ ] **V1. Existing packaged installs keep the old dictionary**, which is only
   seeded when missing.
-- [ ] **V2. With no dictionary loaded,** `api.example.com` becomes
-  `api. Example.com` and `~/.ssh` becomes `~/. Ssh`.
+- [x] **V2. URLs and paths were split into sentences.** Fixed; tested with no
+  dictionary loaded.
 
 ## Decided 2026-12-24
 

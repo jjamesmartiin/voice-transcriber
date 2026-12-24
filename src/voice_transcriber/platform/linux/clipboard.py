@@ -80,6 +80,9 @@ class LinuxClipboardSink(BaseClipboardSink):
                     return True
             except subprocess.TimeoutExpired:
                 logger.warning("ydotool type timed out after %.1fs", timeout)
+                # Part of the text may already be on screen: typing it again
+                # with another tool would duplicate it.
+                return self.copy_text(text)
             except OSError:
                 pass
         if shutil.which("xdotool"):

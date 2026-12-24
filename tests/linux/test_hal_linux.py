@@ -205,7 +205,7 @@ class TestPasteTextSupport:
         monkeypatch.setattr(sink, "copy_text", lambda text: False)  # no last resort either
 
         assert sink.type_text("hello there") is False
-        assert len(timeouts) == 2, timeouts          # ydotool, then xdotool
+        assert len(timeouts) == 1, timeouts          # no retype after a partial one
         assert all(t and t > 0 for t in timeouts), timeouts
 
 
