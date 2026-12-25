@@ -1453,3 +1453,11 @@ def test_an_email_layout_is_unlocked_only_by_the_clipboard_path(monkeypatch):
         pp.set_formatter_allow_breaks(False)
         pp.set_formatter_settings(enabled=False, model=None, context="general")
         pp.set_cleanup_mode(previous_cleanup)
+
+
+def test_tea_heard_as_the_letter_t():
+    fix = pp.SPOKEN_TEA_REGEX
+    for heard in ("After that, get T.", "After that go get T."):
+        assert "get tea." in pp.clean_speech_transcription(heard)
+    for kept in ("Solve for x to get T.", "Go get T shirts."):
+        assert not fix.search(kept)

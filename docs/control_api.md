@@ -41,6 +41,12 @@ The value is required (`on` or `off`). `status` reports `dictation_history` and 
 in these control replies. See [privacy](privacy.md) for the storage cap
 and correction workflow. Meeting artifacts remain a separate feature.
 
+`python src/main.py live-preview on|off` turns on the live preview (Linux, off by
+default). Once you speak, the recording box grows to show the words heard so far, re-reading the
+sentence in progress about once a second. It follows the newest words unless you
+scroll up; **Latest** jumps back. It changes only the display, not the typed
+text, and uses more CPU while you record.
+
 `python src/main.py final-pass auto|on|off` sets whether the whole recording is
 transcribed again when you release the key. The live chunks are each punctuated
 on their own, which can leave full stops at pauses; one pass over everything
@@ -390,6 +396,7 @@ settings modal would. See
 | `hotkey` | command | `list` (default), `keys`, `add <chord>`, `remove <chord>`, `reset` |
 | `mute` | state | `on`, `off` (omit to toggle) |
 | `wpm` | words-per-minute | Integer WPM, e.g. `40`, `60`, `80` (omit to cycle presets) |
+| `live-preview` | `off`, `on` | Shows words in the recording box while you speak (Linux). Returns `live_preview` |
 | `final-pass` | `auto`, `on`, `off` | Transcribes the whole recording again on release. Returns `final_pass` |
 | `formatter` | `off`, `on` | Enables the on-device formatter. Returns `formatter` and `formatter_setting` |
 | `formatter-model` | `s1-mini` | Which formatter model to load. Returns `formatter_model` |

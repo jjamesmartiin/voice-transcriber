@@ -363,6 +363,10 @@ class StreamingMicroBatcher:
 
         self.chunk_queue = queue.Queue()
         self.results_lock = threading.Lock()
+        #: Seconds between re-reads of the unfinished chunk, so a live view
+        #: shows words before the next pause. None (the default) costs nothing.
+        self.partial_interval = None
+        self._partial_stop = threading.Event()
         self.transcribed_chunks = []
         self.accumulated_text = ''
         self.worker_thread = None
@@ -395,6 +399,9 @@ class StreamingMicroBatcher:
 
         self.worker_thread = threading.Thread(target=self._worker_loop, daemon=True)
         self.worker_thread.start()
+        self._partial_stop.clear()
+        if self.partial_interval and self.on_text is not None:
+            threading.Thread(target=self._partial_loop, daemon=True).start()
 
     def stop(self):
         """Release the worker without waiting for a final stitch.
@@ -404,7 +411,39 @@ class StreamingMicroBatcher:
         request that has to return immediately.
         """
         self.running = False
+        self._partial_stop.set()
         self.chunk_queue.put(None)
+
+    def _partial_loop(self):
+        seen = 0
+        while not self._partial_stop.wait(self.partial_interval):
+            try:
+                seen = self._publish_partial(seen)
+            except Exception as e:
+                logger.debug("Live preview re-read failed: %s", e)
+
+    def _publish_partial(self, seen=0):
+        """Show the committed text plus a tentative read of the open chunk.
+
+        Display only: nothing here reaches the typed transcript. Returns the
+        number of samples read, so unchanged audio is not read twice.
+        """
+        chunk = self.next_chunk_idx
+        blocks = list(self.audio_buffer)
+        samples = sum(len(b) for b in blocks)
+        # Wait while a cut chunk is still being transcribed, or its words
+        # would drop out of the view until it lands.
+        if (samples == seen or samples < self.sample_rate // 2
+                or self._live_index != chunk - 1):
+            return seen
+        audio = np.concatenate(blocks)
+        if not has_speech_activity(audio):
+            return samples
+        heard = transcribe2.transcribe_audio(audio_data=audio, sample_rate=self.sample_rate)
+        heard = clean_hallucinations((heard or '').strip(), skip_slm=True, is_intermediate=True)
+        if heard and chunk == self.next_chunk_idx and not self._partial_stop.is_set():
+            self.on_text(f"{self.current_text()} {_display_text(heard)}".strip())
+        return samples
 
     def current_text(self):
         """The running transcript so far, safe to show in a terminal."""
@@ -792,6 +831,7 @@ class StreamingMicroBatcher:
         Stop background worker loop, join worker thread, stitch all audio micro-chunks
         chronologically, and execute final cleaning pass.
         """
+        self._partial_stop.set()
         # Dispatch any trailing audio in buffer
         if self.audio_buffer:
             self._dispatch_current_chunk(keep_overlap=False, is_tail=True)

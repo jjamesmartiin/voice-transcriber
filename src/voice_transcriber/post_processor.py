@@ -207,6 +207,10 @@ LEADING_STRAY_T_REGEX = re.compile(
     re.IGNORECASE
 )
 
+# The recognizer can write "tea" as the letter "T". Only an errand phrasing that
+# ends the clause is rewritten, so "solve to get T" and "get T shirts" stay.
+SPOKEN_TEA_REGEX = re.compile(r"\b((?:[Gg]o|[Aa]fter that,?) get) T(?=\s*(?:[.!?]|$))")
+
 # Calendar month names. A capitalized month immediately followed by a day number is
 # part of a date and is never decapitalized mid-sentence ("my birthday is June
 # 23rd", not "june 23rd").
@@ -3447,6 +3451,10 @@ def _clean_speech_transcription_impl(
     # 0c. Scrub stray microphone click / onset consonant clipping before words ("t needs" -> "needs")
     if english and _removes_noise() and (cleaned_lower.startswith("t ") or cleaned_lower.startswith("'t ")):
         cleaned = LEADING_STRAY_T_REGEX.sub(r"\1", cleaned)
+        cleaned_lower = cleaned.lower()
+
+    if english and _removes_noise() and "get t" in cleaned_lower:
+        cleaned = SPOKEN_TEA_REGEX.sub(r"\1 tea", cleaned)
         cleaned_lower = cleaned.lower()
 
     # 0. Optional vLLM / SLM rewrite pass. Its contract is retraction + filler

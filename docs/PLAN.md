@@ -89,7 +89,10 @@ Also open:
 
 ## Wanted features
 
-- [ ] **F1. Live preview overlay.** Asked for by the user 2026-12-24.
+- [ ] **F1. Live preview overlay.** First version built 2026-12-25 (Linux only,
+  off by default, `live-preview on`); tried by hand and working. Still open:
+  Windows and macOS, and the Latest button has not been tried. Asked for by the user 2026-12-24, raised again
+  2026-12-25 as "more accurate or live" transcription. Its own task, after H1.
   - While recording, an overlay shows the transcription so far. A setting turns
     it on and off.
   - Older text scrolls up and off as more arrives.
@@ -126,3 +129,16 @@ middle-click, meeting mode, formatter with its model, downloads, AppImage,
 - A fix lands with a test that fails without it.
 - Tick an item only after verifying it, and note how.
 - New findings go here, not into a new plan file.
+
+## From hand testing, 2026-12-25
+
+Tests 1, 2, 4, 6, 8 and 10 of the hand list passed. Meeting mode saved a
+transcript; whether live text showed is not confirmed.
+
+- [x] **H1. Recording box disappears.** Cause found 2026-12-25: an earlier
+  recording still finishing closed the new recording's box. Fixed with a test;
+  the user confirmed by hand that it works. Linux only; Windows and macOS are unchecked.
+- [ ] **H2. "get tea" heard as "get T".** Narrow rule added with a test; not yet
+  confirmed by voice.
+- **H3, noted only.** "Open example.com" once came out as "OpenExample.com". The
+  recognizer produced it; later tries were correct.

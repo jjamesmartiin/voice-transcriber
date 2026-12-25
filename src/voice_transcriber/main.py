@@ -362,6 +362,7 @@ class SimpleVoiceTranscriber:
             formatter=getattr(t2, 'get_formatter', lambda: 'off')(),
             dictation_history=t2.get_dictation_history(),
             final_pass=t2.get_final_pass(),
+            live_preview=t2.get_live_preview(),
             formatter_model=getattr(t2, 'get_formatter_model', lambda: 's1-mini')(),
             formatter_style=getattr(t2, 'get_formatter_style', lambda: 'semi-formal')(),
             formatter_context=getattr(t2, 'get_formatter_context', lambda: 'general')(),
@@ -430,6 +431,7 @@ class SimpleVoiceTranscriber:
         self.tui.on_cycle_formatter = self._on_tui_cycle_formatter
         self.tui.on_toggle_dictation_history = self._on_tui_toggle_dictation_history
         self.tui.on_cycle_final_pass = self._on_tui_cycle_final_pass
+        self.tui.on_toggle_live_preview = self._on_tui_toggle_live_preview
         self.tui.on_cycle_formatter_model = self._on_tui_cycle_formatter_model
         self.tui.on_cycle_formatter_style = self._on_tui_cycle_formatter_style
         self.tui.on_cycle_formatter_context = self._on_tui_cycle_formatter_context
@@ -1059,6 +1061,10 @@ class SimpleVoiceTranscriber:
         t2.toggle_dictation_history()
         self._sync_tui_state()
 
+    def _on_tui_toggle_live_preview(self):
+        t2.toggle_live_preview()
+        self._sync_tui_state()
+
     def _on_tui_cycle_final_pass(self):
         t2.cycle_final_pass()
         self._sync_tui_state()
@@ -1515,6 +1521,8 @@ class SimpleVoiceTranscriber:
                 except Exception:
                     pass
 
+            preview = False
+            self.visual_notification.recording_active = lambda: bool(self.recording)
             self.recording = True
             self.start_time = time.time()
             self.stop_event = threading.Event()
@@ -1524,6 +1532,12 @@ class SimpleVoiceTranscriber:
                 # Start streaming micro-batcher
                 from micro_batcher import StreamingMicroBatcher
                 batcher = StreamingMicroBatcher(sample_rate=16000, tui=self.tui)
+                preview = (t2.get_live_preview() == "on"
+                           and hasattr(self.visual_notification, "update_preview"))
+                if preview:
+                    self.visual_notification.update_preview('')
+                    batcher.on_text = self.visual_notification.update_preview
+                    batcher.partial_interval = 1.0
                 batcher.history_enabled = t2.get_dictation_history() == "on"
                 batcher.final_pass = t2.final_pass_active()
                 batcher.seam_check = t2.get_final_pass() != "off" and not batcher.final_pass
@@ -1563,7 +1577,10 @@ class SimpleVoiceTranscriber:
         # Update notification (outside the state lock; a UI hiccup must not
         # leave the recording state held)
         try:
-            self.visual_notification.show_recording()
+            if preview:
+                self.visual_notification.show_recording(preview=True)
+            else:
+                self.visual_notification.show_recording()
         except Exception:
             pass
 
@@ -1590,6 +1607,8 @@ class SimpleVoiceTranscriber:
             stop_recording.set()
 
             active_batcher = getattr(self, 'micro_batcher', None)
+            if active_batcher is not None:
+                active_batcher.on_text = None  # its tail must not reach the next box
             active_record_thread = self.record_thread
             active_copy_clipboard = self.copy_to_clipboard
             active_start_time = getattr(self, 'start_time', self.release_time)
@@ -2057,6 +2076,7 @@ class SimpleVoiceTranscriber:
             "command_mode": bool(getattr(self, "command_mode", False)),
             "dictation_history": t2.get_dictation_history(),
             "final_pass": t2.get_final_pass(),
+            "live_preview": t2.get_live_preview(),
             "history_error": getattr(getattr(self, "history_writer", None), "last_error", None),
             "number_mode": getattr(t2, "NUMBER_MODE", "auto"),
             "punctuation_mode": getattr(t2, "PUNCTUATION_MODE", "full"),
@@ -2589,6 +2609,12 @@ class SimpleVoiceTranscriber:
         if verb == "history":
             need_value()
             t2.set_dictation_history(value)
+            self._sync_tui_state()
+            return self._control_status(verb)
+
+        if verb == "live-preview":
+            need_value()
+            t2.set_live_preview(value)
             self._sync_tui_state()
             return self._control_status(verb)
 

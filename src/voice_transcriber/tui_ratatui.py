@@ -357,6 +357,9 @@ class RatatuiTui:
         elif cmd == "toggle_dictation_history":
             if getattr(self, "on_toggle_dictation_history", None):
                 self.on_toggle_dictation_history()
+        elif cmd == "toggle_live_preview":
+            if getattr(self, "on_toggle_live_preview", None):
+                self.on_toggle_live_preview()
         elif cmd == "cycle_final_pass":
             if getattr(self, "on_cycle_final_pass", None):
                 self.on_cycle_final_pass()
@@ -717,8 +720,10 @@ class RatatuiTui:
                          trailing_space=None, auto_punctuate=None, number_digits=None,
                          number_mode=None, serial_collapse=None, spell_command=None,
                          middle_click_enabled=None, typing_wpm=None, hotkeys=None,
-                         dictation_history=None, middle_click_latch=None, final_pass=None):
+                         dictation_history=None, middle_click_latch=None, final_pass=None, live_preview=None):
         msg = {"t": "cfg"}
+        if live_preview is not None:
+            msg["live_preview"] = live_preview
         if final_pass is not None:
             msg["final_pass"] = final_pass
         if middle_click_latch is not None:

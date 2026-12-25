@@ -43,6 +43,7 @@ pub enum SettingKind {
     Formatter,
     FormatterModel,
     DictationHistory,
+    LivePreview,
     FinalPass,
     FormatterStyle,
     FormatterContext,
@@ -71,7 +72,7 @@ pub struct SettingItem {
     pub menu: SettingsMenu,
 }
 
-pub const SETTINGS: [SettingItem; 34] = [
+pub const SETTINGS: [SettingItem; 35] = [
     // NOTE: icons must be exactly one glyph whose *own* codepoint already
     // occupies its final width in every terminal - never a `U+FE0F`
     // variation-selector sequence and never a ZWJ sequence. Terminals that
@@ -102,6 +103,13 @@ pub const SETTINGS: [SettingItem; 34] = [
         icon: "•",
         title: "Data: Dictation History",
         keywords: "history audio transcript correction dataset local privacy recording log flac",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
+        kind: SettingKind::LivePreview,
+        icon: "•",
+        title: "Display: Live Preview",
+        keywords: "live preview transcript overlay words while recording streaming box",
         menu: SettingsMenu::Main,
     },
     SettingItem {
@@ -709,6 +717,21 @@ impl SettingItem {
             // Formatter labels (spec): "Off: fast cleanup; enabling may delay text",
             // "Local rewrite; may delay text by several seconds", "Model: {value}",
             // "Writing style: {value}", "Context: {value}".
+            SettingKind::LivePreview => {
+                if app.live_preview == "on" {
+                    (
+                        "Shows words in the recording box as you speak (Linux, more CPU)".to_string(),
+                        "[ON]",
+                        Color::Green,
+                    )
+                } else {
+                    (
+                        "Off: plain recording box".to_string(),
+                        "[OFF]",
+                        Color::DarkGray,
+                    )
+                }
+            }
             SettingKind::DictationHistory => {
                 if app.dictation_history == "on" {
                     (
@@ -1886,6 +1909,9 @@ pub fn run_settings_picker(
                                 }
                                 SettingKind::DictationHistory => {
                                     ipc::fire(writer, "toggle_dictation_history", app);
+                                }
+                                SettingKind::LivePreview => {
+                                    ipc::fire(writer, "toggle_live_preview", app);
                                 }
                                 SettingKind::FinalPass => {
                                     ipc::fire(writer, "cycle_final_pass", app);

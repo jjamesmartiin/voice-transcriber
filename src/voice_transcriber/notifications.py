@@ -12,6 +12,7 @@ Features:
 - Clean process management
 """
 
+import json
 import os
 import sys
 import threading
@@ -60,6 +61,10 @@ class VisualNotification:
         # Overlays are spawned from worker threads and reaped from the main
         # thread, so the list needs a lock.
         self._overlay_lock = threading.Lock()
+        self._preview_text = ''
+        #: Set by the engine: True while a recording owns the box.
+        self.recording_active = lambda: False
+        self._preview_ready = threading.Event()
         self.display_env = self._detect_display_environment()
         self.available_tools = self._detect_available_tools()
         self.active_device = None
@@ -94,7 +99,39 @@ class VisualNotification:
                 pass
         return tools
 
-    def show_recording(self, text="RECORDING"):
+    def update_preview(self, text):
+        """Hand the running transcript to the preview box. Never blocks."""
+        self._preview_text = text
+        self._preview_ready.set()
+
+    def _open_preview(self):
+        script = (f"import sys; sys.path[:0] = {[os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]!r}; "
+                  "from voice_transcriber.preview_window import main; main()")
+        process = subprocess.Popen([sys.executable, '-c', script], stdin=subprocess.PIPE,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with self._overlay_lock:
+            self.overlay_processes.append(process)
+
+        # A stuck child must not stall transcription, so only this thread writes.
+        def feed():
+            sent = ''
+            while process.poll() is None:
+                self._preview_ready.wait(0.2)
+                self._preview_ready.clear()
+                text = self._preview_text
+                if text == sent:
+                    continue
+                try:
+                    process.stdin.write((json.dumps(text) + "\n").encode())
+                    process.stdin.flush()
+                except (OSError, ValueError):
+                    return
+                sent = text
+            process.wait()
+
+        threading.Thread(target=feed, daemon=True).start()
+
+    def show_recording(self, text="RECORDING", preview=False):
         """Show a recording notification."""
         if self.active and not self.tui:
             return
@@ -109,12 +146,23 @@ class VisualNotification:
         if self.active_device:
             terminal_text += f" (Device: {self.active_device})"
 
-        self._create_overlay(display_text, "#ff4444", persistent=True)
+        self._cleanup_overlays()  # an earlier "COMPLETED" box would cover this one
+        opened = False
+        if preview and TKINTER_AVAILABLE:
+            try:
+                self._open_preview()
+                opened = True
+            except OSError as e:
+                logger.warning("Live preview could not open: %s", e)
+        if not opened:
+            self._create_overlay(display_text, "#ff4444", persistent=True)
         if not self.tui:
             self._show_terminal_notification(terminal_text)
 
     def show_processing(self, text="PROCESSING"):
         """Show a processing notification."""
+        if self.recording_active():
+            return
         self._cleanup_overlays()
         self.active = True
 
@@ -124,6 +172,8 @@ class VisualNotification:
         # Run overlay in background thread so it doesn't block
         def create_overlay_bg():
             try:
+                if self.recording_active():
+                    return
                 self._create_overlay(f"LOADING {text}", "#ffaa00", persistent=True)
             except Exception:
                 pass
@@ -136,8 +186,10 @@ class VisualNotification:
 
     def show_completed(self, text="COMPLETED", sub_text=None, elapsed_sec=None, rec_duration=None, proc_time=None, time_saved=0.0, session_time_saved=0.0, lifetime_time_saved=0.0, copy_success=True, typed_success=None, **kwargs):
         """Show a completion notification."""
-        self._cleanup_overlays()
-        self._create_overlay("COMPLETED", "#00aaff", persistent=False)
+        busy = self.recording_active()
+        if not busy:
+            self._cleanup_overlays()
+            self._create_overlay("COMPLETED", "#00aaff", persistent=False)
 
         if self.tui and sub_text:
             import t2
@@ -154,7 +206,8 @@ class VisualNotification:
                 session_time_saved=session_time_saved,
                 lifetime_time_saved=lifetime_time_saved,
             )
-            self.tui.update_state("READY")
+            if not busy:
+                self.tui.update_state("READY")
         elif not self.tui:
             self._show_terminal_notification(text, sub_text=sub_text, elapsed_sec=elapsed_sec, rec_duration=rec_duration, proc_time=proc_time)
 
@@ -164,6 +217,8 @@ class VisualNotification:
 
     def show_error(self, text="ERROR"):
         """Show an error notification."""
+        if self.recording_active():
+            return
         self._cleanup_overlays()
         self._create_overlay("ERROR", "#ff0000", persistent=False)
         if self.tui:
@@ -177,6 +232,8 @@ class VisualNotification:
 
     def show_warning(self, title_or_text="WARNING", message=None):
         """Show a warning notification."""
+        if self.recording_active():
+            return
         if message is not None:
             title = title_or_text
             text = message
@@ -233,7 +290,7 @@ def create_overlay():
         screen_x, screen_y, screen_width, screen_height = bounds or (
             0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
         )
-        window_width = 320
+        window_width = 440
         window_height = 60
         x = screen_x + max(0, (screen_width - window_width) // 2)
         y = screen_y + min(max(0, screen_height - window_height),
@@ -273,7 +330,7 @@ def create_overlay():
             fg=text_color,
             font=('Arial', 12, 'normal'),  # Smaller, non-bold font
             pady=8,
-            wraplength=300
+            wraplength=420
         )
         label.pack(expand=True)
 
@@ -396,6 +453,8 @@ if __name__ == "__main__":
 
     def hide_notification(self):
         """Hide all active notifications."""
+        if self.recording_active():
+            return
         if self.tui:
             self.tui.update_state("READY")
         self.active = False

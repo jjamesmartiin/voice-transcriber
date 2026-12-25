@@ -148,7 +148,7 @@ VERBS: dict[str, dict] = {
         "returns": [
             "state", "recording", "device", "model", "muted", "output_mode",
             "command_mode",
-            "dictation_history", "history_error", "final_pass",
+            "dictation_history", "history_error", "final_pass", "live_preview",
             "number_mode", "punctuation_mode", "structure_mode",
             "structure_setting", "cleanup_mode", "formatter", "formatter_setting",
             "formatter_model", "formatter_style", "formatter_context",
@@ -301,6 +301,13 @@ VERBS: dict[str, dict] = {
         "choices": ["off", "on"],
         "required": True,
         "returns": ["dictation_history", "history_error"],
+    },
+    "live-preview": {
+        "summary": "Show words in the recording box while you speak (Linux, off by default)",
+        "value": "state",
+        "choices": ["off", "on"],
+        "required": True,
+        "returns": ["live_preview"],
     },
     "final-pass": {
         "summary": "Re-transcribe the whole recording on release (auto: with a GPU, else only re-check pauses)",

@@ -233,6 +233,7 @@ MEETING_SETTINGS_TITLES = {
 FORMATTER = "off"
 DICTATION_HISTORY = "off"
 FINAL_PASS = "auto"
+LIVE_PREVIEW = "off"
 FINAL_PASS_MODES = ["auto", "on", "off"]
 MIDDLE_CLICK_LATCH_ENABLED = False
 FORMATTER_MODES = ["off", "on"]
@@ -299,6 +300,7 @@ DEFAULT_SETTINGS = {
     'FORMATTER': "off",
     'DICTATION_HISTORY': "off",
     'FINAL_PASS': "auto",
+    'LIVE_PREVIEW': "off",
     'MIDDLE_CLICK_LATCH_ENABLED': False,
     'FORMATTER_MODEL': "s1-mini",
     'FORMATTER_STYLE': "semi-formal",
@@ -1330,7 +1332,9 @@ def load_audio_config(file_path=None):
     """Load audio device configuration from local file with fallback"""
     global DICTATION_HISTORY
     global FINAL_PASS
+    global LIVE_PREVIEW
     FINAL_PASS = "auto"
+    LIVE_PREVIEW = "off"
     global MIDDLE_CLICK_LATCH_ENABLED
     MIDDLE_CLICK_LATCH_ENABLED = False
     DICTATION_HISTORY = "off"
@@ -1417,6 +1421,7 @@ def load_audio_config(file_path=None):
             FORMATTER = normalize_formatter_enabled(config.get('formatter', 'off'))
             DICTATION_HISTORY = "on" if config.get('dictation_history') == "on" else "off"
             # YAML reads a bare on/off as a boolean.
+            LIVE_PREVIEW = "on" if config.get('live_preview') in ("on", True) else "off"
             raw_pass = config.get('final_pass', 'auto')
             raw_pass = {True: "on", False: "off"}.get(raw_pass, raw_pass)
             FINAL_PASS = raw_pass if raw_pass in FINAL_PASS_MODES else "auto"
@@ -1643,6 +1648,7 @@ def _write_audio_config():
             'formatter': FORMATTER,
             'dictation_history': DICTATION_HISTORY,
             'final_pass': FINAL_PASS,
+            'live_preview': LIVE_PREVIEW,
             'formatter_model': FORMATTER_MODEL,
             'formatter_style': FORMATTER_STYLE,
             'formatter_context': FORMATTER_CONTEXT,
@@ -2275,6 +2281,30 @@ def set_dictation_history(value) -> str:
 
 def toggle_dictation_history() -> str:
     return set_dictation_history("off" if DICTATION_HISTORY == "on" else "on")
+
+
+def live_preview_setting_state(value):
+    if value == "on":
+        return "Shows words in the recording box as you speak (Linux, more CPU)", "[ON]", "green"
+    return "Off: plain recording box", "[OFF]", "dim white"
+
+
+def get_live_preview() -> str:
+    return LIVE_PREVIEW
+
+
+def set_live_preview(value) -> str:
+    global LIVE_PREVIEW
+    value = str(value).strip().lower()
+    if value not in ("off", "on"):
+        raise ValueError("live preview must be off or on")
+    LIVE_PREVIEW = value
+    save_audio_config()
+    return value
+
+
+def toggle_live_preview() -> str:
+    return set_live_preview("off" if LIVE_PREVIEW == "on" else "on")
 
 
 def final_pass_setting_state(value):
@@ -3592,7 +3622,7 @@ def select_settings_picker():
             OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE,
             NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM,
             PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, FORMATTER,
-            DICTATION_HISTORY, FINAL_PASS,
+            DICTATION_HISTORY, FINAL_PASS, LIVE_PREVIEW,
             FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, MEETING,
             MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS,
             DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT,
@@ -3621,6 +3651,12 @@ def select_settings_picker():
             "icon": "•",
             "title": "Data: Dictation History",
             "keywords": "history audio transcript correction dataset local privacy recording log flac",
+        },
+        {
+            "id": "live_preview",
+            "icon": "•",
+            "title": "Display: Live Preview",
+            "keywords": "live preview transcript overlay words while recording streaming box",
         },
         {
             "id": "final_pass",
@@ -3813,6 +3849,8 @@ def select_settings_picker():
         eff_theme = effective_ui_theme()
         if item_id == "dictation_history":
             return dictation_history_setting_state(DICTATION_HISTORY)
+        elif item_id == "live_preview":
+            return live_preview_setting_state(LIVE_PREVIEW)
         elif item_id == "final_pass":
             return final_pass_setting_state(FINAL_PASS)
         elif item_id in ("preset", "punctuation_mode"):
@@ -4136,6 +4174,8 @@ def select_settings_picker():
                     cycle_meeting_output_format()
                 elif item_id == "dictation_history":
                     toggle_dictation_history()
+                elif item_id == "live_preview":
+                    toggle_live_preview()
                 elif item_id == "final_pass":
                     cycle_final_pass()
                 elif item_id == "formatter":

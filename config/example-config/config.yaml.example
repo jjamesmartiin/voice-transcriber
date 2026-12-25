@@ -179,6 +179,10 @@ meeting_output_format: "text"
 # only the audio around pauses), "on" or "off".
 final_pass: "auto"
 
+# Show the words in the recording box while you speak. Linux only, uses more CPU
+# while recording. "off" or "on".
+live_preview: "off"
+
 # On-Device Formatter (optional local language model)
 # An optional second pass that rewrites the cleaned transcript the way a cloud
 # dictation product would: casing fixed, false starts resolved, spoken lists

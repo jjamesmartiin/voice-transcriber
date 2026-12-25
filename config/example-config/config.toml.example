@@ -119,6 +119,8 @@ diarization_model = "diarization"
 # Rewrites the transcript with a local llama-server. Off by default.
 # Transcribe the whole recording again on release: "auto" (GPU, else just pauses), "on", "off"
 final_pass = "auto"
+# Show words in the recording box while you speak (Linux): "off" or "on"
+live_preview = "off"
 formatter = "off"
 # Registry name of the formatter model bundle
 formatter_model = "s1-mini"
