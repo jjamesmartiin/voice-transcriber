@@ -723,6 +723,9 @@ def untrusted_code_files(directory):
     for entry in sorted(os.listdir(directory)):
         if entry.lower() == "custom_generate":
             changed.append(f"{entry}/")
+        elif entry.lower() == "adapter_config.json":
+            # With peft installed, this points the load at another folder.
+            changed.append(entry)
         elif entry.lower().endswith(".py") and entry not in _COHERE_CODE_FILES:
             changed.append(entry)
         elif (entry.lower().endswith(".json") and entry not in _COHERE_CODE_FILES

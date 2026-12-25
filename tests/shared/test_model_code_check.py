@@ -46,8 +46,8 @@ def test_a_changed_or_missing_file_is_refused(model, name):
     assert refused(model) == [name]
 
 
-@pytest.mark.parametrize("name", ["extra.py", "extra.PY"])
-def test_added_python_is_refused(model, name):
+@pytest.mark.parametrize("name", ["extra.py", "extra.PY", "Adapter_Config.json"])
+def test_added_code_is_refused(model, name):
     (model / name).write_text("import os")
     assert refused(model) == [name]
 
