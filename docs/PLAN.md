@@ -159,5 +159,15 @@ From a fresh-clone review. The app was not launched, so first run is unchecked.
 - [x] **N5. Smaller new-user gaps** (`vt` install, flakes, daily use, preview and
   final-pass settings, `doctor` wording, bare `python`). Fixed and re-checked by
   the reviewer. A failed model download now fails setup.
-- [ ] **N6.** An inherited `LD_LIBRARY_PATH` with a newer alsa-lib breaks audio in
-  the Nix build.
+- [x] **N6.** An inherited `LD_LIBRARY_PATH` broke audio in the Nix build. The
+  launcher now drops `/nix/store` entries from it. Script checked; not tried
+  with a GPU.
+
+## Asked for 2026-12-25
+
+- [x] **G1. Real demo video** replaced the drawn GIF (`tools/demo/record.sh`).
+  Hotkeys and uinput typing are staged in it.
+- [ ] **G2. Comparison graphs** (latency and accuracy against Parakeet, Handy and
+  other tools) saying why this app exists. Measure on the same audio and
+  machine, after G1; start from `asr-bakeoff.md`. Includes release latency with
+  the live preview on and off.

@@ -170,6 +170,13 @@
               mkdir -p $out/bin
               cat > $out/bin/vt << EOF
               #!${pkgs.bash}/bin/bash
+              # Store libraries inherited from another shell can be built
+              # against a newer glibc and break audio. Other entries, such as
+              # GPU drivers under /run, are kept.
+              if [ -n "\$LD_LIBRARY_PATH" ]; then
+                LD_LIBRARY_PATH="\$(printf '%s' "\$LD_LIBRARY_PATH" | ${pkgs.coreutils}/bin/tr ':' '\\n' | ${pkgs.gnugrep}/bin/grep -v '^/nix/store/' | ${pkgs.coreutils}/bin/paste -sd: -)"
+                export LD_LIBRARY_PATH
+              fi
               export PATH="${pkgs.lib.makeBinPath runtimeDeps}:\$PATH"
               if [ -n "\$PYTHONPATH" ]; then
                 export PYTHONPATH="$out/share/vt:\$PYTHONPATH"

@@ -17,6 +17,8 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ### Added
 
+- Live preview (`live-preview on`, Linux, off by default): the recording box
+  shows the words as you speak.
 - Opt-in dictation history (audio and transcript pairs), off by default.
 - Linux one-button hands-free dictation with the middle mouse button
   (`middle-click-latch`), off by default.
@@ -133,6 +135,15 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
   weights into `%LOCALAPPDATA%\vt` as documented, and packaged installs seed the
   editable common dictionary from a bundled copy. The final SLM pass is now
   wired into normal final delivery when enabled with `cleanup_mode: full`.
+
+### Fixed
+
+- A finishing recording no longer closes the box of the one just started, and
+  its errors are still reported.
+- Selecting a transcript line in the terminal copies only that line.
+- `setup` now checks for and downloads the model; before, it did neither.
+- Audio no longer breaks in the Nix build when another shell's library path is
+  inherited.
 
 ## [1.5.1] — 2026-11-29
 

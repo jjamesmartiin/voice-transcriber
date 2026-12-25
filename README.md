@@ -9,11 +9,16 @@
 
 ![Voice Transcriber Demo](docs/assets/vt-demo.gif)
 
+*The real app on CPU, with the live preview on. Recorded in a sandbox with a
+synthetic voice; recording is started by command rather than the hotkey
+([how](tools/demo/record.sh)).*
+
 ### Why Voice Transcriber?
 
 - **100% Offline & Private**: Powered by local Cohere Transcribe weights (`cohere-transcribe-03-2026`). Zero API keys, zero cloud subscriptions, zero telemetry.
 - **Fast local cleanup**: A rule-based post-processor (tens of microseconds) removes verbal retractions (*"no wait, make that Wednesday"* in full cleanup mode), parses spoken ordinals/dates (*"October 20th"*), converts numbers to digits, and applies personal developer dictionaries with homophone guards (*"push to Gitea"* vs *"cup of tea"*).
 - **Push-to-Talk + Hands-Free Space Latch**: Hold `Alt+Shift` (or middle mouse button) anywhere on the desktop to talk. Tap `Space` while holding to latch hands-free. `Alt+Shift` is just the default — the settings modal (or `vt hotkey add`) binds as many chords as you like.
+- **Live Preview** (Linux, optional): see your words in the recording box while you are still speaking.
 - **Direct OS Keystroke Injection**: Types natively into any focused window across Linux (a `uinput` virtual keyboard on Wayland and X11), Windows (Win32 `SendInput`), and macOS.
 - **Ratatui Terminal REPL**: High-performance inline Rust TUI with live status, all-time time-saved tracking, and simultaneous multi-device microphone VU metering.
 

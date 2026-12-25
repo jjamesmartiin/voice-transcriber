@@ -104,6 +104,16 @@ class VisualNotification:
         self._preview_text = text
         self._preview_ready.set()
 
+    def _preview_died(self, process):
+        with self._overlay_lock:
+            # Boxes we close ourselves are taken off this list first.
+            if process not in self.overlay_processes:
+                return
+            self.overlay_processes.remove(process)
+        if self.recording_active():
+            logger.warning("Live preview closed unexpectedly; showing the plain box")
+            self._create_overlay("RECORDING", "#ff4444", persistent=True)
+
     def _open_preview(self):
         script = (f"import sys; sys.path[:0] = {[os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]!r}; "
                   "from voice_transcriber.preview_window import main; main()")
@@ -125,17 +135,28 @@ class VisualNotification:
                     process.stdin.write((json.dumps(text) + "\n").encode())
                     process.stdin.flush()
                 except (OSError, ValueError):
-                    return
+                    break
                 sent = text
             process.wait()
+            self._preview_died(process)
 
         threading.Thread(target=feed, daemon=True).start()
+
+    def _cancel_timers(self):
+        """An earlier result's pending "hide" must not close a newer box."""
+        timers, self._notification_timers = self._notification_timers, []
+        for timer in timers:
+            try:
+                timer.cancel()
+            except Exception:
+                pass
 
     def show_recording(self, text="RECORDING", preview=False):
         """Show a recording notification."""
         if self.active and not self.tui:
             return
         self.active = True
+        self._cancel_timers()
 
         if self.tui:
             self.tui.update_state("RECORDING")
@@ -163,6 +184,7 @@ class VisualNotification:
         """Show a processing notification."""
         if self.recording_active():
             return
+        self._cancel_timers()
         self._cleanup_overlays()
         self.active = True
 

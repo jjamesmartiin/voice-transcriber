@@ -1847,6 +1847,8 @@ class SimpleVoiceTranscriber:
             load_error = getattr(self, "model_load_error", None)
             if load_error:
                 logger.error(f"Model load failed: {load_error}")
+                if micro_batcher is not None:
+                    micro_batcher.stop()
                 try:
                     self.visual_notification.show_error(f"Model load failed: {load_error}")
                 except Exception:
@@ -2036,7 +2038,10 @@ class SimpleVoiceTranscriber:
                 except Exception:
                     logger.warning("Could not display transcription failure")
             else:
-                self.offer_device_change()
+                try:
+                    self.visual_notification.show_error(f"Transcription failed: {e}")
+                except Exception:
+                    logger.warning("Could not display transcription failure")
         finally:
             if history_enabled and t2.get_dictation_history() == "on":
                 if micro_batcher is not None:
@@ -2052,7 +2057,8 @@ class SimpleVoiceTranscriber:
         """Show non-blocking notice for audio device change/retry"""
         if hasattr(self, 'tui') and self.tui:
             self.tui.print_warning("No Speech Detected", "No audio detected in recording. Press [s] for Settings to pick another input device, or [Space] to try again.")
-            self.tui.update_state("READY")
+            if not getattr(self, "recording", False):
+                self.tui.update_state("READY")
         else:
             logger.info("Ready for next recording")
 

@@ -8,6 +8,7 @@ import os
 import sys
 import queue
 import threading
+import time
 import re
 import logging
 import numpy as np
@@ -416,11 +417,16 @@ class StreamingMicroBatcher:
 
     def _partial_loop(self):
         seen = 0
-        while not self._partial_stop.wait(self.partial_interval):
+        pause = self.partial_interval
+        while not self._partial_stop.wait(pause):
+            began = time.monotonic()
             try:
                 seen = self._publish_partial(seen)
             except Exception as e:
                 logger.debug("Live preview re-read failed: %s", e)
+            # On a slow machine, back off so re-reads stay a minority of the
+            # CPU and the final transcription is rarely stuck behind one.
+            pause = max(self.partial_interval, 2 * (time.monotonic() - began))
 
     def _publish_partial(self, seen=0):
         """Show the committed text plus a tentative read of the open chunk.

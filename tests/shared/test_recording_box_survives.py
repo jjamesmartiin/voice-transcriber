@@ -23,3 +23,26 @@ def test_earlier_recording_cannot_close_the_new_box(monkeypatch):
     box.tui.print_error.assert_called_once()
     box.tui.print_warning.assert_called_once()
     box.tui.print_transcription.assert_called_once()
+
+
+def test_a_dead_preview_leaves_the_plain_box(monkeypatch):
+    box = VisualNotification(app_name="test", tui=MagicMock())
+    made = []
+    monkeypatch.setattr(box, "_create_overlay", lambda *a, **k: made.append(a[0]))
+    box.recording_active = lambda: True
+    child = object()
+    box.overlay_processes = [child]
+    box._preview_died(child)
+    assert made == ["RECORDING"] and box.overlay_processes == []
+    # One we closed ourselves is already off the list: nothing to replace.
+    box._preview_died(child)
+    assert made == ["RECORDING"]
+
+
+def test_a_new_recording_cancels_the_earlier_hide_timer(monkeypatch):
+    box = VisualNotification(app_name="test", tui=MagicMock())
+    monkeypatch.setattr(box, "_create_overlay", lambda *a, **k: None)
+    timer = MagicMock()
+    box._notification_timers = [timer]
+    box.show_recording()
+    timer.cancel.assert_called_once()

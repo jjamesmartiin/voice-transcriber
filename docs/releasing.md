@@ -18,7 +18,7 @@ Runbook for cutting a release of voice-transcriber on GitHub
 # 1. Bump the version across all versioned surfaces (see "Version bump" below).
 #    flake.nix, src/voice_transcriber/tui.py, src/voice_transcriber/__init__.py,
 #    tui-rs/src/main.rs, pyproject.toml, packaging/nix/package.nix,
-#    packaging/linux/*.appdata.xml, scripts/generate_demo_gif.py
+#    packaging/linux/*.appdata.xml (then tools/demo/record.sh)
 
 # 2. Verify the tree is green before tagging.
 ./scripts/test.sh
@@ -61,7 +61,7 @@ version:
 | `pyproject.toml` | `version = "1.3.1"` |
 | `packaging/nix/package.nix` | `version = "1.3.1";` |
 | `packaging/linux/*.appdata.xml` | a new `<release version="1.3.1" date="YYYY-MM-DD"/>` entry |
-| `scripts/generate_demo_gif.py` | the hero GIF's `voice transcriber v1.3.1 active` banner (then regenerate the GIF) |
+| `docs/assets/vt-demo.gif` | shows the version banner: re-record with `tools/demo/record.sh` |
 
 `tui-rs/Cargo.toml` tracks the Rust frontend (`vt-tui`) internal crate version (`0.1.0`) independently
 and is not the app version.
