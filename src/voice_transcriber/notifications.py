@@ -218,6 +218,11 @@ class VisualNotification:
     def show_error(self, text="ERROR"):
         """Show an error notification."""
         if self.recording_active():
+            # The box belongs to the new recording, but the failure must be told.
+            if self.tui:
+                self.tui.print_error("ERROR", text)
+            else:
+                self._show_terminal_notification(text)
             return
         self._cleanup_overlays()
         self._create_overlay("ERROR", "#ff0000", persistent=False)
@@ -232,14 +237,18 @@ class VisualNotification:
 
     def show_warning(self, title_or_text="WARNING", message=None):
         """Show a warning notification."""
-        if self.recording_active():
-            return
         if message is not None:
             title = title_or_text
             text = message
         else:
             title = "WARNING"
             text = title_or_text
+        if self.recording_active():
+            if self.tui:
+                self.tui.print_warning(title, text)
+            else:
+                self._show_terminal_notification(text)
+            return
         self._cleanup_overlays()
         self._create_overlay(title, "#ff8800", persistent=False)
         if self.tui:
@@ -391,7 +400,6 @@ if __name__ == "__main__":
                         process.wait(timeout=0.2)
             except Exception:
                 pass
-        self.overlay_processes = []
 
     def _show_terminal_notification(self, text, sub_text=None, elapsed_sec=None, rec_duration=None, proc_time=None):
         """Show a colorful terminal notification."""

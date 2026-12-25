@@ -518,7 +518,8 @@ pub fn transcription_block(
 
     Block {
         top: Line::from(spans),
-        body: format!("  {}", text.trim()),
+        // No indent: selecting the line should copy the words and nothing else.
+        body: text.trim().to_string(),
         bottom: Line::from(Span::styled(
             "─".repeat(width as usize),
             Style::default().fg(c),
@@ -559,6 +560,22 @@ pub fn event_block(app: &App, width: u16, title: &str, message: &str, level: Lev
     }
 }
 
+/// Call on every buffer given to `insert_before`. That path writes each cell,
+/// including the placeholder after a double-width character, so the row ran a
+/// column past the edge and the terminal joined it to the next one: selecting a
+/// transcript line also selected the header above it.
+pub fn drop_wide_tails(buf: &mut ratatui::buffer::Buffer) {
+    let mut tail = 0;
+    for cell in &mut buf.content {
+        if tail > 0 {
+            cell.set_symbol("");
+            tail -= 1;
+        } else {
+            tail = Span::raw(cell.symbol()).width().saturating_sub(1);
+        }
+    }
+}
+
 /// Number of terminal lines a block occupies once its body wraps.
 pub fn block_height(block: &Block, width: u16) -> u16 {
     let body = Paragraph::new(block.body.clone())
@@ -578,6 +595,16 @@ fn titlecase(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_wide_character_adds_no_extra_column() {
+        let area = ratatui::layout::Rect::new(0, 0, 4, 1);
+        let mut buf = ratatui::buffer::Buffer::empty(area);
+        buf.set_string(0, 0, "a\u{26a1}b", ratatui::style::Style::default());
+        super::drop_wide_tails(&mut buf);
+        let written: String = buf.content.iter().map(|c| c.symbol()).collect();
+        assert_eq!(written, "a\u{26a1}b");
+    }
+
     use super::*;
     use crate::app::{App, Level, Theme};
     use ratatui::style::Color;

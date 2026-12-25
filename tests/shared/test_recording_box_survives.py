@@ -19,5 +19,7 @@ def test_earlier_recording_cannot_close_the_new_box(monkeypatch):
     box.show_warning("earlier warning")
     assert closed == [] and made == []
     box.tui.update_state.assert_not_called()
-    # The words from the earlier recording are still reported.
+    # Failures and words from the earlier recording are still reported.
+    box.tui.print_error.assert_called_once()
+    box.tui.print_warning.assert_called_once()
     box.tui.print_transcription.assert_called_once()

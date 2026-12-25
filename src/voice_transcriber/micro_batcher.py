@@ -441,8 +441,9 @@ class StreamingMicroBatcher:
             return samples
         heard = transcribe2.transcribe_audio(audio_data=audio, sample_rate=self.sample_rate)
         heard = clean_hallucinations((heard or '').strip(), skip_slm=True, is_intermediate=True)
-        if heard and chunk == self.next_chunk_idx and not self._partial_stop.is_set():
-            self.on_text(f"{self.current_text()} {_display_text(heard)}".strip())
+        publish = self.on_text  # cleared when the recording stops
+        if heard and publish and chunk == self.next_chunk_idx and not self._partial_stop.is_set():
+            publish(f"{self.current_text()} {_display_text(heard)}".strip())
         return samples
 
     def current_text(self):

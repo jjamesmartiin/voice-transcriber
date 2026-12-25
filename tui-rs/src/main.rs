@@ -154,6 +154,7 @@ impl Runtime {
             Paragraph::new(ui::header_line(app))
                 .wrap(Wrap { trim: false })
                 .render(header_area, buf);
+            ui::drop_wide_tails(buf);
         })?;
         self.header_done = true;
         Ok(())
@@ -185,6 +186,7 @@ impl Runtime {
                 .wrap(Wrap { trim: false })
                 .render(body_area, buf);
             Paragraph::new(block.bottom.clone()).render(bottom_area, buf);
+            ui::drop_wide_tails(buf);
         })
     }
 

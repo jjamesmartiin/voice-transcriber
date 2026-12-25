@@ -572,9 +572,9 @@ class VoiceTranscriberTUI:
             top_rule.append(f"{status_str}\n", style=status_color)
             self.console.print(top_rule)
 
-            # Transcribed text body with prompt icon indent (clean wrapped, NO vertical side borders!)
+            # Transcribed text body, unindented so it copies cleanly (clean wrapped, NO vertical side borders!)
             body = Text()
-            body.append(f"  {text.strip()}\n", style="bold white")
+            body.append(f"{text.strip()}\n", style="bold white")
             self.console.print(body)
 
             # Bottom solid horizontal border
