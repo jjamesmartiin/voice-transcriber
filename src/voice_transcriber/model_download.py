@@ -712,9 +712,9 @@ def untrusted_code_files(directory):
     changed = []
     for fname in _COHERE_CODE_FILES:
         path = os.path.join(directory, fname)
-        if not os.path.isfile(path):
-            continue  # loading reports a missing file itself
-        if _sha256_file(path) not in (spec.digests[fname],
+        # Missing counts too: transformers then takes the code to import from
+        # another JSON file, which could name anything.
+        if not os.path.isfile(path) or _sha256_file(path) not in (spec.digests[fname],
                                       *_COHERE_ALSO_TRUSTED.get(fname, ())):
             changed.append(fname)
     # transformers can also import custom_generate/generate.py, and Windows and
@@ -725,7 +725,21 @@ def untrusted_code_files(directory):
             changed.append(f"{entry}/")
         elif entry.lower().endswith(".py") and entry not in _COHERE_CODE_FILES:
             changed.append(entry)
+        elif (entry.lower().endswith(".json") and entry not in _COHERE_CODE_FILES
+                and entry not in spec.digests and _names_code(
+                    os.path.join(directory, entry))):
+            changed.append(entry)
     return changed
+
+
+def _names_code(path):
+    """True when a JSON file tells transformers which code to import."""
+    import json
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return '"auto_map"' in json.dumps(json.load(handle))
+    except (OSError, ValueError):
+        return False
 
 
 def code_refusal(directory):
@@ -736,8 +750,8 @@ def code_refusal(directory):
     if not changed:
         return None
     return (
-        f"Not loading the model: {', '.join(changed)} in '{directory}' differ "
-        "from the published files and would run as code. Delete that folder to "
+        f"Not loading the model: {', '.join(changed)} in '{directory}' missing "
+        "or not the published files, so unknown code could run. Delete that folder to "
         "download it again, or set VT_ALLOW_UNVERIFIED_MODEL=1 if you changed "
         "them yourself.")
 
