@@ -543,10 +543,12 @@ class SimpleVoiceTranscriber:
             import transcribe2
             backend_mod = transcribe2.get_backend()  # already imported by the preload
             loaded = getattr(backend_mod, '_model', None) is not None
+            refusal = getattr(backend_mod, 'load_refusal', None)
         except Exception:
             loaded = False
+            refusal = None
         if not loaded and not timed_out:
-            self.model_load_error = (
+            self.model_load_error = refusal if isinstance(refusal, str) else (
                 "model weights failed to load or download (check the network "
                 "connection, or set VT_MODEL_SOURCE_DIR for an offline bundle, "
                 "then restart the app to retry)"

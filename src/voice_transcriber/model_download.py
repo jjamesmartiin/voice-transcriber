@@ -693,7 +693,8 @@ def verify_model_digests(name, directory=None):
 #: ``trust_remote_code``, so these run as the user.
 _COHERE_CODE_FILES = (
     "config.json", "processor_config.json", "preprocessor_config.json",
-    "tokenizer_config.json", "configuration_cohere_asr.py",
+    "tokenizer_config.json", "generation_config.json",
+    "configuration_cohere_asr.py",
     "modeling_cohere_asr.py", "processing_cohere_asr.py",
     "tokenization_cohere_asr.py",
 )
@@ -716,10 +717,30 @@ def untrusted_code_files(directory):
         if _sha256_file(path) not in (spec.digests[fname],
                                       *_COHERE_ALSO_TRUSTED.get(fname, ())):
             changed.append(fname)
-    # Any other Python file could be imported by name.
-    changed += sorted(f for f in os.listdir(directory)
-                      if f.endswith(".py") and f not in _COHERE_CODE_FILES)
+    # Any other Python file could be imported, including from a subfolder:
+    # transformers runs custom_generate/generate.py from the model folder.
+    for root, dirs, files in os.walk(directory, followlinks=True):
+        rel = os.path.relpath(root, directory)
+        changed += [f"{d}/" for d in dirs if d == "custom_generate"]
+        changed += sorted(
+            os.path.normpath(os.path.join(rel, f)).replace(os.sep, "/")
+            for f in files
+            if f.endswith(".py") and not (rel == "." and f in _COHERE_CODE_FILES))
     return changed
+
+
+def code_refusal(directory):
+    """Why the Cohere model in *directory* must not be loaded, or ``None``."""
+    if os.environ.get("VT_ALLOW_UNVERIFIED_MODEL", "").strip() == "1":
+        return None
+    changed = untrusted_code_files(directory)
+    if not changed:
+        return None
+    return (
+        f"Not loading the model: {', '.join(changed)} in '{directory}' differ "
+        "from the published files and would run as code. Delete that folder to "
+        "download it again, or set VT_ALLOW_UNVERIFIED_MODEL=1 if you changed "
+        "them yourself.")
 
 
 def is_local_model_complete(directory=None):

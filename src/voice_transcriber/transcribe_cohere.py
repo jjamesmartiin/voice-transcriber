@@ -333,19 +333,19 @@ def _load_model_once(target_id, dtype, local_files_only, device):
     model, processor = _optimize_cohere_runtime(model, processor)
     return model, processor
 
+#: Set when the model was refused, so the app can say why instead of guessing.
+load_refusal = None
+
+
 def _refuse_changed_code(directory) -> None:
     """Stop before running model code that is not the code this app shipped."""
-    if os.environ.get("VT_ALLOW_UNVERIFIED_MODEL", "").strip() == "1":
-        return
-    from voice_transcriber.model_download import untrusted_code_files
+    global load_refusal
+    from voice_transcriber.model_download import code_refusal
 
-    changed = untrusted_code_files(directory)
-    if changed:
-        raise RuntimeError(
-            f"Not loading the model: {', '.join(changed)} in '{directory}' "
-            "differ from the published files and would run as code. Delete that "
-            "folder to download it again, or set VT_ALLOW_UNVERIFIED_MODEL=1 if "
-            "you changed them yourself.")
+    load_refusal = code_refusal(directory)
+    if load_refusal:
+        logger.error("%s", load_refusal)
+        raise RuntimeError(load_refusal)
 
 
 def _candidate_model_dirs() -> list[str]:
