@@ -156,10 +156,8 @@ From a fresh-clone review. The app was not launched, so first run is unchecked.
   `nix run`. A real download through setup has not been run.
 - [x] **N4. Docs said `nix run` uses the clone's config and dictionary.**
   Corrected.
-- [ ] **N5. Smaller:** bare `python` commands fail on NixOS; `vt` is used before
-  it is explained and has no install line; `github:` users get `./scripts/`
-  fixes; flakes not explained; no start-at-login or keyboard-layout notes;
-  `live_preview` and `final_pass` missing from README and configuration docs;
-  Linux `doctor` mentions `setup.bat`.
+- [x] **N5. Smaller new-user gaps** (`vt` install, flakes, daily use, preview and
+  final-pass settings, `doctor` wording, bare `python`). Fixed and re-checked by
+  the reviewer. A failed model download now fails setup.
 - [ ] **N6.** An inherited `LD_LIBRARY_PATH` with a newer alsa-lib breaks audio in
   the Nix build.

@@ -282,7 +282,8 @@ def model_dest() -> Path | None:
     return None
 
 
-def ensure_model(no_model: bool) -> None:
+def ensure_model(no_model: bool) -> bool:
+    """Check for the model and fetch it. False only when a download failed."""
     dest = model_dest()
     dl = SRC_DIR / "model_download.py"
     py = launch_python()
@@ -294,17 +295,19 @@ def ensure_model(no_model: bool) -> None:
     if subprocess.call(verify, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, env=_env()) == 0:
         ok(f"Model ready: {where}")
-        return
+        return True
     if no_model:
         warn("No model and --no-model was passed. Drop weights in "
-             f"{where} to run offline.")
-        return
+             f"{where} to run offline (`doctor` prints the path).")
+        return True
     install = [py, str(dl)]
     if dest is not None:
         install += ["--dest", str(dest)]
     if sh(install) != 0:
         err("Model download failed. For an airgapped host, put a split bundle "
             f"in {where}.")
+        return False
+    return True
 
 
 def cmd_setup(args: list[str]) -> int:
@@ -330,7 +333,8 @@ def cmd_setup(args: list[str]) -> int:
         install_requirements(py, no_dev)
         ok("Dependencies installed")
     check_permissions()
-    ensure_model(no_model)
+    if not ensure_model(no_model):
+        return 1
     print("\nSetup complete. Launch with: run")
     return 0
 
@@ -452,7 +456,7 @@ def cmd_test(args: list[str]) -> int:
     if have_model:
         ok("Model verified")
     else:
-        warn("Model missing - run setup (or drop it in models/).")
+        warn("Model missing - run setup.")
 
     if tier == "verify":
         return 0 if have_model else 1

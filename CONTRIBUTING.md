@@ -92,6 +92,7 @@ For anything beyond unit tests, drive the running engine through the
 [Control API](docs/control_api.md) rather than simulating keystrokes:
 
 ```bash
+# Under Nix, prefix each with: nix develop --command
 python src/main.py start            # begin recording
 python src/main.py stop
 python src/main.py wait --json      # includes last_transcription

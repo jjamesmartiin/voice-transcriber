@@ -97,3 +97,12 @@ def test_run_help_exits_cleanly():
     with pytest.raises(SystemExit) as exc:
         vt_dev._split_run_args(["--help"])
     assert exc.value.code == 0
+
+
+def test_setup_fails_when_the_download_does(monkeypatch):
+    monkeypatch.setattr(vt_dev, "check_system_deps", lambda: None)
+    monkeypatch.setattr(vt_dev, "check_permissions", lambda: None)
+    monkeypatch.setattr(vt_dev, "launch_python", lambda *a: "python")
+    monkeypatch.setattr(vt_dev.subprocess, "call", lambda *a, **k: 1)
+    monkeypatch.setattr(vt_dev, "sh", lambda *a, **k: 1)
+    assert vt_dev.cmd_setup(["--no-deps"]) != 0
