@@ -42,7 +42,10 @@ for _ in range(120):
 
 # Warm-up so the model is loaded before the camera rolls (nothing is typed).
 ctl("command-mode", value="on")
-ctl("start"); time.sleep(0.5); speak(wavs[1]); ctl("stop", copy=False)
+ctl("start")
+time.sleep(0.5)
+speak(wavs[1])
+ctl("stop", copy=False)
 r = ctl("wait", value="180")
 print("warm-up heard:", r.get("last_transcription"))
 ctl("command-mode", value="off")

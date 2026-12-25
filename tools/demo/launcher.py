@@ -16,8 +16,8 @@ assert os.environ.get("DISPLAY") == ":99" and os.environ.get("HOME") == "/home/d
 assert not os.path.exists("/dev/uinput") and not os.path.exists("/dev/input")
 
 sys.path.insert(0, "/repo/src")
-from voice_transcriber import hal
-from voice_transcriber import tui_ratatui
+from voice_transcriber import hal  # noqa: E402 (path set above)
+from voice_transcriber import tui_ratatui  # noqa: E402
 
 # The HAL loads the platform package under its own name, so patch that copy.
 hotkeys = hal.load_backend("linux", "hotkeys")

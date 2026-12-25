@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Runs INSIDE the bwrap sandbox only.
 set -euo pipefail
 export PATH="$TOOLPATH"
@@ -19,11 +20,12 @@ ifs=$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | tr '\n' ' ')
 [ "$ifs" = "lo " ] && ok "network: loopback only" || bad "interfaces: $ifs"
 socks=$(for s in /run/* /run/demo/* /tmp/*; do [ -S "$s" ] && echo "$s"; done || true)
 [ -z "$socks" ] && ok "no socket files under /run or /tmp" || bad "sockets: $socks"
-pids=$(ls /proc | grep -c '^[0-9]*$')
+procs=(/proc/[0-9]*)
+pids=${#procs[@]}
 [ "$pids" -lt 10 ] && ok "private PID namespace ($pids processes)" || bad "$pids processes visible"
 [ "$fail" = 0 ] || { echo "SAFETY CHECK FAILED"; exit 1; }
 [ "$1" = check ] && exit 0
-trap 'for f in /tmp/*.log; do echo "--- $f"; tail -25 $f; done' ERR
+trap 'tail -n 25 /tmp/*.log' ERR
 
 # ---- private display, audio, window manager ----
 mkdir -p /tmp/.X11-unix /home/demo/.config/{alacritty,openbox,glib-2.0/settings} /home/demo/.local/share
@@ -100,7 +102,8 @@ X
 
 # ---- the real app, in a real terminal ----
 PY=$(grep '^exec ' "$VT/bin/vt" | cut -d' ' -f2)
-export VT_TUI_BIN=$(grep 'export VT_TUI_BIN=' "$VT/bin/vt" | cut -d'"' -f2)
+VT_TUI_BIN=$(grep 'export VT_TUI_BIN=' "$VT/bin/vt" | cut -d'"' -f2)
+export VT_TUI_BIN
 APPPATH=$(grep 'export PATH=' "$VT/bin/vt" | cut -d'"' -f2); APPPATH=${APPPATH%:\$PATH}
 # No Wayland here: drop wl-copy so the app goes straight to xclip.
 APPPATH=$(echo "$APPPATH" | tr ':' '\n' | grep -v wl-clipboard | paste -sd:)
@@ -119,4 +122,4 @@ xdotool windowactivate --sync "$E"; xdotool key ctrl+End
 
 "$PY" /scripts/drive.py || { ffmpeg -y -loglevel error -f x11grab -video_size 880x680 -i :99 -frames:v 1 /out/fail.png; echo "--- app log"; tail -30 /tmp/term.log; find /home/demo -name '*.log' | xargs -r tail -30; exit 1; }
 echo "--- app log highlights"
-find /home/demo /run/demo /tmp -name '*.log' | xargs -r grep -hiE 'typed|error|warn|model|device' | tail -20 || true
+find /home/demo /run/demo /tmp -name '*.log' -exec grep -hiE 'typed|error|warn|model|device' {} + | tail -20 || true
