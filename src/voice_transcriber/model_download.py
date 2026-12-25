@@ -717,15 +717,14 @@ def untrusted_code_files(directory):
         if _sha256_file(path) not in (spec.digests[fname],
                                       *_COHERE_ALSO_TRUSTED.get(fname, ())):
             changed.append(fname)
-    # Any other Python file could be imported, including from a subfolder:
-    # transformers runs custom_generate/generate.py from the model folder.
-    for root, dirs, files in os.walk(directory, followlinks=True):
-        rel = os.path.relpath(root, directory)
-        changed += [f"{d}/" for d in dirs if d == "custom_generate"]
-        changed += sorted(
-            os.path.normpath(os.path.join(rel, f)).replace(os.sep, "/")
-            for f in files
-            if f.endswith(".py") and not (rel == "." and f in _COHERE_CODE_FILES))
+    # transformers can also import custom_generate/generate.py, and Windows and
+    # macOS find it however it is capitalised. Other subfolders are not imported
+    # (a model kept beside the Windows .exe has the app's own files under it).
+    for entry in sorted(os.listdir(directory)):
+        if entry.lower() == "custom_generate":
+            changed.append(f"{entry}/")
+        elif entry.lower().endswith(".py") and entry not in _COHERE_CODE_FILES:
+            changed.append(entry)
     return changed
 
 
