@@ -7,5 +7,6 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 cd "$REPO"
 # Tell tools/vt_dev.py to use the flake interpreter, not a stale .venv.
+# Run from the flake, like run.sh does, so both use the same model folder.
 export VT_TOOLCHAIN=nix
-exec nix develop --command python tools/vt_dev.py setup --no-deps "$@"
+exec nix run .#setup -- "$@"

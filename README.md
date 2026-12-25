@@ -14,15 +14,16 @@
 - **100% Offline & Private**: Powered by local Cohere Transcribe weights (`cohere-transcribe-03-2026`). Zero API keys, zero cloud subscriptions, zero telemetry.
 - **Fast local cleanup**: A rule-based post-processor (tens of microseconds) removes verbal retractions (*"no wait, make that Wednesday"* in full cleanup mode), parses spoken ordinals/dates (*"October 20th"*), converts numbers to digits, and applies personal developer dictionaries with homophone guards (*"push to Gitea"* vs *"cup of tea"*).
 - **Push-to-Talk + Hands-Free Space Latch**: Hold `Alt+Shift` (or middle mouse button) anywhere on the desktop to talk. Tap `Space` while holding to latch hands-free. `Alt+Shift` is just the default — the settings modal (or `vt hotkey add`) binds as many chords as you like.
-- **Direct OS Keystroke Injection**: Types natively into any focused window across Linux (Wayland `uinput`/`ydotool`, X11), Windows (Win32 `SendInput`), and macOS.
+- **Direct OS Keystroke Injection**: Types natively into any focused window across Linux (a `uinput` virtual keyboard on Wayland and X11), Windows (Win32 `SendInput`), and macOS.
 - **Ratatui Terminal REPL**: High-performance inline Rust TUI with live status, all-time time-saved tracking, and simultaneous multi-device microphone VU metering.
 
 ## ⚡ 30-Second Quickstart
 
 **Nix is the primary tier.** One command builds and runs the whole stack —
 Python, PyTorch, PortAudio, the clipboard tools, and the Rust `vt-tui`
-frontend. To have text typed for you on Linux, also install `ydotool` or
-`xdotool` on the host; without one it is left on the clipboard. Native **Windows** is the second tier,
+frontend. To have text typed for you on Linux, your user needs write access to
+`/dev/uinput` (see [Linux permissions](platforms/linux/README.md#prerequisites));
+without it the text is left on the clipboard. Native **Windows** is the second tier,
 shipped as a self-contained PyInstaller `.exe`. The AppImage and venv
 `setup.sh`/`run.sh` paths are convenience alternatives.
 
@@ -31,7 +32,23 @@ shipped as a self-contained PyInstaller `.exe`. The AppImage and venv
 | **1. Primary — Nix** | Linux, macOS | `nix run github:jjamesmartiin/voice-transcriber` | Reproducible build + launch in one command. From a checkout: `nix run .`; dev shell: `nix develop` |
 | **2. Windows (native)** | Windows 10/11 | Download `VoiceTranscriber-windows-x86_64-setup.exe` and run it | [Download Windows installer](https://github.com/jjamesmartiin/voice-transcriber/releases/latest) — single file, installs per-user (no admin), Start Menu entry, own Python + PyTorch. Prefer no installer? The `.zip` is still attached for a portable extract-anywhere install |
 | **Alternative** | Linux | `chmod +x vt-x86_64.AppImage && ./vt-x86_64.AppImage` | [Download AppImage](https://github.com/jjamesmartiin/voice-transcriber/releases/latest) — standalone, no Nix or Python |
-| **Alternative** | macOS / any OS | `git clone https://github.com/jjamesmartiin/voice-transcriber.git && cd voice-transcriber`<br>`./scripts/setup.sh && ./scripts/run.sh` | venv + dependencies + weights; under Nix use `nix run`/`nix develop` instead |
+| **Alternative** | macOS / Linux | `git clone https://github.com/jjamesmartiin/voice-transcriber.git && cd voice-transcriber`<br>`./scripts/setup.sh && ./scripts/run.sh` | venv + dependencies + weights; under Nix use `nix run`/`nix develop` instead |
+
+### New to Nix or Linux permissions?
+
+- **Flakes not enabled?** Add `--extra-experimental-features "nix-command flakes"`
+  after `nix`. The first build and the ~2.8 GB model both take a while, once.
+- **Want a `vt` command?** `nix profile install github:jjamesmartiin/voice-transcriber`.
+  Without it, read `vt` in these docs as
+  `nix run github:jjamesmartiin/voice-transcriber --`.
+- **Check the machine first:** `vt doctor`, after setting up the
+  [Linux permissions](platforms/linux/README.md#prerequisites).
+- **Keep it running:** the app lives in its terminal, and closing that window
+  quits it. Use a spare window or a `tmux` session. There is no built-in
+  start-at-login.
+- **See words as you speak (Linux):** turn on *Display: Live Preview* in
+  settings (`s`), or `vt live-preview on`. It is newer than release v1.5.0, so
+  run from source or `nix run github:…` to get it.
 
 ## 🚦 Your First Run, and When Something Doesn't Work
 
@@ -49,8 +66,8 @@ If it does not do that, it is almost always one of these — each has a one-line
 | Symptom | Cause | Fix |
 | :--- | :--- | :--- |
 | Nothing happens on the hotkey | No access to the input device | Linux: `sudo usermod -aG input $USER`, then log out and back in (until then `Space` in the app's terminal still records). macOS: allow **Accessibility** for your terminal. |
-| Recording works, nothing is typed | No typing tool on `PATH` | Install `ydotool` (Wayland), `xdotool` (X11), or allow Accessibility on macOS. The text is still on the clipboard, so `Ctrl`/`Cmd+V` works meanwhile. |
-| Records silence | The default microphone is muted | `./scripts/run.sh doctor --fix` (Windows: `scripts\run.bat doctor --fix`). |
+| Recording works, nothing is typed | No permission to type | Linux: get write access to `/dev/uinput` ([how](platforms/linux/README.md#prerequisites)). macOS: allow **Accessibility**. The text is still on the clipboard, so `Ctrl`/`Cmd+V` works meanwhile. |
+| Records silence | The default microphone is muted | `vt doctor --fix` (from a clone: `./scripts/run.sh doctor --fix`; Windows: `scripts\run.bat doctor --fix`). |
 | `vt …` says *no running Voice Transcriber* | Every verb except `help` and `doctor` talks to a **running** engine | Start the app first, or point `VT_CONTROL_SOCKET` at the instance you mean. |
 | First launch appears stuck | It is downloading the weights | Watch the progress line; `VT_AUTO_DOWNLOAD_MODEL=0` plus a local `models/cohere/` skips it. |
 | Garbled glyphs in the terminal | The console cannot encode the emoji/box drawing | It degrades to ASCII on its own; `VT_ASCII=1` forces it. |
@@ -100,7 +117,7 @@ in. The measurement and verdict are in [`docs/asr-bakeoff.md`](docs/asr-bakeoff.
 
 | Platform | Status | Hotkeys | Output injection | Audio capture | Guide | Quick run |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Linux (Wayland / X11)** | **Verified** — used daily | `evdev` + `uinput` | `wl-copy`/`xclip` (copy) · `ydotool`/`xdotool` (type) | PulseAudio / PipeWire | [Linux guide](platforms/linux/README.md) | `vt-x86_64.AppImage`, or `nix run .` |
+| **Linux (Wayland / X11)** | **Verified** — used daily | `evdev` + `uinput` | `wl-copy`/`xclip` (copy) · `uinput` (type) | PulseAudio / PipeWire | [Linux guide](platforms/linux/README.md) | `vt-x86_64.AppImage`, or `nix run .` |
 | **Windows (native)** | Supported, unit-tested | `pynput` + `keyboard` | Win32 `SendInput` (Unicode/emoji) | WASAPI / DirectSound | [Windows guide](platforms/windows/README.md) | EXE folder, or `scripts\run.bat` from source |
 | **macOS (Apple Silicon / Intel)** | Supported, unit-tested | `pynput` (Accessibility) | `pbcopy` (copy) · AppleScript / Quartz (type) | CoreAudio | [macOS guide](platforms/macos/README.md) | `nix run .`, or `./scripts/setup.sh` + `./scripts/run.sh` |
 

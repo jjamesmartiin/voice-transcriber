@@ -26,7 +26,23 @@ compositor may override window placement.
    users.users.<username>.extraGroups = [ "input" ];
    ```
 
-2. **Audio Stack**:
+2. **Write access to `/dev/uinput`** (needed to type into other windows, and
+   for the middle-click and mouse features). Check with `vt doctor`.
+
+   *NixOS:*
+   ```nix
+   hardware.uinput.enable = true;
+   users.users.<username>.extraGroups = [ "input" "uinput" ];
+   ```
+   *Other distros* (then add yourself to `input` as above and reboot):
+   ```bash
+   echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/99-uinput.rules
+   ```
+
+   The typed keys assume a **US QWERTY** layout. On another layout, if the text
+   comes out wrong, switch the output mode to clipboard in settings.
+
+3. **Audio Stack**:
    - PipeWire or PulseAudio running.
    - Microphone configured as default source.
 

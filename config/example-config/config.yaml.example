@@ -64,10 +64,6 @@ auto_type_trailing_space: true
 auto_type_auto_punctuate: false
 
 # ------------------------------------------------------------------------------
-# Clipboard Copy Setting
-# Controls whether transcribed text is automatically placed in system clipboard.
-# Available Options:
-# ------------------------------------------------------------------------------
 # Mode Preset (Formatting & Capitalization Style)
 # Controls grammar rules, casing, and punctuation styles for output.
 # Selectable at runtime via 'Mode Preset' in the settings modal [s/S/,].

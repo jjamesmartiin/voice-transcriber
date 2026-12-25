@@ -36,7 +36,11 @@ and `q`/`Esc`/`Ctrl+C` quit (which cancels an in-progress finalize). `,` and
 
 ### Push-to-talk bindings
 
-In these commands `vt` means your way of launching the app: `nix run . --`,
+Where a command below starts with `python src/main.py`, `vt` does the same. On
+NixOS there is no `python` on the path.
+
+In these commands `vt` means your way of launching the app (install the command
+with `nix profile install github:jjamesmartiin/voice-transcriber`): `nix run . --`,
 `./scripts/run.sh`, `scripts\run.bat` or `./vt-x86_64.AppImage`. They talk to
 an instance that is already running.
 

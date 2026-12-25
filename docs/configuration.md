@@ -6,20 +6,25 @@
 
 Settings live in one of two places, depending on how the app was installed:
 
-* **From a git checkout** — `<repo>/config/config.yaml`. There is no config file
+* **Running the source from a git checkout** (`python src/main.py`, or the
+  native venv `./scripts/run.sh`) — `<repo>/config/config.yaml`. There is no config file
   until the settings modal writes one (the settings modal is the only
   configuration entry point); start from the annotated template:
   ```bash
   cp config/example-config/config.yaml.example config/config.yaml
   ```
-* **From a packaged install** (Nix, AppImage, Windows `.exe`) — there is no repo
-  to write to, so the app uses `audio_device_config.json` in the per-user data
-  directory (same keys, JSON) instead. See
-  [Where Your Files Live](#where-your-files-live-user-editable-assets).
+* **From a packaged install** (`nix run`, AppImage, Windows `.exe`) —
+  `audio_device_config.json` in the per-user data directory (same keys, JSON).
+  On a Nix machine this includes `nix run .` and `./scripts/run.sh`, even inside
+  a clone. See [Where Your Files Live](#where-your-files-live-user-editable-assets).
 
 Both formats carry the same keys and the same `VT_*` per-session overrides.
 
 Supported options:
+- `live_preview`: `on` shows the words in the recording box while you speak
+  (Linux; default `off`).
+- `final_pass`: transcribe the whole recording again on release — `auto`
+  (default: with a GPU, else only around pauses), `on` or `off`.
 - `is_muted`: `true` or `false`.
 - `output_mode`: `clipboard`, `type` (slow/safe), or `type_fast` (optimized).
 - `auto_type`: `true` (direct keystroke injection) or `false` (clipboard only).
@@ -81,7 +86,7 @@ dictionaries, stats and meeting transcripts all resolve to a **user-writable
 directory** you can edit, back up or delete. Which directory depends only on how
 the app was installed:
 
-| Asset | Git checkout | Packaged install (Nix, AppImage, Windows `.exe`) |
+| Asset | Source run from a git checkout | Packaged install (`nix run`, AppImage, Windows `.exe`) |
 | :--- | :--- | :--- |
 | **Model weights** | `<repo>/models/<name>/` | `~/.local/share/vt/models/<name>/` (Linux/macOS), `%LOCALAPPDATA%\vt\models\<name>\` (Windows), or `<exe-dir>\models\<name>\` beside a portable EXE |
 | **Settings** | `<repo>/config/config.yaml` | `audio_device_config.json` in the per-user data dir |
@@ -102,6 +107,11 @@ The dictionary CLI and the runtime loader resolve the **same** paths, so the
 loads — a packaged (read-only) install included. From a checkout,
 `python src/dictionary.py path` prints the active files and
 `python src/dictionary.py add …` writes them.
+
+**Using `nix run`?** The app reads the files under `<data-dir>/config/`, not the
+ones in your clone. Edit `<data-dir>/config/dictionary.local.yaml`, then restart
+the app. The `python src/dictionary.py` commands below apply to a source run; on
+NixOS prefix them with `nix develop --command`.
 
 Every location has an override, so you are never stuck with the default:
 

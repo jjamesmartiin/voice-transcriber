@@ -79,7 +79,8 @@ class TestPlatformVerbs:
     def test_nix_verbs_use_nix(self):
         nix = REPO_ROOT / "platforms" / "nix"
         assert "nix run" in _read(nix / "run.sh")
-        assert "nix develop" in _read(nix / "setup.sh")
+        # setup runs from the flake like run does, so both find the same model.
+        assert "nix run .#setup" in _read(nix / "setup.sh")
         assert "nix develop" in _read(nix / "test.sh")
         assert "nix build" in _read(nix / "build.sh")
-        assert "setup --no-deps" in _read(nix / "setup.sh")
+        assert "setup --no-deps" in _read(REPO_ROOT / "flake.nix")

@@ -290,7 +290,9 @@ def check_clipboard_and_typing(plat: str) -> Dict[str, Any]:
         tools["ydotool"] = bool(shutil.which("ydotool"))
         tools["xdotool"] = bool(shutil.which("xdotool"))
         has_clipboard = tools["wl-copy"] or tools["xclip"]
-        has_typing = tools["ydotool"] or tools["xdotool"]
+        # The app types through its own uinput keyboard; the tools are fallbacks.
+        tools["uinput"] = os.access("/dev/uinput", os.R_OK | os.W_OK)
+        has_typing = tools["uinput"] or tools["ydotool"] or tools["xdotool"]
         return {
             "ok": has_clipboard,
             "has_clipboard": has_clipboard,
@@ -298,7 +300,8 @@ def check_clipboard_and_typing(plat: str) -> Dict[str, Any]:
             "tools": tools,
             "recommendation": (
                 None if (has_clipboard and has_typing)
-                else "Install wl-clipboard/xclip and ydotool/xdotool for optimal text injection."
+                else "Install wl-clipboard or xclip, and give your user write access to "
+                "/dev/uinput so text can be typed (see platforms/linux/README.md)."
             ),
         }
     elif plat == hal.MACOS:
@@ -340,7 +343,7 @@ def check_model_weights() -> Dict[str, Any]:
             "message": (
                 f"Model weights verified ({size_mb:.1f} MB)"
                 if is_cached
-                else f"Weights not downloaded yet. Run setup (scripts\\setup.bat / ./scripts/setup.sh) or let VT auto-download on first launch to {model_dir}"
+                else f"Weights not downloaded yet. Run setup ({'scripts\\setup.bat' if os.name == 'nt' else './scripts/setup.sh'}) or let VT auto-download on first launch to {model_dir}"
             ),
         }
     except Exception as e:

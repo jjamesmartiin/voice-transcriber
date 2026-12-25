@@ -142,3 +142,21 @@ transcript; whether live text showed is not confirmed.
   confirmed by voice.
 - **H3, noted only.** "Open example.com" once came out as "OpenExample.com". The
   recognizer produced it; later tries were correct.
+
+## New-user walkthrough, 2026-12-25
+
+From a fresh-clone review. The app was not launched, so first run is unchecked.
+
+- [ ] **N1. Docs say typing needs `ydotool`/`xdotool`.** Linux types through its
+  own uinput keyboard; those are fallbacks. `doctor` suggests the same.
+- [ ] **N2. No NixOS or udev steps for a writable `/dev/uinput`.** Verify on a
+  clean machine.
+- [ ] **N3. Nix `setup` and `run` may use different model folders** (two ~2.8 GB
+  downloads). From reading only.
+- [ ] **N4. Under `nix run`, the repo's `config/` and dictionary are not used**,
+  contrary to `configuration.md`. Dictionary path checked by the reviewer.
+- [ ] **N5. Smaller:** bare `python` commands fail on NixOS; `vt` is used before
+  it is explained and has no install line; `github:` users get `./scripts/`
+  fixes; flakes not explained; no start-at-login or keyboard-layout notes;
+  `live_preview` and `final_pass` missing from README and configuration docs;
+  Linux `doctor` mentions `setup.bat`.

@@ -1401,7 +1401,7 @@ def send_command(
 # ---------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python src/main.py",
+        prog="vt",
         description=(
             "Voice Transcriber. Run with no arguments to launch the app, or pass "
             "a control verb to drive an already-running instance."

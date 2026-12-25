@@ -27,13 +27,13 @@ for the platform you are targeting.
 | Requirement | Detail |
 | :--- | :--- |
 | **Architecture** | `x86_64-linux` or `aarch64-linux` (both are flake outputs). |
-| **Nix (recommended)** | Nix with flakes enabled. `nix run .` supplies Python, PyTorch, PortAudio, `wl-clipboard`, `evdev`, and `uinput`. Typing tools are not included (see **Auto-type** below). |
-| **Python (alternative)** | Python 3.10+ with the dependencies from `flake.nix` / `platforms/windows/requirements.txt`. |
+| **Nix (recommended)** | Nix with flakes enabled. `nix run .` supplies Python, PyTorch, PortAudio, `wl-clipboard`, `evdev`, and `uinput`. Typing also needs write access to `/dev/uinput` (see **Auto-type** below). |
+| **Python (alternative)** | Python 3.10+ with the dependencies listed in `pyproject.toml`. |
 | **Audio server** | PipeWire or PulseAudio running, with your microphone as the default source. |
 | **`input` group** | Required for global hotkeys without root: `sudo usermod -a -G input $USER`, then re-login. Without it the app still starts, with hotkeys off. |
 | **evdev + uinput** | Read access to `/dev/input/event*` and the `uinput` kernel module. Powers push-to-talk, the mouse chord, and synthetic keystrokes. |
 | **Clipboard sink** | Wayland: `wl-clipboard`. X11: `xclip` to copy. |
-| **Auto-type** | `ydotool` (Wayland or X11) or `xdotool` (X11). Without them the app degrades to clipboard-only output. |
+| **Auto-type** | Built in: a virtual keyboard on `/dev/uinput`, which your user must be able to write ([how](../platforms/linux/README.md#prerequisites)); otherwise text stays on the clipboard. `ydotool`/`xdotool` are optional fallbacks for characters that keyboard cannot type, such as accents and emoji. |
 | **Optional** | `libnotify` (desktop notifications), `mpg123` / `lame` / `alsa-utils` (audio cues), `zenity` (GUI prompts). |
 
 ### Windows (native)
@@ -67,7 +67,8 @@ for the platform you are targeting.
 
 **Recommended: Nix.** With flakes enabled, one command builds and runs
 everything (Python, PyTorch, PortAudio, `wl-clipboard`, `evdev`/`uinput`, and the
-Rust `vt-tui` frontend). Install `ydotool` or `xdotool` on the host for typing:
+Rust `vt-tui` frontend). For typing, set up the
+[Linux permissions](../platforms/linux/README.md#prerequisites):
 
 ```bash
 nix run .                 # launch (or: nix run github:jjamesmartiin/voice-transcriber)
@@ -97,7 +98,8 @@ chmod +x vt-x86_64.AppImage
 >   `./vt-x86_64.AppImage --appimage-extract-and-run` (equivalently
 >   `APPIMAGE_EXTRACT_AND_RUN=1`).
 > - **Global hotkeys:** `input` group membership and a writable `/dev/uinput`
->   (udev rule). **Typing:** `ydotool` on Wayland or `xdotool` on X11.
+>   (udev rule), which also covers typing. `ydotool`/`xdotool` are only needed
+>   for accents and emoji.
 > - **GPU:** the bundle is **CPU-only**; CUDA needs host drivers and a
 >   CUDA-enabled build (run from source / Nix).
 > - **Ubuntu 24.04+ / AppArmor user namespaces:** the pinned AppImage runtime
