@@ -58,13 +58,19 @@ From the pre-publication security review, 2026-12-24 (not yet fixed):
 - [x] **S1. Dictated text in process arguments.** `osascript`, `ydotool` and
   `xdotool` now get it on stdin. Fake-process tests only; needs a real-host
   typing test.
-- [ ] **S2. An existing model directory is loaded with `trust_remote_code` and no
+- [x] **S2. An existing model directory is loaded with `trust_remote_code` and no
   hash check.** Verify at least the `.py` and JSON files before loading.
+  Fixed 2026-12-25: code files are hashed before loading; two known
+  tokenizer versions are accepted.
 - [x] **S3. Meeting audio spill file survives a crash.** Files untouched for a
   day are swept when the next one is created.
 - [ ] **S4. Windows control API:** endpoint file has no explicit ACL, and 32 idle
   connections can block control verbs before authentication.
+  2026-12-25: idle connections now drop after 2 s. The ACL is unchanged; the
+  file sits in the per-user temp folder. Needs a Windows machine.
 - [ ] **S5. Release jobs install unpinned packages** while holding write access.
+  2026-12-25: pip and the build no longer see the write token. Dependencies
+  are version-pinned but not hash-pinned, and the job still has write access.
 
 From the slowness and repeated-keys investigation, 2026-12-24:
 
@@ -74,8 +80,10 @@ From the slowness and repeated-keys investigation, 2026-12-24:
   confirmed by the user that the symptom is gone.
 - [x] **K2. A lost mouse release could stick a button.** After `SYN_DROPPED` the
   missed releases are now delivered. Fake-device test only; no live overflow.
-- [ ] **K3. Blocking work on the mouse-forwarding thread** (`callback_start`,
+- [x] **K3. Blocking work on the mouse-forwarding thread** (`callback_start`,
   the sleeps in `_grab_mouse` and its error path).
+  Fixed 2026-12-25: closing a box no longer waits on the hotkey thread. The
+  one-off 0.15 s pause when a mouse is first grabbed remains.
 - [x] **K4. Text was typed while modifiers were still held.** It now waits up to
   3 s, then leaves the text on the clipboard instead. Not tried by hand.
 - [x] **K5. The fallback typer could type text twice.** A `ydotool` timeout now

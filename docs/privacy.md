@@ -8,7 +8,9 @@ The default ASR backend is **Cohere Transcribe**
 (`CohereLabs/cohere-transcribe-03-2026`, Apache-2.0, ~4 GB on disk / ~2.8 GB
 download). An opt-in **Parakeet** backend is also registered (select it with
 `model_backend: parakeet`; see [`docs/asr-bakeoff.md`](asr-bakeoff.md) for
-the trade-off). Acquisition order for Cohere:
+the trade-off). Before loading, the app checks the model's code files against
+known hashes and refuses changed ones (`VT_ALLOW_UNVERIFIED_MODEL=1` overrides).
+Acquisition order for Cohere:
 
 1. A local copy under `VT_MODEL_DIR`, `models/cohere/` (source run from a checkout) or the per-user data dir (`nix run`, packaged installs).
 2. A per-user install dir (`%LOCALAPPDATA%\vt\models\cohere` on Windows,

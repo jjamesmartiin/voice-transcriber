@@ -145,6 +145,11 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 - Audio no longer breaks in the Nix build when another shell's library path is
   inherited.
 
+### Security
+
+- Model code files are checked against known hashes before they are loaded.
+- The control API drops a silent connection after 2 seconds.
+
 ## [1.5.1] — 2026-11-29
 
 ### Added

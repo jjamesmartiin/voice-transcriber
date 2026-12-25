@@ -85,6 +85,9 @@ TCP_HOST = "127.0.0.1"
 
 #: Per-connection read/write timeout, and the default client timeout.
 DEFAULT_TIMEOUT = 5.0
+#: How long a connection may take to send its request. Real clients send at
+#: once, and on TCP an idle one holds a slot before proving it has the token.
+REQUEST_READ_TIMEOUT = 2.0
 
 #: Upper bound on a single request, so a hostile client cannot exhaust memory.
 MAX_REQUEST_BYTES = 1 << 20  # 1 MiB
@@ -1112,7 +1115,7 @@ class ControlServer:
     def _handle(self, conn: socket.socket) -> None:
         response: dict = {"ok": False, "error": "no request received"}
         try:
-            deadline = time.monotonic() + DEFAULT_TIMEOUT
+            deadline = time.monotonic() + min(REQUEST_READ_TIMEOUT, DEFAULT_TIMEOUT)
             data = b""
             timed_out = False
             while b"\n" not in data and len(data) < MAX_REQUEST_BYTES:

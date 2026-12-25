@@ -411,15 +411,28 @@ if __name__ == "__main__":
         """Clean up all active overlay child processes."""
         with self._overlay_lock:
             processes, self.overlay_processes = self.overlay_processes, []
+        running = []
         for process in processes:
             try:
                 if process.poll() is None:
                     process.terminate()
-                    try:
-                        process.wait(timeout=0.2)
-                    except Exception:
-                        process.kill()
-                        process.wait(timeout=0.2)
+                    running.append(process)
+            except Exception:
+                pass
+        if running:
+            # Reap on another thread: the caller may be the one that forwards
+            # the mouse, which must not wait for a window to close.
+            threading.Thread(target=self._reap, args=(running,), daemon=True).start()
+
+    @staticmethod
+    def _reap(processes):
+        for process in processes:
+            try:
+                try:
+                    process.wait(timeout=0.5)
+                except Exception:
+                    process.kill()
+                    process.wait(timeout=0.5)
             except Exception:
                 pass
 

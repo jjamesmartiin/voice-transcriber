@@ -689,6 +689,39 @@ def verify_model_digests(name, directory=None):
     return problems
 
 
+#: The Cohere files that are code, or name the code to import. It loads with
+#: ``trust_remote_code``, so these run as the user.
+_COHERE_CODE_FILES = (
+    "config.json", "processor_config.json", "preprocessor_config.json",
+    "tokenizer_config.json", "configuration_cohere_asr.py",
+    "modeling_cohere_asr.py", "processing_cohere_asr.py",
+    "tokenization_cohere_asr.py",
+)
+#: Earlier published copies still installed on machines. This tokenizer lacks
+#: only the faster ``convert_ids_to_tokens`` added later.
+_COHERE_ALSO_TRUSTED = {
+    "tokenization_cohere_asr.py": (
+        "6b3df3814b6604d0ba9f35e1d058b128937c7d404f6b9dc275d574e013f010b2",),
+}
+
+
+def untrusted_code_files(directory):
+    """Names of code-bearing model files that match no known-good hash."""
+    spec = get_spec("cohere")
+    changed = []
+    for fname in _COHERE_CODE_FILES:
+        path = os.path.join(directory, fname)
+        if not os.path.isfile(path):
+            continue  # loading reports a missing file itself
+        if _sha256_file(path) not in (spec.digests[fname],
+                                      *_COHERE_ALSO_TRUSTED.get(fname, ())):
+            changed.append(fname)
+    # Any other Python file could be imported by name.
+    changed += sorted(f for f in os.listdir(directory)
+                      if f.endswith(".py") and f not in _COHERE_CODE_FILES)
+    return changed
+
+
 def is_local_model_complete(directory=None):
     """Deprecated alias for ``is_model_complete("cohere", directory)``."""
     return is_model_complete("cohere", directory)

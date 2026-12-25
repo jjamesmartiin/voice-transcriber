@@ -333,6 +333,21 @@ def _load_model_once(target_id, dtype, local_files_only, device):
     model, processor = _optimize_cohere_runtime(model, processor)
     return model, processor
 
+def _refuse_changed_code(directory) -> None:
+    """Stop before running model code that is not the code this app shipped."""
+    if os.environ.get("VT_ALLOW_UNVERIFIED_MODEL", "").strip() == "1":
+        return
+    from voice_transcriber.model_download import untrusted_code_files
+
+    changed = untrusted_code_files(directory)
+    if changed:
+        raise RuntimeError(
+            f"Not loading the model: {', '.join(changed)} in '{directory}' "
+            "differ from the published files and would run as code. Delete that "
+            "folder to download it again, or set VT_ALLOW_UNVERIFIED_MODEL=1 if "
+            "you changed them yourself.")
+
+
 def _candidate_model_dirs() -> list[str]:
     """Directories searched for an installed Cohere snapshot, most specific first.
 
@@ -393,6 +408,8 @@ def load_model(model_id=MODEL_ID, revision=MODEL_REVISION, device="cpu"):
             f"Please place model files (model.safetensors, config.json, etc.) into '{target_dir}' "
             f"or set VT_MODEL_DIR to your model directory."
         )
+
+    _refuse_changed_code(local_path)
 
     # Prefer the resolved dtype; fall back to FP32 on CPU if BF16 load fails
     # (e.g. an unsupported op in the model code) so the app never breaks.

@@ -10,7 +10,8 @@
 ![Voice Transcriber Demo](docs/assets/vt-demo.gif)
 
 *The real app on CPU, with the live preview on. Recorded in a sandbox with a
-synthetic voice; recording is started by command rather than the hotkey
+synthetic voice; recording is started by command rather than the hotkey, and
+the typing is done by a stand-in tool
 ([how](tools/demo/record.sh)).*
 
 ### Why Voice Transcriber?
