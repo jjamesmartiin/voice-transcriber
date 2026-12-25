@@ -290,9 +290,10 @@ def check_clipboard_and_typing(plat: str) -> Dict[str, Any]:
         tools["ydotool"] = bool(shutil.which("ydotool"))
         tools["xdotool"] = bool(shutil.which("xdotool"))
         has_clipboard = tools["wl-copy"] or tools["xclip"]
-        # The app types through its own uinput keyboard; the tools are fallbacks.
+        # Typing goes through the app's own uinput keyboard. Without it the text
+        # stays on the clipboard, whatever other tools are installed.
         tools["uinput"] = os.access("/dev/uinput", os.R_OK | os.W_OK)
-        has_typing = tools["uinput"] or tools["ydotool"] or tools["xdotool"]
+        has_typing = tools["uinput"]
         return {
             "ok": has_clipboard,
             "has_clipboard": has_clipboard,
@@ -335,6 +336,7 @@ def check_model_weights() -> Dict[str, Any]:
         if model_dir.exists():
             size_mb = sum(f.stat().st_size for f in model_dir.glob("*") if f.is_file()) / (1024 * 1024)
 
+        setup = "scripts\\setup.bat" if os.name == "nt" else "./scripts/setup.sh"
         return {
             "ok": True,
             "cached": is_cached,
@@ -343,7 +345,7 @@ def check_model_weights() -> Dict[str, Any]:
             "message": (
                 f"Model weights verified ({size_mb:.1f} MB)"
                 if is_cached
-                else f"Weights not downloaded yet. Run setup ({'scripts\\setup.bat' if os.name == 'nt' else './scripts/setup.sh'}) or let VT auto-download on first launch to {model_dir}"
+                else f"Weights not downloaded yet. Run setup ({setup}) or let VT auto-download on first launch to {model_dir}"
             ),
         }
     except Exception as e:

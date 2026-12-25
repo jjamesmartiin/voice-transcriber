@@ -208,14 +208,12 @@ def check_system_deps() -> None:
         os.environ.get("XDG_SESSION_TYPE") == "wayland"
     missing: list[str] = []
     if wayland:
-        for tool, pkg in (("wl-copy", "wl-clipboard"), ("ydotool", "ydotool")):
+        for tool, pkg in (("wl-copy", "wl-clipboard"),):
             if not shutil.which(tool):
                 missing.append(pkg)
     else:
         if not (shutil.which("xclip") or shutil.which("xsel")):
             missing.append("xclip")
-        if not shutil.which("xdotool"):
-            missing.append("xdotool")
     if not missing:
         ok("Recommended system CLI utilities are available")
         return
@@ -298,15 +296,15 @@ def ensure_model(no_model: bool) -> None:
         ok(f"Model ready: {where}")
         return
     if no_model:
-        warn(f"No model and --no-model was passed. Drop weights in "
-             f"{REPO_ROOT / 'models'} to run offline.")
+        warn("No model and --no-model was passed. Drop weights in "
+             f"{where} to run offline.")
         return
     install = [py, str(dl)]
     if dest is not None:
         install += ["--dest", str(dest)]
     if sh(install) != 0:
         err("Model download failed. For an airgapped host, put a split bundle "
-            f"in {REPO_ROOT / 'models'}.")
+            f"in {where}.")
 
 
 def cmd_setup(args: list[str]) -> int:

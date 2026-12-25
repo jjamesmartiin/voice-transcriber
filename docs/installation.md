@@ -160,6 +160,7 @@ It also reports whether your **default microphone is muted**, which no other che
 
 ```bash
 ./scripts/run.sh doctor --fix     # Linux / macOS
+nix run github:jjamesmartiin/voice-transcriber -- doctor --fix   # Nix, no clone
 scripts\run.bat doctor --fix      # Windows (no PipeWire: reported as unchecked, not failed)
 ```
 

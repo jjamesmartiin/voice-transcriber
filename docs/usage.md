@@ -36,9 +36,6 @@ and `q`/`Esc`/`Ctrl+C` quit (which cancels an in-progress finalize). `,` and
 
 ### Push-to-talk bindings
 
-Where a command below starts with `python src/main.py`, `vt` does the same. On
-NixOS there is no `python` on the path.
-
 In these commands `vt` means your way of launching the app (install the command
 with `nix profile install github:jjamesmartiin/voice-transcriber`): `nix run . --`,
 `./scripts/run.sh`, `scripts\run.bat` or `./vt-x86_64.AppImage`. They talk to
@@ -136,7 +133,7 @@ theme and push-to-talk keys.</sub>
 
 ## 📝 Formatting Mode Presets
 
-Voice Transcriber supports 5 instant punctuation & formatting styles (switchable via `s` in the TUI or `python src/main.py punctuation <mode>`):
+Voice Transcriber supports 5 instant punctuation & formatting styles (switchable via `s` in the TUI or `vt punctuation <mode>`):
 
 | Preset | Switcher ID | Sample Output (`"Hey, how are you? I'm good."`) | Best For |
 | :--- | :--- | :--- | :--- |
@@ -158,13 +155,13 @@ feature.
 | :--- | :--- | :--- |
 | `meeting` | `off`, `on` | `off` |
 | `meeting_spill_minutes` | 1–240 | `10` |
-| `meeting_output_dir` | path | `meetings` (repo-local in a checkout; `<data-dir>/meetings/` in a packaged install) |
+| `meeting_output_dir` | path | `meetings` (repo-local for a source run; `<data-dir>/meetings/` under `nix run` or a packaged install) |
 | `meeting_output_format` | `text`, `json`, `markdown` | `text` |
 | `diarization` | `off`, `on` | `off` |
 | `diarization_speakers` | `auto`, `2`–`8` | `auto` |
 | `diarization_model` | registry name | `diarization` |
 
-Start and stop a capture with `python src/main.py meeting-start` / `meeting-stop`;
+Start and stop a capture with `vt meeting-start` / `meeting-stop`;
 `meeting-format`, `meeting-output` and `meeting-spill` set the rest. With
 `diarization: on`, the pass labels each turn with its speaker (`Speaker 1`,
 `Speaker 2`, …); `off` never loads the model and produces a single-speaker
@@ -173,13 +170,13 @@ on the settings modal in both frontends and in the config file.
 
 **Speaker names** are transcript metadata, not configuration: they are an ordered
 list you edit live on the meeting screen, or set without a TUI with
-`python src/main.py speakers "Alex, Priya, Sam"` (blank slots and speakers past
+`vt speakers "Alex, Priya, Sam"` (blank slots and speakers past
 the end of the list fall back to the readable `Speaker N` label). The map is read
 when the document is written, so a rename applies to the finished transcript;
 `status` reports it as `speakers`.
 
 Meeting transcripts land in a repo-local, gitignored `<repo>/meetings/` in a
-checkout (and `<data-dir>/meetings/` in a packaged install) by default; an
+source run (and `<data-dir>/meetings/` under `nix run` or a packaged install) by default; an
 absolute `meeting_output_dir` is used as-is, and
 `VT_MEETING_OUTPUT_DIR` always wins. See
 [`docs/meeting_mode.md`](meeting_mode.md).

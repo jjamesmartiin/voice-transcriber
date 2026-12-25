@@ -7,9 +7,9 @@
 Settings live in one of two places, depending on how the app was installed:
 
 * **Running the source from a git checkout** (`python src/main.py`, or the
-  native venv `./scripts/run.sh`) — `<repo>/config/config.yaml`. There is no config file
-  until the settings modal writes one (the settings modal is the only
-  configuration entry point); start from the annotated template:
+  native venv `./scripts/run.sh`) — `<repo>/config/config.yaml`. Copy the annotated
+  template first: without that file the app saves settings to the per-user data
+  directory instead.
   ```bash
   cp config/example-config/config.yaml.example config/config.yaml
   ```
@@ -73,7 +73,7 @@ key, including the ones not listed above (`primary_device_name`,
 > directory) is created automatically on the first launch, and `stats.json` is
 > gitignored wherever it lands. Point `VT_STATS_FILE` somewhere else, or delete
 > the file to start counting from zero. Read the totals with
-> `python src/main.py status` on any platform.
+> `vt status` on any platform.
 
 Options can also be changed live from the settings modal (`s`/`S`/`,` in the
 terminal), or programmatically via the [Control API](control_api.md).

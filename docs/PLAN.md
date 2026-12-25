@@ -147,16 +147,19 @@ transcript; whether live text showed is not confirmed.
 
 From a fresh-clone review. The app was not launched, so first run is unchecked.
 
-- [ ] **N1. Docs say typing needs `ydotool`/`xdotool`.** Linux types through its
-  own uinput keyboard; those are fallbacks. `doctor` suggests the same.
-- [ ] **N2. No NixOS or udev steps for a writable `/dev/uinput`.** Verify on a
+- [x] **N1. Docs said typing needs `ydotool`/`xdotool`.** Docs and `doctor`
+  corrected; re-checked by the reviewer.
+- [ ] **N2. NixOS and udev steps for `/dev/uinput`.** Written; not tried on a
   clean machine.
-- [ ] **N3. Nix `setup` and `run` may use different model folders** (two ~2.8 GB
-  downloads). From reading only.
-- [ ] **N4. Under `nix run`, the repo's `config/` and dictionary are not used**,
-  contrary to `configuration.md`. Dictionary path checked by the reviewer.
+- [x] **N3. Setup never downloaded or verified the model** (the script it called
+  did nothing). Fixed with a test. Nix setup also now uses the same folder as
+  `nix run`. A real download through setup has not been run.
+- [x] **N4. Docs said `nix run` uses the clone's config and dictionary.**
+  Corrected.
 - [ ] **N5. Smaller:** bare `python` commands fail on NixOS; `vt` is used before
   it is explained and has no install line; `github:` users get `./scripts/`
   fixes; flakes not explained; no start-at-login or keyboard-layout notes;
   `live_preview` and `final_pass` missing from README and configuration docs;
   Linux `doctor` mentions `setup.bat`.
+- [ ] **N6.** An inherited `LD_LIBRARY_PATH` with a newer alsa-lib breaks audio in
+  the Nix build.

@@ -10,7 +10,7 @@ download). An opt-in **Parakeet** backend is also registered (select it with
 `model_backend: parakeet`; see [`docs/asr-bakeoff.md`](asr-bakeoff.md) for
 the trade-off). Acquisition order for Cohere:
 
-1. A local copy under `models/cohere/` (repo checkout) or `VT_MODEL_DIR`.
+1. A local copy under `VT_MODEL_DIR`, `models/cohere/` (source run from a checkout) or the per-user data dir (`nix run`, packaged installs).
 2. A per-user install dir (`%LOCALAPPDATA%\vt\models\cohere` on Windows,
    `~/.local/share/vt/models/cohere` elsewhere, or `$XDG_DATA_HOME/vt`).
 3. **Auto-download of the Apache-2.0 GitHub release asset** — no Hugging Face
@@ -127,7 +127,7 @@ run from a checkout or override a path:
 | `dictation-history/` | opt-in FLAC audio and transcript/correction pairs | saved dictation dataset |
 
 **Dictation history is off by default.** Enable **Data: Dictation History** in
-Settings, or run `python src/main.py history on` with the engine running.
+Settings, or run `vt history on` with the engine running.
 `history off` stops saving future captures; it does not erase existing records.
 The setting is saved per user. It is separate from diagnostic debug logging.
 

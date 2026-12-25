@@ -44,8 +44,8 @@ shipped as a self-contained PyInstaller `.exe`. The AppImage and venv
 - **Check the machine first:** `vt doctor`, after setting up the
   [Linux permissions](platforms/linux/README.md#prerequisites).
 - **Keep it running:** the app lives in its terminal, and closing that window
-  quits it. Use a spare window or a `tmux` session. There is no built-in
-  start-at-login.
+  quits it. Use a spare window or a `tmux` session. On Linux there is no
+  built-in start-at-login.
 - **See words as you speak (Linux):** turn on *Display: Live Preview* in
   settings (`s`), or `vt live-preview on`. It is newer than release v1.5.0, so
   run from source or `nix run github:…` to get it.
@@ -69,7 +69,7 @@ If it does not do that, it is almost always one of these — each has a one-line
 | Recording works, nothing is typed | No permission to type | Linux: get write access to `/dev/uinput` ([how](platforms/linux/README.md#prerequisites)). macOS: allow **Accessibility**. The text is still on the clipboard, so `Ctrl`/`Cmd+V` works meanwhile. |
 | Records silence | The default microphone is muted | `vt doctor --fix` (from a clone: `./scripts/run.sh doctor --fix`; Windows: `scripts\run.bat doctor --fix`). |
 | `vt …` says *no running Voice Transcriber* | Every verb except `help` and `doctor` talks to a **running** engine | Start the app first, or point `VT_CONTROL_SOCKET` at the instance you mean. |
-| First launch appears stuck | It is downloading the weights | Watch the progress line; `VT_AUTO_DOWNLOAD_MODEL=0` plus a local `models/cohere/` skips it. |
+| First launch appears stuck | It is downloading the weights | Watch the progress line; `VT_AUTO_DOWNLOAD_MODEL=0` plus a local copy of the model (`models/cohere/` for a source run, `~/.local/share/vt/models/cohere/` for `nix run`) skips it. |
 | Garbled glyphs in the terminal | The console cannot encode the emoji/box drawing | It degrades to ASCII on its own; `VT_ASCII=1` forces it. |
 
 `doctor` on its own (no `--fix`) checks microphones, permissions, hardware
