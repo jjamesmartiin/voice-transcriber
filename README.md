@@ -23,6 +23,17 @@ the typing is done by a stand-in tool
 - **Direct OS Keystroke Injection**: Types natively into any focused window across Linux (a `uinput` virtual keyboard on Wayland and X11), Windows (Win32 `SendInput`), and macOS.
 - **Ratatui Terminal REPL**: High-performance inline Rust TUI with live status, all-time time-saved tracking, and simultaneous multi-device microphone VU metering.
 
+## Download
+
+| You have | Get |
+| :--- | :--- |
+| Windows 10/11 | [**Installer**](https://github.com/jjamesmartiin/voice-transcriber/releases/latest/download/VoiceTranscriber-windows-x86_64-setup.exe) (or the [portable zip](https://github.com/jjamesmartiin/voice-transcriber/releases/latest/download/VoiceTranscriber-windows-x86_64.zip)) |
+| Linux x86_64 | [**AppImage**](https://github.com/jjamesmartiin/voice-transcriber/releases/latest/download/vt-x86_64.AppImage), or `nix run` (below) |
+| macOS | No download yet: `nix run` or a source checkout (below) |
+
+The app fetches its model files itself on first launch, so there is nothing to
+download from the *Model files* entry on the releases page.
+
 ## ⚡ 30-Second Quickstart
 
 **Nix is the primary tier.** One command builds and runs the whole stack —
@@ -58,7 +69,7 @@ shipped as a self-contained PyInstaller `.exe`. The AppImage and venv
 
 ## 🚦 Your First Run, and When Something Doesn't Work
 
-1. Launch it. On Windows a small window asks first: **Download now** (the
+1. Launch it. On Windows (builds newer than v1.5.0) a small window asks first: **Download now** (the
    ~2.9 GB of weights, once — minutes on a fast line), or **I already have the
    files…** to install from a folder you already have. Linux/macOS show the
    download as a progress line in the terminal instead. Everything after that

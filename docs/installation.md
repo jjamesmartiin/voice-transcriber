@@ -80,7 +80,7 @@ On NixOS this is the only path with working ALSA out of the box (the AppImage's
 bundled ALSA has no `/usr/share/alsa/alsa.conf`).
 
 **Alternative: the AppImage — no Nix, no Python, no setup.** Grab
-`vt-x86_64.AppImage` from the [releases page](https://github.com/jjamesmartiin/voice-transcriber/releases),
+`vt-x86_64.AppImage` from the [latest release](https://github.com/jjamesmartiin/voice-transcriber/releases/latest),
 `chmod +x` it, and run it. It bundles Python, PyTorch and the clipboard tools,
 so it works on glibc **x86_64** distros where unprivileged user namespaces are
 allowed (some Ubuntu 24.04+ hosts restrict them via AppArmor; see the AppImage

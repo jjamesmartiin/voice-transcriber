@@ -31,12 +31,13 @@ PREREQUISITES_TAG = "PREREQUISITES"
 #: (``scripts/publish_model_bundle.sh`` and ``scripts/publish_llama_server_bundle.sh``)
 #: create it if it is missing and read these back out, so whichever runs first
 #: produces the same entry instead of one named after itself.
-PREREQUISITES_TITLE = "Prerequisites (model weights and formatter backend)"
+PREREQUISITES_TITLE = "Model files (the app downloads these itself)"
 
 #: One paragraph, deliberately without newlines: the publishers read it back
 #: through a shell ``read``, so an embedded newline would arrive truncated.
 PREREQUISITES_NOTES = (
-    "Everything a first run needs besides the app itself: the ASR weights, and "
+    "You do not need to download anything here: get the app from the latest "
+    "release, and it fetches these files itself. This holds everything a first run needs besides the app itself: the ASR weights, and "
     "the optional formatter's weights and pinned llama-server backend. Not an "
     "app release: this one tag hosts prerequisites for every app version, so a "
     "new app release re-uploads nothing and a model revision adds assets here "

@@ -132,6 +132,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.inputs.tag_name || github.ref }}
+
       - name: Ensure a private draft exists for the tag
         env:
           TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
@@ -144,7 +149,8 @@ jobs:
             fi
             echo "Reusing existing draft release $TAG"
           else
-            gh release create "$TAG" --draft --title "Voice Transcriber $TAG" --notes "Release $TAG"
+            sed "s/__TAG__/$TAG/g" .github/release-notes.md > notes.md
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Voice Transcriber $TAG" --notes-file notes.md
           fi
 
   appimage:

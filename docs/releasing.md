@@ -79,7 +79,7 @@ python -m pytest tests/shared/test_version_consistency.py
 `.github/workflows/release.yml` triggers on any pushed tag matching `v*`:
 
 0. **Gates**: `gate-tests` (Linux Nix shared+Linux tests plus tag/version validation), `gate-tests-windows`, and `gate-tests-macos` all check out the tag ref. Every build job depends on all three gates; a red test or mismatched tag stops before any asset is uploaded. All checkouts use the release tag ref, so a manual `workflow_dispatch` builds the tag it names rather than the dispatch branch.
-1. **Draft (`ubuntu-latest`)**: `create-draft` creates (or reuses) a **draft** GitHub Release and fails if the tag is already public.
+1. **Draft (`ubuntu-latest`)**: `create-draft` creates (or reuses) a **draft** GitHub Release, titled `Voice Transcriber vX.Y.Z` with the download guide from `.github/release-notes.md` as its body, and fails if the tag is already public.
 2. **Linux AppImage job (`ubuntu-latest`)**: installs Nix, runs the pinned `nix bundle` → `vt-x86_64.AppImage`, smoke-tests `help --json` with `--appimage-extract-and-run`, generates `REQUIREMENTS.txt`, and uploads both with `gh release upload` to the draft.
 3. **Windows Standalone ZIP job (`windows-latest`)**: installs dependencies, executes `platforms/windows/build_offline.py --no-model`, zips `dist/VoiceTranscriber` → `VoiceTranscriber-windows-x86_64.zip`, compiles `platforms/windows/installer.iss` with the preinstalled `ISCC.exe` → `VoiceTranscriber-windows-x86_64-setup.exe`, and uploads both to the draft.
 4. **Checksum job (`ubuntu-latest`)**: `checksums` needs `[appimage, windows-exe]`, downloads the three binaries from the draft, writes `SHA256SUMS.txt`, verifies it with `sha256sum -c`, and uploads it to the draft.
@@ -517,7 +517,7 @@ the tag is not declared in either module that needs it):
 
 ```python
 PREREQUISITES_TAG    = "PREREQUISITES"
-PREREQUISITES_TITLE  = "Prerequisites (model weights and formatter backend)"
+PREREQUISITES_TITLE  = "Model files (the app downloads these itself)"
 ```
 
 and in `src/voice_transcriber/model_download.py`, per spec:
