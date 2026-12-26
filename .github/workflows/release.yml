@@ -181,6 +181,11 @@ jobs:
           mv "$appimage" vt-x86_64.AppImage
           ls -lh vt-x86_64.AppImage
 
+      # ubuntu-latest blocks unprivileged user namespaces through AppArmor, which
+      # the AppImage runtime needs. Lift it on this throwaway runner only.
+      - name: Allow user namespaces for the smoke test
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Smoke-test the AppImage entry point
         run: |
           ./vt-x86_64.AppImage --appimage-extract-and-run help --json > help.json
