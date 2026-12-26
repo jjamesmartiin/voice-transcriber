@@ -15,8 +15,15 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-26
+
+First published release since 1.5.0, so it also carries everything under 1.5.1.
+
 ### Added
 
+- Windows: a first-run window offers to download the model files, or to install
+  them from a folder you already have.
+- Networking, Linux and sysadmin terms in the shipped dictionary.
 - Live preview (`live-preview on`, Linux, off by default): the recording box
   shows the words as you speak.
 - Opt-in dictation history (audio and transcript pairs), off by default.
@@ -144,9 +151,16 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 - `setup` now checks for and downloads the model; before, it did neither.
 - Audio no longer breaks in the Nix build when another shell's library path is
   inherited.
+- The shipped dictionary no longer rewrites ordinary speech, and unedited
+  installed copies of it now update.
+- URLs and paths are kept whole, and pauses no longer leave stray punctuation.
+- Held keys no longer turn typed text into shortcuts: after 3 seconds the text is
+  left on the clipboard instead. A typing timeout no longer types it twice.
+- A lost mouse button release no longer leaves the button stuck.
 
 ### Security
 
+- Dictated text is no longer passed to typing tools in process arguments.
 - Model code files are checked against known hashes before they are loaded.
 - The control API drops a silent connection after 2 seconds.
 
@@ -912,7 +926,8 @@ First tagged release: offline Cohere ASR, global `Alt+Shift` push-to-talk with a
 hands-free latch, streaming VAD, the English post-processor, and text injection
 on Linux.
 
-[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.3...v1.4.4
 [1.4.3]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.2...v1.4.3

@@ -64,12 +64,11 @@ shipped as a self-contained PyInstaller `.exe`. The AppImage and venv
   quits it. Use a spare window or a `tmux` session. On Linux there is no
   built-in start-at-login.
 - **See words as you speak (Linux):** turn on *Display: Live Preview* in
-  settings (`s`), or `vt live-preview on`. It is newer than release v1.5.0, so
-  run from source or `nix run github:…` to get it.
+  settings (`s`), or `vt live-preview on`.
 
 ## 🚦 Your First Run, and When Something Doesn't Work
 
-1. Launch it. On Windows (builds newer than v1.5.0) a small window asks first: **Download now** (the
+1. Launch it. On Windows a small window asks first: **Download now** (the
    ~2.9 GB of weights, once — minutes on a fast line), or **I already have the
    files…** to install from a folder you already have. Linux/macOS show the
    download as a progress line in the terminal instead. Everything after that

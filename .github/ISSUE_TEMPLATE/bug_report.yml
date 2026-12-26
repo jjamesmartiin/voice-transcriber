@@ -45,7 +45,7 @@ body:
     attributes:
       label: Version
       description: The release tag, or the commit you built from.
-      placeholder: v1.5.1
+      placeholder: v1.6.0
     validations:
       required: true
 
