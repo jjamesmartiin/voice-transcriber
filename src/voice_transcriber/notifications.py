@@ -21,6 +21,8 @@ import html
 import importlib.util
 import logging
 
+from voice_transcriber import visualizer
+
 # Setup logger for this module
 logger = logging.getLogger(__name__)
 
@@ -114,29 +116,42 @@ class VisualNotification:
             logger.warning("Live preview closed unexpectedly; showing the plain box")
             self._create_overlay("RECORDING", "#ff4444", persistent=True)
 
-    def _open_preview(self):
+    def update_level(self, frame):
+        """Note one block's loudness. Called on the audio thread: never blocks."""
+        samples = frame.ravel()
+        if samples.size:
+            samples = samples - samples.mean()  # some mics sit off zero
+            self._level = visualizer.level_from_rms(
+                float(samples.dot(samples) / samples.size) ** 0.5)
+
+    def _open_preview(self, style="off"):
         script = (f"import sys; sys.path[:0] = {[os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]!r}; "
                   "from voice_transcriber.preview_window import main; main()")
-        process = subprocess.Popen([sys.executable, '-c', script], stdin=subprocess.PIPE,
+        self._level = 0.0
+        process = subprocess.Popen([sys.executable, '-c', script, style], stdin=subprocess.PIPE,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with self._overlay_lock:
             self.overlay_processes.append(process)
 
         # A stuck child must not stall transcription, so only this thread writes.
         def feed():
-            sent = ''
+            sent, sent_level = '', None
+            animate = style != "off"
             while process.poll() is None:
-                self._preview_ready.wait(0.2)
+                self._preview_ready.wait(0.033 if animate else 0.2)
                 self._preview_ready.clear()
-                text = self._preview_text
-                if text == sent:
+                text, level = self._preview_text, self._level
+                lines = [] if text == sent else [text]
+                if animate and level != sent_level:
+                    lines.append(round(level, 3))
+                if not lines:
                     continue
                 try:
-                    process.stdin.write((json.dumps(text) + "\n").encode())
+                    process.stdin.write("".join(json.dumps(v) + "\n" for v in lines).encode())
                     process.stdin.flush()
                 except (OSError, ValueError):
                     break
-                sent = text
+                sent, sent_level = text, level
             process.wait()
             self._preview_died(process)
 
@@ -151,7 +166,7 @@ class VisualNotification:
             except Exception:
                 pass
 
-    def show_recording(self, text="RECORDING", preview=False):
+    def show_recording(self, text="RECORDING", preview=False, visualizer_style="off"):
         """Show a recording notification."""
         if self.active and not self.tui:
             return
@@ -169,9 +184,11 @@ class VisualNotification:
 
         self._cleanup_overlays()  # an earlier "COMPLETED" box would cover this one
         opened = False
-        if preview and TKINTER_AVAILABLE:
+        if (preview or visualizer_style != "off") and TKINTER_AVAILABLE:
             try:
-                self._open_preview()
+                if not preview:
+                    self._preview_text = ''
+                self._open_preview(visualizer_style)
                 opened = True
             except OSError as e:
                 logger.warning("Live preview could not open: %s", e)

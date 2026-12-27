@@ -179,6 +179,9 @@ final_pass: "auto"
 # while recording. "off" or "on".
 live_preview: "off"
 
+# Animate the recording box with your voice (Linux): "off", "wave", "bars" or "pulse".
+visualizer: "off"
+
 # On-Device Formatter (optional local language model)
 # An optional second pass that rewrites the cleaned transcript the way a cloud
 # dictation product would: casing fixed, false starts resolved, spoken lists

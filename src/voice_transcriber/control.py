@@ -152,6 +152,7 @@ VERBS: dict[str, dict] = {
             "state", "recording", "device", "model", "muted", "output_mode",
             "command_mode",
             "dictation_history", "history_error", "final_pass", "live_preview",
+            "visualizer",
             "number_mode", "punctuation_mode", "structure_mode",
             "structure_setting", "cleanup_mode", "formatter", "formatter_setting",
             "formatter_model", "formatter_style", "formatter_context",
@@ -311,6 +312,13 @@ VERBS: dict[str, dict] = {
         "choices": ["off", "on"],
         "required": True,
         "returns": ["live_preview"],
+    },
+    "visualizer": {
+        "summary": "Animate the recording box with your voice (Linux, off by default)",
+        "value": "state",
+        "choices": ["off", "wave", "bars", "pulse"],
+        "required": True,
+        "returns": ["visualizer"],
     },
     "final-pass": {
         "summary": "Re-transcribe the whole recording on release (auto: with a GPU, else only re-check pauses)",

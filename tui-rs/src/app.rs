@@ -191,6 +191,7 @@ pub struct App {
     pub dictation_history: String,
     pub final_pass: String,
     pub live_preview: String,
+    pub visualizer: String,
     /// Configured formatter backend identifier (e.g. "s1-mini").
     pub formatter_model: String,
     /// Configured formatter writing style ("casual"/"semi-casual"/"semi-formal"/"formal").
@@ -291,6 +292,7 @@ impl App {
             dictation_history: "off".to_string(),
             final_pass: "auto".to_string(),
             live_preview: "off".to_string(),
+            visualizer: "off".to_string(),
             // `s1-mini` is the shipped *model* name, matching Python's default.
             // It is not a backend: the backend axis is separate (the
             // `llama-server` runtime) and was split from the model when the
@@ -679,6 +681,7 @@ impl App {
                 dictation_history,
                 final_pass,
                 live_preview,
+                visualizer,
                 formatter_model,
                 formatter_style,
                 formatter_context,
@@ -710,6 +713,9 @@ impl App {
                 }
                 if let Some(value) = live_preview {
                     self.live_preview = value;
+                }
+                if let Some(value) = visualizer {
+                    self.visualizer = value;
                 }
                 if let Some(value) = final_pass {
                     self.final_pass = value;

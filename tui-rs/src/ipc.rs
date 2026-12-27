@@ -153,6 +153,8 @@ pub enum Wire {
         #[serde(default)]
         final_pass: Option<String>,
         live_preview: Option<String>,
+        #[serde(default)]
+        visualizer: Option<String>,
         /// Configured formatter backend identifier, e.g. "s1-mini".
         #[serde(default)]
         formatter_model: Option<String>,
@@ -266,6 +268,7 @@ fn parse_cfg_tolerant(map: serde_json::Map<String, serde_json::Value>) -> Wire {
         dictation_history: map.get("dictation_history").and_then(|v| v.as_str().map(String::from)),
         final_pass: map.get("final_pass").and_then(|v| v.as_str().map(String::from)),
         live_preview: map.get("live_preview").and_then(|v| v.as_str().map(String::from)),
+        visualizer: map.get("visualizer").and_then(|v| v.as_str().map(String::from)),
         mic: map.get("mic").and_then(|v| v.as_str().map(String::from)),
         secondary: map.get("secondary").and_then(|v| v.as_str().map(String::from)),
         backend: map.get("backend").and_then(|v| v.as_str().map(String::from)),

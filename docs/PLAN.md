@@ -117,6 +117,11 @@ Also open:
   apply where wanted. Name it apart from the existing mode presets. The personal
   dictionary applies on top of any choice.
 
+- [ ] **F4. Voice visualizer in the recording box.** Built 2026-12-27: `wave`,
+  `bars`, `pulse` (Linux, off by default). Unit tests, and the box screenshotted
+  on a virtual screen. The user tried `pulse` with their microphone and likes
+  it. `wave` and `bars` have not been judged live.
+
 ## Decided 2026-12-24
 
 - [x] **D1. Short real phrases were deleted.** "Thank you.", "Thanks.", "Bye."

@@ -396,6 +396,7 @@ settings modal would. See
 | `hotkey` | command | `list` (default), `keys`, `add <chord>`, `remove <chord>`, `reset` |
 | `mute` | state | `on`, `off` (omit to toggle) |
 | `wpm` | words-per-minute | Integer WPM, e.g. `40`, `60`, `80` (omit to cycle presets) |
+| `visualizer` | `off`, `wave`, `bars`, `pulse` | Animates the recording box with your voice (Linux). Returns `visualizer` |
 | `live-preview` | `off`, `on` | Shows words in the recording box while you speak (Linux). Returns `live_preview` |
 | `final-pass` | `auto`, `on`, `off` | Transcribes the whole recording again on release. Returns `final_pass` |
 | `formatter` | `off`, `on` | Enables the on-device formatter. Returns `formatter` and `formatter_setting` |

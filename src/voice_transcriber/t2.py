@@ -234,6 +234,7 @@ FORMATTER = "off"
 DICTATION_HISTORY = "off"
 FINAL_PASS = "auto"
 LIVE_PREVIEW = "off"
+VISUALIZER = "off"
 FINAL_PASS_MODES = ["auto", "on", "off"]
 MIDDLE_CLICK_LATCH_ENABLED = False
 FORMATTER_MODES = ["off", "on"]
@@ -301,6 +302,7 @@ DEFAULT_SETTINGS = {
     'DICTATION_HISTORY': "off",
     'FINAL_PASS': "auto",
     'LIVE_PREVIEW': "off",
+    'VISUALIZER': "off",
     'MIDDLE_CLICK_LATCH_ENABLED': False,
     'FORMATTER_MODEL': "s1-mini",
     'FORMATTER_STYLE': "semi-formal",
@@ -1333,8 +1335,10 @@ def load_audio_config(file_path=None):
     global DICTATION_HISTORY
     global FINAL_PASS
     global LIVE_PREVIEW
+    global VISUALIZER
     FINAL_PASS = "auto"
     LIVE_PREVIEW = "off"
+    VISUALIZER = "off"
     global MIDDLE_CLICK_LATCH_ENABLED
     MIDDLE_CLICK_LATCH_ENABLED = False
     DICTATION_HISTORY = "off"
@@ -1422,6 +1426,8 @@ def load_audio_config(file_path=None):
             DICTATION_HISTORY = "on" if config.get('dictation_history') == "on" else "off"
             # YAML reads a bare on/off as a boolean.
             LIVE_PREVIEW = "on" if config.get('live_preview') in ("on", True) else "off"
+            VISUALIZER = (config.get('visualizer') if config.get('visualizer') in VISUALIZER_CHOICES
+                          else "off")
             raw_pass = config.get('final_pass', 'auto')
             raw_pass = {True: "on", False: "off"}.get(raw_pass, raw_pass)
             FINAL_PASS = raw_pass if raw_pass in FINAL_PASS_MODES else "auto"
@@ -1649,6 +1655,7 @@ def _write_audio_config():
             'dictation_history': DICTATION_HISTORY,
             'final_pass': FINAL_PASS,
             'live_preview': LIVE_PREVIEW,
+            'visualizer': VISUALIZER,
             'formatter_model': FORMATTER_MODEL,
             'formatter_style': FORMATTER_STYLE,
             'formatter_context': FORMATTER_CONTEXT,
@@ -2295,6 +2302,7 @@ def get_live_preview() -> str:
 
 def set_live_preview(value) -> str:
     global LIVE_PREVIEW
+    global VISUALIZER
     value = str(value).strip().lower()
     if value not in ("off", "on"):
         raise ValueError("live preview must be off or on")
@@ -2305,6 +2313,36 @@ def set_live_preview(value) -> str:
 
 def toggle_live_preview() -> str:
     return set_live_preview("off" if LIVE_PREVIEW == "on" else "on")
+
+
+VISUALIZER_CHOICES = ("off", "wave", "bars", "pulse")
+
+
+def visualizer_setting_state(value):
+    if value == "off":
+        return "Off: plain recording box", "[OFF]", "dim white"
+    described = {"wave": "a scrolling waveform", "bars": "equaliser bars",
+                 "pulse": "a pulsing beam"}[value]
+    return f"Moves with your voice: {described} (Linux)", f"[{value.upper()}]", "green"
+
+
+def get_visualizer() -> str:
+    return VISUALIZER
+
+
+def set_visualizer(value) -> str:
+    global VISUALIZER
+    value = str(value).strip().lower()
+    if value not in VISUALIZER_CHOICES:
+        raise ValueError("visualizer must be off, wave, bars or pulse")
+    VISUALIZER = value
+    save_audio_config()
+    return value
+
+
+def cycle_visualizer() -> str:
+    following = (VISUALIZER_CHOICES.index(VISUALIZER) + 1) % len(VISUALIZER_CHOICES)
+    return set_visualizer(VISUALIZER_CHOICES[following])
 
 
 def final_pass_setting_state(value):
@@ -3622,7 +3660,7 @@ def select_settings_picker():
             OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE,
             NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM,
             PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, FORMATTER,
-            DICTATION_HISTORY, FINAL_PASS, LIVE_PREVIEW,
+            DICTATION_HISTORY, FINAL_PASS, LIVE_PREVIEW, VISUALIZER,
             FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, MEETING,
             MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS,
             DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT,
@@ -3657,6 +3695,12 @@ def select_settings_picker():
             "icon": "•",
             "title": "Display: Live Preview",
             "keywords": "live preview transcript overlay words while recording streaming box",
+        },
+        {
+            "id": "visualizer",
+            "icon": "•",
+            "title": "Display: Visualizer",
+            "keywords": "audio visualizer waveform bars pulse voice level animation recording box",
         },
         {
             "id": "final_pass",
@@ -3851,6 +3895,8 @@ def select_settings_picker():
             return dictation_history_setting_state(DICTATION_HISTORY)
         elif item_id == "live_preview":
             return live_preview_setting_state(LIVE_PREVIEW)
+        elif item_id == "visualizer":
+            return visualizer_setting_state(VISUALIZER)
         elif item_id == "final_pass":
             return final_pass_setting_state(FINAL_PASS)
         elif item_id in ("preset", "punctuation_mode"):
@@ -4176,6 +4222,8 @@ def select_settings_picker():
                     toggle_dictation_history()
                 elif item_id == "live_preview":
                     toggle_live_preview()
+                elif item_id == "visualizer":
+                    cycle_visualizer()
                 elif item_id == "final_pass":
                     cycle_final_pass()
                 elif item_id == "formatter":

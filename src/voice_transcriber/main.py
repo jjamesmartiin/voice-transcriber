@@ -363,6 +363,7 @@ class SimpleVoiceTranscriber:
             dictation_history=t2.get_dictation_history(),
             final_pass=t2.get_final_pass(),
             live_preview=t2.get_live_preview(),
+            visualizer=t2.get_visualizer(),
             formatter_model=getattr(t2, 'get_formatter_model', lambda: 's1-mini')(),
             formatter_style=getattr(t2, 'get_formatter_style', lambda: 'semi-formal')(),
             formatter_context=getattr(t2, 'get_formatter_context', lambda: 'general')(),
@@ -432,6 +433,7 @@ class SimpleVoiceTranscriber:
         self.tui.on_toggle_dictation_history = self._on_tui_toggle_dictation_history
         self.tui.on_cycle_final_pass = self._on_tui_cycle_final_pass
         self.tui.on_toggle_live_preview = self._on_tui_toggle_live_preview
+        self.tui.on_cycle_visualizer = self._on_tui_cycle_visualizer
         self.tui.on_cycle_formatter_model = self._on_tui_cycle_formatter_model
         self.tui.on_cycle_formatter_style = self._on_tui_cycle_formatter_style
         self.tui.on_cycle_formatter_context = self._on_tui_cycle_formatter_context
@@ -1067,6 +1069,10 @@ class SimpleVoiceTranscriber:
         t2.toggle_live_preview()
         self._sync_tui_state()
 
+    def _on_tui_cycle_visualizer(self):
+        t2.cycle_visualizer()
+        self._sync_tui_state()
+
     def _on_tui_cycle_final_pass(self):
         t2.cycle_final_pass()
         self._sync_tui_state()
@@ -1579,10 +1585,10 @@ class SimpleVoiceTranscriber:
         # Update notification (outside the state lock; a UI hiccup must not
         # leave the recording state held)
         try:
-            if preview:
-                self.visual_notification.show_recording(preview=True)
-            else:
-                self.visual_notification.show_recording()
+            box = {"preview": True} if preview else {}
+            if t2.get_visualizer() != "off" and hasattr(self.visual_notification, "update_level"):
+                box["visualizer_style"] = t2.get_visualizer()
+            self.visual_notification.show_recording(**box)
         except Exception:
             pass
 
@@ -1678,6 +1684,14 @@ class SimpleVoiceTranscriber:
         batcher = capture['batcher'] if capture is not None else getattr(self, "micro_batcher", None)
         try:
             cb = batcher.feed_audio if batcher and hasattr(batcher, 'feed_audio') else None
+            notification = getattr(self, "visual_notification", None)
+            if t2.get_visualizer() != "off" and hasattr(notification, "update_level"):
+                feed = cb
+
+                def cb(frame):
+                    if feed:
+                        feed(frame)
+                    notification.update_level(frame)
             frames = record_audio_stream(
                 stream_callback=cb,
                 stop_event=stop_event if stop_event is not None else self.stop_event,
@@ -2085,6 +2099,7 @@ class SimpleVoiceTranscriber:
             "dictation_history": t2.get_dictation_history(),
             "final_pass": t2.get_final_pass(),
             "live_preview": t2.get_live_preview(),
+            "visualizer": t2.get_visualizer(),
             "history_error": getattr(getattr(self, "history_writer", None), "last_error", None),
             "number_mode": getattr(t2, "NUMBER_MODE", "auto"),
             "punctuation_mode": getattr(t2, "PUNCTUATION_MODE", "full"),
@@ -2623,6 +2638,12 @@ class SimpleVoiceTranscriber:
         if verb == "live-preview":
             need_value()
             t2.set_live_preview(value)
+            self._sync_tui_state()
+            return self._control_status(verb)
+
+        if verb == "visualizer":
+            need_value()
+            t2.set_visualizer(value)
             self._sync_tui_state()
             return self._control_status(verb)
 

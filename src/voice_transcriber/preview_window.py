@@ -1,7 +1,9 @@
 """The live preview box: recording indicator plus the words heard so far.
 
-Runs as its own process. Each stdin line is a JSON string holding the whole
-running transcript. It follows the newest words unless the user has scrolled up.
+Runs as its own process. Each stdin line is JSON: a string holds the whole
+running transcript, a number is the current microphone level for the visualizer
+named in the first argument. The text follows the newest words unless the user
+has scrolled up.
 """
 
 import json
@@ -15,8 +17,13 @@ WIDTH, BAR_HEIGHT, TEXT_HEIGHT = 440, 60, 150  # text height is approximate
 
 
 def main():
+    import collections
     import tkinter as tk
     from tkinter import font as tkfont
+
+    from voice_transcriber import visualizer
+    style = sys.argv[1] if len(sys.argv) > 1 else "off"
+    levels = collections.deque([0.0] * visualizer.HISTORY, maxlen=visualizer.HISTORY)
 
     root = tk.Tk()
     root.title("Voice Transcriber preview")
@@ -54,8 +61,26 @@ def main():
     edge.pack(fill='both', expand=True)
     ring = tk.Frame(edge, bg='#333333')
     ring.pack(fill='both', expand=True, padx=1, pady=1)
-    tk.Label(ring, text="RECORDING", bg='#ff6666', fg='white',
-             font=('Arial', 12)).pack(fill='both', expand=True, padx=2, pady=2)
+    canvas = None
+    if style in visualizer.STYLES:
+        canvas = tk.Canvas(ring, bg='#ff6666', highlightthickness=0, borderwidth=0)
+        canvas.pack(fill='both', expand=True, padx=2, pady=2)
+    else:
+        tk.Label(ring, text="RECORDING", bg='#ff6666', fg='white',
+                 font=('Arial', 12)).pack(fill='both', expand=True, padx=2, pady=2)
+
+    def draw(tick):
+        w, h = canvas.winfo_width(), canvas.winfo_height()
+        if w < 2:
+            return
+        canvas.delete('all')
+        for kind, coords, colour in visualizer.shapes(style, list(levels), tick, w, h):
+            paint = canvas.create_polygon if kind == "polygon" else canvas.create_rectangle
+            paint(*coords, fill=colour, outline='')
+        # The ceiling: a full-volume shape reaches this line.
+        canvas.create_rectangle(3, 2, w - 4, h - 3, outline='#ffd6d6', dash=(3, 4))
+        canvas.create_text(w / 2, h / 2, text="RECORDING", fill='white',
+                           font=('Arial', 12, 'bold'))
     body = tk.Frame(root, bg='#1e1e1e')
     text = tk.Text(body, bg='#1e1e1e', fg='#eeeeee', font=text_font,
                    wrap='word', borderwidth=0, highlightthickness=0,
@@ -81,17 +106,25 @@ def main():
 
     threading.Thread(target=read, daemon=True).start()
 
-    def poll():
-        line = None
+    def poll(tick=0):
+        words, level = None, None
         try:
             while True:
                 line = updates.get_nowait()
                 if line is None:  # the engine is gone
                     root.destroy()
                     return
+                value = json.loads(line)
+                if isinstance(value, str):
+                    words = value
+                else:
+                    level = value
         except queue.Empty:
             pass
-        if line and json.loads(line):
+        if canvas is not None:
+            levels.append(level if level is not None else levels[-1])
+            draw(tick)
+        if words:
             if not body.winfo_manager():
                 body.pack(fill='both', expand=True, padx=2, pady=(0, 2))
                 place(WIDTH, full_height)
@@ -99,14 +132,14 @@ def main():
             position = text.yview()[0]
             text.configure(state='normal')
             text.delete('1.0', 'end')
-            text.insert('end', json.loads(line))
+            text.insert('end', words)
             text.configure(state='disabled')
             text.update_idletasks()
             if following:
                 text.see('end')
             else:
                 text.yview_moveto(position)
-        root.after(100, poll)
+        root.after(100 if canvas is None else 33, poll, tick + 1)
 
     poll()
     root.mainloop()

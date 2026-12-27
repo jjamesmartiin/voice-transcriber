@@ -44,6 +44,7 @@ pub enum SettingKind {
     FormatterModel,
     DictationHistory,
     LivePreview,
+    Visualizer,
     FinalPass,
     FormatterStyle,
     FormatterContext,
@@ -72,7 +73,7 @@ pub struct SettingItem {
     pub menu: SettingsMenu,
 }
 
-pub const SETTINGS: [SettingItem; 35] = [
+pub const SETTINGS: [SettingItem; 36] = [
     // NOTE: icons must be exactly one glyph whose *own* codepoint already
     // occupies its final width in every terminal - never a `U+FE0F`
     // variation-selector sequence and never a ZWJ sequence. Terminals that
@@ -110,6 +111,13 @@ pub const SETTINGS: [SettingItem; 35] = [
         icon: "•",
         title: "Display: Live Preview",
         keywords: "live preview transcript overlay words while recording streaming box",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
+        kind: SettingKind::Visualizer,
+        icon: "•",
+        title: "Display: Visualizer",
+        keywords: "audio visualizer waveform bars pulse voice level animation recording box",
         menu: SettingsMenu::Main,
     },
     SettingItem {
@@ -717,6 +725,30 @@ impl SettingItem {
             // Formatter labels (spec): "Off: fast cleanup; enabling may delay text",
             // "Local rewrite; may delay text by several seconds", "Model: {value}",
             // "Writing style: {value}", "Context: {value}".
+            SettingKind::Visualizer => {
+                let described = match app.visualizer.as_str() {
+                    "wave" => Some("a scrolling waveform"),
+                    "bars" => Some("equaliser bars"),
+                    "pulse" => Some("a pulsing beam"),
+                    _ => None,
+                };
+                match described {
+                    Some(text) => (
+                        format!("Moves with your voice: {text} (Linux)"),
+                        match app.visualizer.as_str() {
+                            "wave" => "[WAVE]",
+                            "bars" => "[BARS]",
+                            _ => "[PULSE]",
+                        },
+                        Color::Green,
+                    ),
+                    None => (
+                        "Off: plain recording box".to_string(),
+                        "[OFF]",
+                        Color::DarkGray,
+                    ),
+                }
+            }
             SettingKind::LivePreview => {
                 if app.live_preview == "on" {
                     (
@@ -1912,6 +1944,9 @@ pub fn run_settings_picker(
                                 }
                                 SettingKind::LivePreview => {
                                     ipc::fire(writer, "toggle_live_preview", app);
+                                }
+                                SettingKind::Visualizer => {
+                                    ipc::fire(writer, "cycle_visualizer", app);
                                 }
                                 SettingKind::FinalPass => {
                                     ipc::fire(writer, "cycle_final_pass", app);

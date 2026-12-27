@@ -222,6 +222,7 @@ impl Runtime {
                 dictation_history,
                 final_pass,
                 live_preview,
+                visualizer,
                 formatter_model,
                 formatter_style,
                 formatter_context,
@@ -253,6 +254,9 @@ impl Runtime {
                 }
                 if let Some(value) = live_preview {
                     app.live_preview = value;
+                }
+                if let Some(value) = visualizer {
+                    app.visualizer = value;
                 }
                 if let Some(value) = final_pass {
                     app.final_pass = value;

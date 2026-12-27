@@ -21,6 +21,9 @@ Settings live in one of two places, depending on how the app was installed:
 Both formats carry the same keys and the same `VT_*` per-session overrides.
 
 Supported options:
+- `visualizer`: `wave` (scrolling waveform), `bars` (equaliser) or `pulse` (a
+  beam that swells) behind "RECORDING" while you speak; `off` by default.
+  Linux only. Settings: *Display: Visualizer*.
 - `live_preview`: `on` shows the words in the recording box while you speak
   (Linux; default `off`).
 - `final_pass`: transcribe the whole recording again on release — `auto`

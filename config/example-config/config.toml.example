@@ -121,6 +121,8 @@ diarization_model = "diarization"
 final_pass = "auto"
 # Show words in the recording box while you speak (Linux): "off" or "on"
 live_preview = "off"
+# Animate the recording box with your voice (Linux): "off", "wave", "bars" or "pulse"
+visualizer = "off"
 formatter = "off"
 # Registry name of the formatter model bundle
 formatter_model = "s1-mini"
