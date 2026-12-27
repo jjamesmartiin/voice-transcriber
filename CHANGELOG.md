@@ -15,6 +15,12 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- A word split by a length-limit cut is no longer written twice ("turned turned").
+- In `auto` number mode, a number before a spelled-out unit stays a digit
+  ("7 centimeters", as "7 cm" already did).
+
 ## [1.6.0] — 2026-12-26
 
 First published release since 1.5.0, so it also carries everything under 1.5.1.

@@ -556,15 +556,16 @@ class StreamingMicroBatcher:
         previous, self._seam_prev = self._seam_prev, None
         if not self.seam_check or not text:
             return text
-        if not is_forced:
-            self._seam_prev = (chunk_index, audio[-int(SEAM_WINDOW_SEC * self.sample_rate):], raw)
+        self._seam_prev = (chunk_index, audio[-int(SEAM_WINDOW_SEC * self.sample_rate):], raw, is_forced)
         if previous is None:
             return text
-        prev_index, prev_audio, prev_raw = previous
+        prev_index, prev_audio, prev_raw, prev_forced = previous
         with self.results_lock:
             position = next((i for i, item in enumerate(self.transcribed_chunks)
                              if item[0] == prev_index), None)
             prev_text = self.transcribed_chunks[position][1] if position is not None else ''
+        if prev_forced:
+            return self._drop_doubled_word(chunk_index, position, prev_text, prev_audio, audio, text)
         left, right = _SEAM_WORD.findall(prev_raw), _SEAM_WORD.findall(raw)
         first = _SEAM_WORD.search(text)
         if not (prev_text.rstrip().endswith(('.', '?', '!')) and left and right and first
@@ -595,6 +596,33 @@ class StreamingMicroBatcher:
         if found[0].group(2)[0].islower() and word[0].isupper() and word[1:] == word[1:].lower():
             word = word[0].lower() + word[1:]
         return text[:first.start()] + word + text[first.end():]
+
+    def _drop_doubled_word(self, chunk_index, position, prev_text, prev_audio, audio, text):
+        """Remove a word that both sides of a forced cut transcribed.
+
+        A forced cut can land inside a word, and then both chunks report it.
+        It is removed only if a window across the cut hears it exactly once
+        between its two neighbours; a word really said twice stays.
+        """
+        # Whole words: "6" and "6.5.12" are not the same word.
+        left = [w.strip(',.;:?!"()') for w in prev_text.split()]
+        right = [w.strip(',.;:?!"()') for w in text.split()]
+        if len(left) < 2 or len(right) < 2 or left[-1].lower() != right[0].lower():
+            return text
+        try:
+            window = np.concatenate([prev_audio, audio[:int(SEAM_WINDOW_SEC * self.sample_rate)]])
+            heard = transcribe2.transcribe_audio(audio_data=window, sample_rate=self.sample_rate) or ''
+        except Exception as e:
+            logger.debug("Seam check failed: %s", e)
+            return text
+        once = r"[^\w']+".join(re.escape(w) for w in (left[-2], right[0], right[1]))
+        if len(re.findall(rf"(?<![\w']){once}(?![\w'])", heard, re.IGNORECASE)) != 1:
+            return text
+        with self.results_lock:
+            item = self.transcribed_chunks[position]
+            self.transcribed_chunks[position] = (item[0], item[1].rstrip().rstrip('.?!,'), *item[2:])
+            self._joined.add(chunk_index)
+        return " ".join(text.split()[1:])
 
     def _worker_loop(self):
         while self.running or not self.chunk_queue.empty():

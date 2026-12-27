@@ -96,3 +96,43 @@ def test_an_unclear_window_keeps_the_ending(monkeypatch, first, window):
 ])
 def test_commas_around_a_filler(said, typed):
     assert micro_batcher.clean_hallucinations(said, skip_slm=True).rstrip(".") == typed
+
+
+def _forced(monkeypatch, window_text, first="It should have gotten turned.",
+            second="turned into a number."):
+    """Unbroken speech, so the only cut is a forced one."""
+    calls = []
+
+    def fake(audio_data=None, sample_rate=16000, **_):
+        calls.append(len(audio_data) / sample_rate)
+        if len(calls) == 1:
+            return first
+        return second if len(calls) == 2 else window_text
+
+    monkeypatch.setattr(micro_batcher.transcribe2, "transcribe_audio", fake)
+    batcher = micro_batcher.StreamingMicroBatcher(sample_rate=16000)
+    batcher.seam_check = True
+    batcher.start()
+    speech = (0.3 * np.sin(np.arange(1600) * 0.3)).astype(np.float32)
+    for _ in range(100):
+        batcher.feed_audio(speech)
+    return batcher.finish_and_get_text().strip()
+
+
+def test_a_word_heard_by_both_sides_of_a_forced_cut_is_written_once(monkeypatch):
+    text = _forced(monkeypatch, "should have gotten turned into a number")
+    assert text == "It should have gotten turned into a number."
+
+
+@pytest.mark.parametrize("window", [
+    "should have gotten turned turned into a number",  # really said twice
+    "something else entirely",
+])
+def test_a_doubled_word_the_window_does_not_clear_is_kept(monkeypatch, window):
+    assert _forced(monkeypatch, window).lower().count("turned") == 2
+
+
+def test_part_of_a_version_number_is_not_a_doubled_word(monkeypatch):
+    text = _forced(monkeypatch, "kernel to version 6.5.12 and pin it",
+                   first="Upgrade to version 6", second="6.5.12 and pin it.")
+    assert "6.5.12 and pin it." in text
