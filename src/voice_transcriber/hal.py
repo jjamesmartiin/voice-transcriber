@@ -68,6 +68,7 @@ get_audio_cue_player = _hal.get_audio_cue_player
 create_hotkey_manager = _hal.create_hotkey_manager
 get_visual_notification = _hal.get_visual_notification
 get_overlay_monitor_bounds = _hal.get_overlay_monitor_bounds
+refresh_display_auth = _hal.refresh_display_auth
 supports_middle_click_latch = _hal.supports_middle_click_latch
 
 
@@ -94,6 +95,7 @@ __all__ = [
     "create_hotkey_manager",
     "get_visual_notification",
     "get_overlay_monitor_bounds",
+    "refresh_display_auth",
     "supports_middle_click_latch",
     "load_backend",
 ]

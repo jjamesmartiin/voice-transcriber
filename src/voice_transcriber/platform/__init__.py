@@ -170,6 +170,14 @@ def get_overlay_monitor_bounds():
     return None
 
 
+def refresh_display_auth():
+    """Recover from a display key left over from an earlier login (Linux)."""
+    if detect_platform() == LINUX:
+        from .linux.display import refresh_display_auth as refresh
+
+        refresh()
+
+
 def get_visual_notification(*, app_name: str = "Voice Transcriber", tui=None,
                             on_quit=None, on_device_changed=None):
     """Return a platform-appropriate visual notification backend.
@@ -212,5 +220,6 @@ __all__ = [
     "create_hotkey_manager",
     "get_visual_notification",
     "get_overlay_monitor_bounds",
+    "refresh_display_auth",
     "supports_middle_click_latch",
 ]

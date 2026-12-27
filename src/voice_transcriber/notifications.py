@@ -116,6 +116,11 @@ class VisualNotification:
             logger.warning("Live preview closed unexpectedly; showing the plain box")
             self._create_overlay("RECORDING", "#ff4444", persistent=True)
 
+    def _refresh_display(self):
+        """The overlay child inherits our environment, so it must be current."""
+        from voice_transcriber import hal
+        hal.refresh_display_auth()
+
     def update_level(self, frame):
         """Note one block's loudness. Called on the audio thread: never blocks."""
         samples = frame.ravel()
@@ -128,6 +133,7 @@ class VisualNotification:
         script = (f"import sys; sys.path[:0] = {[os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]!r}; "
                   "from voice_transcriber.preview_window import main; main()")
         self._level = 0.0
+        self._refresh_display()
         process = subprocess.Popen([sys.executable, '-c', script, style], stdin=subprocess.PIPE,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with self._overlay_lock:
@@ -398,6 +404,7 @@ if __name__ == "__main__":
 '''
 
         # Launch overlay process directly using the -c flag
+        self._refresh_display()
         process = subprocess.Popen([sys.executable, '-c', overlay_script],
                                  stderr=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL)

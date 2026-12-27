@@ -1,7 +1,33 @@
 """Monitor bounds for the Tk status pill (including Tk under XWayland)."""
 import logging
+import os
+import subprocess
 
 logger = logging.getLogger(__name__)
+
+
+def refresh_display_auth():
+    """Adopt the desktop's current X key if the inherited one has been deleted.
+
+    A terminal multiplexer outlives a logout, so an app started from one of its
+    shells holds the old session's XAUTHORITY and can open no window.
+    """
+    current = os.environ.get("XAUTHORITY")
+    if not current or os.path.exists(current):
+        return
+    try:
+        out = subprocess.run(["systemctl", "--user", "show-environment"],
+                             capture_output=True, text=True, timeout=2).stdout
+    except Exception as exc:  # never at the cost of the recording box
+        logger.debug("Could not ask for the session environment: %s", exc)
+        return
+    session = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    fresh = session.get("XAUTHORITY")
+    if fresh and os.path.exists(fresh):
+        os.environ["XAUTHORITY"] = fresh
+        if session.get("DISPLAY"):
+            os.environ["DISPLAY"] = session["DISPLAY"]
+        logger.info("Display key had gone stale; using the current session's")
 
 
 def primary_monitor_bounds():

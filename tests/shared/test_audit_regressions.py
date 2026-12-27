@@ -231,6 +231,7 @@ def overlay(monkeypatch):
     monkeypatch.setattr(
         notifications.VisualNotification, "_detect_available_tools", lambda self: []
     )
+    monkeypatch.delenv("XAUTHORITY", raising=False)  # no session lookup
     monkeypatch.setattr(notifications.subprocess, "Popen", _FakePopen)
     _FakePopen.last_args = None
     return notifications
