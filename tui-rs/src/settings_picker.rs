@@ -22,12 +22,20 @@ pub enum SettingsMenu {
     Main,
     Formatter,
     Meeting,
+    Hotkeys,
+    Output,
+    Look,
+    Advanced,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingKind {
     FormatterMenu,
     MeetingMenu,
+    HotkeyMenu,
+    OutputMenu,
+    LookMenu,
+    AdvancedMenu,
     TrailingSpace,
     NumberDigits,
     SerialCollapse,
@@ -73,7 +81,7 @@ pub struct SettingItem {
     pub menu: SettingsMenu,
 }
 
-pub const SETTINGS: [SettingItem; 36] = [
+pub const SETTINGS: [SettingItem; 40] = [
     // NOTE: icons must be exactly one glyph whose *own* codepoint already
     // occupies its final width in every terminal - never a `U+FE0F`
     // variation-selector sequence and never a ZWJ sequence. Terminals that
@@ -97,55 +105,76 @@ pub const SETTINGS: [SettingItem; 36] = [
         icon: "•",
         title: "Audio: Sound Cues",
         keywords: "sound effects mute volume chimes audio audio cues notify silent audio sounds",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Look,
     },
     SettingItem {
         kind: SettingKind::DictationHistory,
         icon: "•",
         title: "Data: Dictation History",
         keywords: "history audio transcript correction dataset local privacy recording log flac",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Advanced,
     },
     SettingItem {
         kind: SettingKind::LivePreview,
         icon: "•",
         title: "Display: Live Preview",
         keywords: "live preview transcript overlay words while recording streaming box",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Look,
     },
     SettingItem {
         kind: SettingKind::Visualizer,
         icon: "•",
         title: "Display: Visualizer",
         keywords: "audio visualizer waveform bars pulse voice level animation recording box",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Look,
     },
     SettingItem {
         kind: SettingKind::FinalPass,
         icon: "•",
         title: "Accuracy: Final Pass",
         keywords: "accuracy second pass whole recording periods punctuation gpu cpu slow",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Advanced,
     },
     SettingItem {
         kind: SettingKind::Hotkeys,
         icon: "•",
         title: "Hotkey: Keys (PTT)",
         keywords: "push to talk hotkey key bind chord shortcut alt shift ptt keyboard f13 right ctrl add remove",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Hotkeys,
     },
     SettingItem {
         kind: SettingKind::MiddleClick,
         icon: "•",
         title: "Hotkey: Mouse (PTT)",
         keywords: "middle click mouse hotkey push to talk button hold ptt",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Hotkeys,
     },
     SettingItem {
         kind: SettingKind::MiddleClickLatch,
         icon: "•",
         title: "Hotkey: Mouse (Hands-free)",
         keywords: "mouse middle button trackpoint stationary latch hold release scroll hands free",
+        menu: SettingsMenu::Hotkeys,
+    },
+    SettingItem {
+        kind: SettingKind::HotkeyMenu,
+        icon: "▸",
+        title: "Menu: Hotkeys",
+        keywords: "hotkey keys keyboard mouse push to talk menu",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
+        kind: SettingKind::OutputMenu,
+        icon: "▸",
+        title: "Menu: Output",
+        keywords: "output delivery typing clipboard menu",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
+        kind: SettingKind::LookMenu,
+        icon: "▸",
+        title: "Menu: Look & Sound",
+        keywords: "display look sound theme visualizer appearance menu",
         menu: SettingsMenu::Main,
     },
     SettingItem {
@@ -163,53 +192,60 @@ pub const SETTINGS: [SettingItem; 36] = [
         menu: SettingsMenu::Main,
     },
     SettingItem {
+        kind: SettingKind::AdvancedMenu,
+        icon: "▸",
+        title: "Menu: Advanced",
+        keywords: "advanced history accuracy reset rescan menu",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
         kind: SettingKind::OutputMode,
         icon: "•",
         title: "Output: Delivery",
         keywords: "output mode delivery clipboard type typing paste speed fast slow safe",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Output,
     },
     SettingItem {
         kind: SettingKind::TrailingSpace,
         icon: "␣",
         title: "Output: Space",
         keywords: "space trailing space auto type whitespace append space",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Output,
     },
     SettingItem {
         kind: SettingKind::TypingWpm,
         icon: "⚡",
         title: "Output: Typing WPM",
         keywords: "typing speed wpm words per minute time saved benchmark calculation stats speed",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Output,
     },
     SettingItem {
         kind: SettingKind::ResetDefaults,
         icon: "•",
         title: "Reset: Defaults",
         keywords: "reset defaults factory restore revert shipped initial config settings default everything",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Advanced,
     },
     SettingItem {
         kind: SettingKind::RescanMics,
         icon: "♻",
         title: "Reset: Microphones",
         keywords: "reset rescan refresh microphones mics devices audio input list enumerate plugged busy stale missing",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Advanced,
     },
     SettingItem {
         kind: SettingKind::ResetTerminal,
         icon: "•",
         title: "Reset: Terminal",
         keywords: "reset terminal clipboard bridge clear state fix",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Advanced,
     },
     SettingItem {
         kind: SettingKind::Theme,
         icon: "•",
         title: "UI: Color Theme",
         keywords: "theme color ui palette cyan magenta green blue yellow red white",
-        menu: SettingsMenu::Main,
+        menu: SettingsMenu::Look,
     },
 
     // --- Formatting & Style Submenu ---
@@ -685,6 +721,26 @@ impl SettingItem {
                     )
                 }
             }
+            SettingKind::HotkeyMenu => (
+                "Push-to-talk keys and mouse".to_string(),
+                "[OPEN]",
+                Color::Cyan,
+            ),
+            SettingKind::OutputMenu => (
+                "Delivery, spacing, typing speed".to_string(),
+                "[OPEN]",
+                Color::Cyan,
+            ),
+            SettingKind::LookMenu => (
+                "Visualizer, live preview, theme, sounds".to_string(),
+                "[OPEN]",
+                Color::Cyan,
+            ),
+            SettingKind::AdvancedMenu => (
+                "Accuracy, history and resets".to_string(),
+                "[OPEN]",
+                Color::Cyan,
+            ),
             SettingKind::MeetingMenu => {
                 if app.meeting_mode == "on" {
                     (
@@ -1077,6 +1133,18 @@ pub enum SettingsPickerAction {
     Continue,
 }
 
+fn submenu_of(kind: SettingKind) -> Option<SettingsMenu> {
+    match kind {
+        SettingKind::HotkeyMenu => Some(SettingsMenu::Hotkeys),
+        SettingKind::OutputMenu => Some(SettingsMenu::Output),
+        SettingKind::LookMenu => Some(SettingsMenu::Look),
+        SettingKind::FormatterMenu => Some(SettingsMenu::Formatter),
+        SettingKind::MeetingMenu => Some(SettingsMenu::Meeting),
+        SettingKind::AdvancedMenu => Some(SettingsMenu::Advanced),
+        _ => None,
+    }
+}
+
 pub struct SettingsPickerState {
     pub current_menu: SettingsMenu,
     pub query: String,
@@ -1116,7 +1184,8 @@ impl SettingsPickerState {
     pub fn update_filter(&mut self) {
         let mut scored: Vec<(usize, i32)> = Vec::new();
         for (i, item) in SETTINGS.iter().enumerate() {
-            if item.menu != self.current_menu {
+            // A search looks through every group at once.
+            if self.query.is_empty() && item.menu != self.current_menu {
                 continue;
             }
             if let Some(score) = score_setting(&self.query, item) {
@@ -1144,11 +1213,10 @@ impl SettingsPickerState {
         self.query.clear();
         self.confirm_defaults = false;
         self.update_filter();
-        let target = match prev {
-            SettingsMenu::Formatter => Some(SettingKind::FormatterMenu),
-            SettingsMenu::Meeting => Some(SettingKind::MeetingMenu),
-            SettingsMenu::Main => None,
-        };
+        let target = SETTINGS
+            .iter()
+            .map(|item| item.kind)
+            .find(|&kind| submenu_of(kind) == Some(prev));
         if let Some(target_kind) = target {
             if let Some(pos) = self.filtered_indices.iter().position(|&idx| SETTINGS[idx].kind == target_kind) {
                 self.selected_index = pos;
@@ -1306,11 +1374,8 @@ impl SettingsPickerState {
             KeyCode::Enter => {
                 if let Some(&idx) = self.filtered_indices.get(self.selected_index) {
                     let kind = SETTINGS[idx].kind;
-                    if kind == SettingKind::FormatterMenu {
-                        self.enter_menu(SettingsMenu::Formatter);
-                        SettingsPickerAction::Continue
-                    } else if kind == SettingKind::MeetingMenu {
-                        self.enter_menu(SettingsMenu::Meeting);
+                    if let Some(menu) = submenu_of(kind) {
+                        self.enter_menu(menu);
                         SettingsPickerAction::Continue
                     } else if kind == SettingKind::TypingWpm {
                         self.wpm_input = Some(String::new());
@@ -1334,11 +1399,8 @@ impl SettingsPickerState {
                 if self.query.is_empty() {
                     if let Some(&idx) = self.filtered_indices.get(self.selected_index) {
                         let kind = SETTINGS[idx].kind;
-                        if kind == SettingKind::FormatterMenu {
-                            self.enter_menu(SettingsMenu::Formatter);
-                            return SettingsPickerAction::Continue;
-                        } else if kind == SettingKind::MeetingMenu {
-                            self.enter_menu(SettingsMenu::Meeting);
+                        if let Some(menu) = submenu_of(kind) {
+                            self.enter_menu(menu);
                             return SettingsPickerAction::Continue;
                         } else if kind == SettingKind::TypingWpm {
                             self.wpm_input = Some(String::new());
@@ -1374,6 +1436,20 @@ impl SettingsPickerState {
             KeyCode::PageDown => {
                 if !self.filtered_indices.is_empty() {
                     self.selected_index = self.filtered_indices.len() - 1;
+                }
+                SettingsPickerAction::Continue
+            }
+            KeyCode::Right => {
+                if let Some(&idx) = self.filtered_indices.get(self.selected_index) {
+                    if let Some(menu) = submenu_of(SETTINGS[idx].kind) {
+                        self.enter_menu(menu);
+                    }
+                }
+                SettingsPickerAction::Continue
+            }
+            KeyCode::Left => {
+                if self.query.is_empty() && self.current_menu != SettingsMenu::Main {
+                    self.leave_menu();
                 }
                 SettingsPickerAction::Continue
             }
@@ -1429,6 +1505,10 @@ pub fn render_settings_picker(frame: &mut Frame, state: &SettingsPickerState, ap
                 SettingsMenu::Main => " ⚙️  Settings & Configuration ",
                 SettingsMenu::Formatter => " ✦  Settings · Formatting & Style ",
                 SettingsMenu::Meeting => " ⏺  Settings · Meeting & Diarization ",
+                SettingsMenu::Hotkeys => " ⚙️  Settings · Hotkeys ",
+                SettingsMenu::Output => " ⚙️  Settings · Output ",
+                SettingsMenu::Look => " ⚙️  Settings · Look & Sound ",
+                SettingsMenu::Advanced => " ⚙️  Settings · Advanced ",
             },
             Style::default()
                 .fg(theme_color)
@@ -1545,7 +1625,7 @@ pub fn render_settings_picker(frame: &mut Frame, state: &SettingsPickerState, ap
 
     // Footer
     let footer = Line::from(vec![
-        Span::styled(" [↑/↓] ", Style::default().fg(Color::Cyan)),
+        Span::styled(" [↑/↓ ←/→] ", Style::default().fg(Color::Cyan)),
         Span::styled("Navigate   ", Style::default().add_modifier(Modifier::DIM)),
         Span::styled("[Enter/Space] ", Style::default().fg(Color::Green)),
         Span::styled(
@@ -1841,7 +1921,12 @@ pub fn run_settings_picker(
                         }
                         SettingsPickerAction::Toggle(kind) => {
                             match kind {
-                                SettingKind::FormatterMenu | SettingKind::MeetingMenu => {}
+                                SettingKind::FormatterMenu
+                                | SettingKind::MeetingMenu
+                                | SettingKind::HotkeyMenu
+                                | SettingKind::OutputMenu
+                                | SettingKind::LookMenu
+                                | SettingKind::AdvancedMenu => {}
                                 SettingKind::TrailingSpace => {
                                     app.trailing_space = !app.trailing_space;
                                     ipc::fire(writer, "toggle_trailing_space", app);
@@ -2054,6 +2139,33 @@ mod tests {
         assert_eq!(
             state.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
             SettingsPickerAction::Close
+        );
+    }
+
+    #[test]
+    fn test_arrows_walk_the_groups_and_search_spans_them() {
+        let press = |state: &mut SettingsPickerState, code| {
+            state.handle_key(KeyEvent::new(code, KeyModifiers::NONE))
+        };
+        let selected =
+            |state: &SettingsPickerState| SETTINGS[state.filtered_indices[state.selected_index]].kind;
+        let mut state = SettingsPickerState::new();
+        assert_eq!(state.filtered_indices.len(), 7);
+
+        press(&mut state, KeyCode::Down);
+        press(&mut state, KeyCode::Right);
+        assert_eq!(state.current_menu, SettingsMenu::Hotkeys);
+        press(&mut state, KeyCode::Left);
+        assert_eq!(state.current_menu, SettingsMenu::Main);
+        assert_eq!(selected(&state), SettingKind::HotkeyMenu);
+
+        for c in "visualizer".chars() {
+            press(&mut state, KeyCode::Char(c));
+        }
+        assert_eq!(selected(&state), SettingKind::Visualizer);
+        assert_eq!(
+            press(&mut state, KeyCode::Enter),
+            SettingsPickerAction::Toggle(SettingKind::Visualizer)
         );
     }
 

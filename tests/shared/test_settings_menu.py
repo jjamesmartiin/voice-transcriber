@@ -662,3 +662,19 @@ class TestSettingsMenuLifecycle:
         assert t2.PUNCTUATION_MODE == "no_terminal_period"
         app._sync_tui_state.assert_called_once()
         app.tui.print_event.assert_called_once()
+
+
+@pytest.mark.parametrize("keys, expected", [
+    # Down to Hotkeys, open it, back out, down to Look & Sound, open, toggle.
+    (["DOWN", "RIGHT", "LEFT", "DOWN", "DOWN", "RIGHT", "DOWN", "DOWN", "ENTER"], "visualizer"),
+    # Typing finds a grouped setting straight from the top.
+    (list("visualizer") + ["ENTER"], "visualizer"),
+])
+def test_grouped_settings_are_quick_to_reach(monkeypatch, keys, expected):
+    feed = iter(keys + ["CTRL_C"] * 3)
+    toggled = []
+    monkeypatch.setattr(t2, "_read_key", lambda: next(feed))
+    monkeypatch.setattr(t2, "cycle_visualizer", lambda: toggled.append("visualizer"))
+    monkeypatch.setattr(t2, "save_audio_config", lambda: None)
+    t2.select_settings_picker()
+    assert toggled == [expected]

@@ -3317,7 +3317,7 @@ def select_theme_picker(current_theme=None):
             padding=(0, 1)
         )
 
-        footer = Text.from_markup("  [cyan][↑/↓][/cyan] Navigate   [cyan][Type][/cyan] Search   [green][Enter][/green] Apply   [red][Esc][/red] Cancel")
+        footer = Text.from_markup("  [cyan][↑/↓ ←/→][/cyan] Navigate   [cyan][Type][/cyan] Search   [green][Enter][/green] Apply   [red][Esc][/red] Cancel")
         main_panel = Panel(
             table,
             title="🎨  Select UI Color Theme",
@@ -3448,7 +3448,7 @@ def select_microphone_picker():
         )
 
         footer = Text.from_markup(
-            "  [cyan][↑/↓][/cyan] Navigate   [cyan][Type][/cyan] Search   [green][Enter][/green] Select   [yellow][Ctrl+R][/yellow] Rescan   [red][Esc][/red] Cancel"
+            "  [cyan][↑/↓ ←/→][/cyan] Navigate   [cyan][Type][/cyan] Search   [green][Enter][/green] Select   [yellow][Ctrl+R][/yellow] Rescan   [red][Esc][/red] Cancel"
         )
 
         main_content = Table.grid(expand=True)
@@ -3720,6 +3720,24 @@ def select_settings_picker():
             "keywords": "mouse middle button trackpoint stationary latch hold release scroll hands free",
         },
         {
+            "id": "hotkey_menu",
+            "icon": "▸ ",
+            "title": "Menu: Hotkeys",
+            "keywords": "hotkey keys keyboard mouse push to talk menu",
+        },
+        {
+            "id": "output_menu",
+            "icon": "▸ ",
+            "title": "Menu: Output",
+            "keywords": "output delivery typing clipboard menu",
+        },
+        {
+            "id": "look_menu",
+            "icon": "▸ ",
+            "title": "Menu: Look & Sound",
+            "keywords": "display look sound theme visualizer appearance menu",
+        },
+        {
             "id": "formatter_menu",
             "icon": "✦ ",
             "title": "Menu: Formatting",
@@ -3730,6 +3748,12 @@ def select_settings_picker():
             "icon": "⏺ ",
             "title": "Menu: Meeting",
             "keywords": "meeting diarization speaker speakers capture spill transcript folder output notes long record hours menu",
+        },
+        {
+            "id": "advanced_menu",
+            "icon": "▸ ",
+            "title": "Menu: Advanced",
+            "keywords": "advanced history accuracy reset rescan menu",
         },
         {
             "id": "output_mode",
@@ -3934,6 +3958,14 @@ def select_settings_picker():
             )
         elif item_id == "meeting":
             return meeting_setting_state(MEETING)
+        elif item_id == "hotkey_menu":
+            return "Push-to-talk keys and mouse", "[OPEN]", "cyan"
+        elif item_id == "output_menu":
+            return "Delivery, spacing, typing speed", "[OPEN]", "cyan"
+        elif item_id == "look_menu":
+            return "Visualizer, live preview, theme, sounds", "[OPEN]", "cyan"
+        elif item_id == "advanced_menu":
+            return "Accuracy, history and resets", "[OPEN]", "cyan"
         elif item_id == "meeting_capture":
             if MEETING == "off":
                 return "Switch Meeting Mode on first", "[OFF]", "dim white"
@@ -4045,14 +4077,31 @@ def select_settings_picker():
                 return "Restore all settings to shipped defaults", "[RESET]", "red"
         return "", "", "white"
 
+    all_defs = MAIN_SETTINGS_DEFS + FORMATTER_SETTINGS_DEFS + MEETING_SETTINGS_DEFS
+    by_id = {item["id"]: item for item in all_defs}
+    group_ids = {
+        "hotkeys": ("middle_click", "middle_click_latch"),
+        "output": ("output_mode", "trailing_space", "typing_wpm"),
+        "look": ("sound_mute", "live_preview", "visualizer", "theme"),
+        "advanced": ("dictation_history", "final_pass", "rescan_mics", "reset_terminal", "reset_defaults"),
+    }
+    menus = {name: [by_id[i] for i in ids if i in by_id] for name, ids in group_ids.items()}
+    menus["formatter"] = FORMATTER_SETTINGS_DEFS
+    menus["meeting"] = MEETING_SETTINGS_DEFS
+    grouped = {i for ids in group_ids.values() for i in ids}
+    menus["main"] = [item for item in MAIN_SETTINGS_DEFS if item["id"] not in grouped]
+    submenus = {f"{name}_menu": name for name in menus if name != "main"}
+    submenus["hotkey_menu"] = submenus.pop("hotkeys_menu")
+
+    def parent_row(name):
+        opener = next(k for k, v in submenus.items() if v == name)
+        return next(i for i, item in enumerate(menus["main"]) if item["id"] == opener)
+
     def filter_settings(q):
-        active_defs = (
-            MAIN_SETTINGS_DEFS if current_menu == "main"
-            else (FORMATTER_SETTINGS_DEFS if current_menu == "formatter"
-                  else MEETING_SETTINGS_DEFS)
-        )
         if not q.strip():
-            return list(enumerate(active_defs))
+            return list(enumerate(menus[current_menu]))
+        # A search looks through every group at once.
+        active_defs = all_defs
         q = q.strip().lower()
         scored = []
         for i, item in enumerate(active_defs):
@@ -4111,11 +4160,15 @@ def select_settings_picker():
             "main": "⚙️  Settings & Configuration",
             "formatter": "✦  Settings · Formatting & Style",
             "meeting": "⏺  Settings · Meeting & Diarization",
+            "hotkeys": "⚙️  Settings · Hotkeys",
+            "output": "⚙️  Settings · Output",
+            "look": "⚙️  Settings · Look & Sound",
+            "advanced": "⚙️  Settings · Advanced",
         }
         title_text = menu_titles.get(current_menu, "⚙️  Settings & Configuration")
         footer_esc = "Close" if current_menu == "main" else "Back"
         footer = Text.from_markup(
-            f"  [cyan][↑/↓][/cyan] Navigate   [cyan][Type][/cyan] Search   [green][Enter/Space][/green] Toggle/Select   [red][Esc][/red] {footer_esc}"
+            f"  [cyan][↑/↓ ←/→][/cyan] Navigate   [cyan][Type][/cyan] Search   [green][Enter/Space][/green] Toggle/Select   [red][Esc][/red] {footer_esc}"
         )
         main_panel = Panel(
             table,
@@ -4143,7 +4196,7 @@ def select_settings_picker():
                 prev = current_menu
                 current_menu = "main"
                 query = ""
-                selected_idx = 3 if prev == "formatter" else 4
+                selected_idx = parent_row(prev)
                 continue
             changed = _settings_snapshot() != initial_settings
             if changed:
@@ -4155,7 +4208,7 @@ def select_settings_picker():
                 prev = current_menu
                 current_menu = "main"
                 query = ""
-                selected_idx = 3 if prev == "formatter" else 4
+                selected_idx = parent_row(prev)
                 continue
             changed = _settings_snapshot() != initial_settings
             if changed:
@@ -4165,18 +4218,13 @@ def select_settings_picker():
         elif key == 'BACKSPACE' and not query and current_menu != "main":
             prev = current_menu
             current_menu = "main"
-            selected_idx = 3 if prev == "formatter" else 4
+            selected_idx = parent_row(prev)
             continue
         elif key == 'ENTER' or (key == ' ' and not query):
             if matches:
                 item_id = matches[selected_idx][1]["id"]
-                if item_id == "formatter_menu":
-                    current_menu = "formatter"
-                    query = ""
-                    selected_idx = 0
-                    continue
-                elif item_id == "meeting_menu":
-                    current_menu = "meeting"
+                if item_id in submenus:
+                    current_menu = submenus[item_id]
                     query = ""
                     selected_idx = 0
                     continue
@@ -4294,6 +4342,15 @@ def select_settings_picker():
                         confirm_defaults = False
                     else:
                         confirm_defaults = True
+        elif key == 'RIGHT':
+            if matches and matches[selected_idx][1]["id"] in submenus:
+                current_menu = submenus[matches[selected_idx][1]["id"]]
+                query = ""
+                selected_idx = 0
+        elif key == 'LEFT':
+            if not query and current_menu != "main":
+                selected_idx = parent_row(current_menu)
+                current_menu = "main"
         elif key == 'UP':
             if matches:
                 selected_idx = (selected_idx - 1) % len(matches)
