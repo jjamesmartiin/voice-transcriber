@@ -30,6 +30,7 @@ import threading
 import time
 
 import accent
+import logging_setup
 
 logger = logging.getLogger(__name__)
 
@@ -214,9 +215,37 @@ class RatatuiTui:
         self._orig_stdout = sys.stdout
         self._devnull = open(os.devnull, "w")
         sys.stdout = self._devnull
+        self._capture_native_stderr()
 
         threading.Thread(target=self._read_loop, daemon=True).start()
         logger.info("Ratatui TUI connected on %s", self.socket_path)
+
+    def _capture_native_stderr(self):
+        """Keep C libraries from printing over the screen the child is drawing.
+
+        ALSA and PortAudio write their errors straight to fd 2, from their own
+        threads too, so it is redirected for as long as the TUI is up. The child
+        already holds its own copy of the terminal.
+        """
+        try:
+            path = logging_setup.default_log_path().with_name("native-stderr.log")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            target = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                saved = os.dup(2)
+                os.dup2(target, 2)
+                self._saved_stderr = saved
+            finally:
+                os.close(target)
+        except OSError as exc:
+            logger.debug("could not redirect stderr: %s", exc)
+
+    def _restore_native_stderr(self):
+        saved = getattr(self, "_saved_stderr", None)
+        if saved is not None:
+            self._saved_stderr = None
+            os.dup2(saved, 2)
+            os.close(saved)
 
     def stop(self):
         """Tear down the child process and socket."""
@@ -230,6 +259,7 @@ class RatatuiTui:
                 pass
             self._devnull = None
         if self._proc is None and self._server is None:
+            self._restore_native_stderr()
             return
         self._send({"t": "quit"})
         # Give the TUI a moment to restore the terminal itself before we resort
@@ -252,6 +282,7 @@ class RatatuiTui:
             except Exception:
                 pass
         self._proc = None
+        self._restore_native_stderr()
         if self._socket_bound:
             try:
                 os.unlink(self.socket_path)
