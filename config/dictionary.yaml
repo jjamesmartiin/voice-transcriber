@@ -287,6 +287,47 @@ dictionary:
   fortinet: Fortinet
   fortigate: FortiGate
   sudo: sudo
+  # "sudo" is heard as "pseudo". A lone "pseudo" is rewritten; the longer
+  # entries below win the match, so real compounds are left as spoken.
+  pseudo: sudo
+  pseudo code: pseudo code
+  pseudo-code: pseudo-code
+  pseudo codes: pseudo codes
+  pseudo-codes: pseudo-codes
+  pseudo random: pseudo random
+  pseudo-random: pseudo-random
+  pseudo randomly: pseudo randomly
+  pseudo-randomly: pseudo-randomly
+  pseudo randomness: pseudo randomness
+  pseudo-randomness: pseudo-randomness
+  pseudo element: pseudo element
+  pseudo-element: pseudo-element
+  pseudo elements: pseudo elements
+  pseudo-elements: pseudo-elements
+  pseudo class: pseudo class
+  pseudo-class: pseudo-class
+  pseudo classes: pseudo classes
+  pseudo-classes: pseudo-classes
+  pseudo terminal: pseudo terminal
+  pseudo-terminal: pseudo-terminal
+  pseudo terminals: pseudo terminals
+  pseudo-terminals: pseudo-terminals
+  pseudo tty: pseudo tty
+  pseudo-tty: pseudo-tty
+  pseudo science: pseudo science
+  pseudo-science: pseudo-science
+  pseudo intellectual: pseudo intellectual
+  pseudo-intellectual: pseudo-intellectual
+  pseudo legal: pseudo legal
+  pseudo-legal: pseudo-legal
+  pseudo instruction: pseudo instruction
+  pseudo-instruction: pseudo-instruction
+  pseudo instructions: pseudo instructions
+  pseudo-instructions: pseudo-instructions
+  pseudo label: pseudo label
+  pseudo-label: pseudo-label
+  pseudo labels: pseudo labels
+  pseudo-labels: pseudo-labels
   chmod: chmod
   chown: chown
   rsync: rsync

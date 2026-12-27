@@ -118,3 +118,24 @@ def test_ci_pipeline_is_restored_only_with_context():
     assert clean_hallucinations("Our C pipeline builds the image.", skip_slm=True) \
         == "Our CI pipeline builds the image."
     assert clean_hallucinations("I wrote a C pipeline.", skip_slm=True) == "I wrote a C pipeline."
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("It could use pseudo if it needs it.", "It could use sudo if it needs it."),
+    ("Then run pseudo apt update.", "Then run sudo apt update."),
+    ("It asked for my pseudo password.", "It asked for my sudo password."),
+])
+def test_a_lone_pseudo_is_sudo(spoken, expected):
+    assert clean(spoken) == expected
+
+
+@pytest.mark.parametrize("sentence", [
+    "Write it in pseudocode first.",
+    "Write some pseudo code first.",
+    "Pseudo code is fine here.",
+    "It uses a pseudo-random seed.",
+    "Style the pseudo element.",
+    "Allocate a pseudo terminal.",
+])
+def test_real_pseudo_compounds_are_kept(sentence):
+    assert clean(sentence) == sentence

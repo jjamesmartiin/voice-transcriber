@@ -111,6 +111,12 @@ Also open:
     (`status.meeting_live_transcript`); dictation has no live view.
   - Constraint: no extra CPU or memory while idle.
 
+- [ ] **F3. Vocabulary sets by field.** Idea raised by the user 2026-12-27, not
+  yet designed or approved for building. The user chooses General or a field
+  (Tech, Medical), so field-specific corrections such as "pseudo" to "sudo" only
+  apply where wanted. Name it apart from the existing mode presets. The personal
+  dictionary applies on top of any choice.
+
 ## Decided 2026-12-24
 
 - [x] **D1. Short real phrases were deleted.** "Thank you.", "Thanks.", "Bye."

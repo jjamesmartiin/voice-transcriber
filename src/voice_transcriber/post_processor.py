@@ -2267,6 +2267,10 @@ def set_custom_dictionary(mapping: dict[str, str] | None) -> None:
     def _replace(m: re.Match) -> str:
         key = m.group(0).lower()
         value = _CUSTOM_DICTIONARY.get(key, m.group(0))
+        # "pseudo code: pseudo code" only shields the compound from the lone
+        # "pseudo" entry, so it keeps the casing it arrived with.
+        if value == key and key.startswith("pseudo"):
+            return m.group(0)
         # Paths, hosts, filenames and flags are case-sensitive: recasing one
         # turned "https://github.com" into "HTTPS://GitHub.com".
         if value.lower() == key and _is_part_of_code_token(m.string, m.start(), m.end()):
