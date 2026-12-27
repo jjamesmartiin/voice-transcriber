@@ -266,6 +266,8 @@ jobs:
     if: github.event_name == 'push' || github.event.inputs.build == 'true'
     env:
       GH_TOKEN: ${{ github.token }}
+      # No checkout in this job, so gh cannot infer the repository.
+      GH_REPO: ${{ github.repository }}
       TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
     steps:
       - name: Download the draft binaries
@@ -299,6 +301,8 @@ jobs:
     if: github.event_name == 'push' || github.event.inputs.build == 'true'
     env:
       GH_TOKEN: ${{ github.token }}
+      # No checkout in this job, so gh cannot infer the repository.
+      GH_REPO: ${{ github.repository }}
       TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
     steps:
       - name: Flip the draft to public

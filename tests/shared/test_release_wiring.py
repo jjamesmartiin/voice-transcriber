@@ -97,6 +97,17 @@ class TestReleaseIsGated:
         assert "--draft=false" in yaml.safe_dump(publish)
 
 
+class TestGhKnowsTheRepository:
+    def test_a_job_without_a_checkout_names_the_repository(self):
+        """`gh release` reads the repo from the git remote unless GH_REPO is set."""
+        for name, job in _load(RELEASE_WORKFLOW)["jobs"].items():
+            steps = job.get("steps", [])
+            if any(str(s.get("uses", "")).startswith("actions/checkout@") for s in steps):
+                continue
+            if any("gh release" in str(s.get("run", "")) for s in steps):
+                assert "GH_REPO" in job.get("env", {}), f"{name} cannot find the repo"
+
+
 class TestReleaseIsChecksummed:
     def test_a_job_writes_sha256sums_over_the_attached_binaries(self):
         jobs = _load(RELEASE_WORKFLOW)["jobs"]
