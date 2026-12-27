@@ -1461,3 +1461,12 @@ def test_tea_heard_as_the_letter_t():
         assert "get tea." in pp.clean_speech_transcription(heard)
     for kept in ("Solve for x to get T.", "Go get T shirts."):
         assert not fix.search(kept)
+
+
+@pytest.mark.parametrize("text", [
+    "It is 6.9 or 7 centimeters.",
+    "Drill a 5 millimeter hole.",
+    "Cut it to 12 inches.",
+])
+def test_auto_mode_keeps_digits_before_spelled_out_units(text):
+    assert pp.expand_digits_to_words(text, mode="auto") == text

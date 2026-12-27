@@ -1339,6 +1339,14 @@ _CARDINAL_AFTER_GUARD = frozenset({
     "pm", "am", "a.m.", "p.m.", "percent", "%", "°", "o'clock", "oclock",
     "kg", "km", "cm", "mm", "lbs", "lb", "oz", "gb", "mb", "kb", "tb",
     "ms", "ft", "fahrenheit", "celsius", "kelvin",
+    # The same measurements spoken in full ("7 centimeters" like "7 cm").
+    "millimeter", "millimeters", "centimeter", "centimeters", "meter", "meters",
+    "kilometer", "kilometers", "millimetre", "millimetres", "centimetre",
+    "centimetres", "metre", "metres", "kilometre", "kilometres",
+    "inch", "inches", "gram", "grams", "kilogram", "kilograms", "milliliter",
+    "milliliters", "millilitre", "millilitres", "liter", "liters", "litre",
+    "litres", "gigabyte", "gigabytes", "megabyte", "megabytes", "terabyte",
+    "terabytes", "millisecond", "milliseconds", "degree", "degrees",
 })
 
 
