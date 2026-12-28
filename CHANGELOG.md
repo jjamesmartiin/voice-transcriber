@@ -15,31 +15,41 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-27
+
+Vocabulary packs for your field, a voice visualizer, and settings that are
+quicker to get around.
+
 ### Added
 
-- Vocabulary packs, switched on and off in settings: Tech (on by default),
-  Medical and Government (about 370 and 340 entries, off by default, not yet
-  checked by someone in either field).
-- Linux: a voice visualizer in the recording box (`wave`, `bars` or `pulse`),
-  off by default.
+- **Vocabulary packs**, switched on and off under *Vocabulary* in settings, or
+  with `vocabulary tech,medical`. Tech is on by default. Medical and Government
+  (about 370 and 340 entries) are off by default. They were researched but have
+  not been checked by anyone working in those fields: please report mistakes.
+- **Voice visualizer** in the recording box (Linux, off by default): `wave`,
+  `bars` or `pulse`, with a dashed line marking full volume.
 
 ### Changed
 
-- "pseudo" on its own is now written as `sudo` while the Tech pack is on.
-  "pseudonym", "pseudocode", "pseudo code", "pseudo-random" and similar stay as
-  spoken.
-- Settings are grouped. Arrow keys open and close a group, and typing searches
-  all of them.
+- "pseudo" on its own is now written as `sudo` while the Tech pack is on,
+  because that is how the recognizer hears it. "pseudonym", "pseudocode",
+  "pseudo code", "pseudo-random" and similar stay as spoken.
+- Settings are grouped into Hotkeys, Output, Look & Sound, Vocabulary,
+  Formatting, Meeting and Advanced. Arrow keys open and close a group, and
+  typing searches all of them.
+- The shipped dictionary now holds only general entries; developer terms moved
+  to the Tech pack. If you edited your installed dictionary it keeps the old
+  developer terms, so turning Tech off will not remove them.
 
 ### Fixed
 
 - Audio library errors no longer print over the microphone picker.
 - Linux: the recording box no longer goes missing when the app is started from a
   shell left over from an earlier login.
-
 - A word split by a length-limit cut is no longer written twice ("turned turned").
 - In `auto` number mode, a number before a spelled-out unit stays a digit
   ("7 centimeters", as "7 cm" already did).
+- Extra dictionary files with context rules now load instead of being rejected.
 
 ## [1.6.0] — 2026-12-26
 
@@ -952,7 +962,8 @@ First tagged release: offline Cohere ASR, global `Alt+Shift` push-to-talk with a
 hands-free latch, streaming VAD, the English post-processor, and text injection
 on Linux.
 
-[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.3...v1.4.4
