@@ -62,6 +62,7 @@ SHIPPED_DICTIONARY_HASHES = frozenset((
     "1b50a7e38824f37f05972c7907e1ec75561e10c74e79da871527adabd07be227",
     "b03abf8b90427e0c2e40c0182f420a9b8cb3cf7b41a1a7da452047fbd81f76c0",
     "6ff2e06e9d1b9d8d00dbc198bab7c7ce1c09701e68f9ab158d5b78c2ce1c06de",
+    "d071fb3837ba5eaec56ab51e482b309aecaf5a3d8a6d5bcb5ee7950bf842e82c",
 ))
 
 

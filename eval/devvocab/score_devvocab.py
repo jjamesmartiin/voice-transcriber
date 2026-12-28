@@ -268,7 +268,7 @@ def configure_post_processor(number_mode: str, extra: list[str], personal: bool)
     if personal:
         pp.load_merged_dictionaries()
     else:
-        pp.load_custom_dictionary_from_file(DICTIONARY)
+        pp.load_shipped_dictionary(DICTIONARY)
         pp._DICT_TRACKED_PATHS_MTIMES.clear()  # no hot reload of other layers
     for path in extra:
         if not os.path.isfile(path):

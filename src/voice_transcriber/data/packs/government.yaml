@@ -1,0 +1,377 @@
+# Vocabulary pack: Government. Off by default: only terms that are not ordinary
+# English. Not yet checked by someone in the field.
+
+dictionary:
+  # Departments and independent agencies
+  dhs: DHS
+  doj: DOJ
+  hhs: HHS
+  usda: USDA
+  gsa: GSA
+  omb: OMB
+  gao: GAO
+  opm: OPM
+  sba: SBA
+  ssa: SSA
+  nara: NARA
+  nasa: NASA
+  epa: EPA
+  fcc: FCC
+  ftc: FTC
+  fdic: FDIC
+  cftc: CFTC
+  cfpb: CFPB
+  nlrb: NLRB
+  eeoc: EEOC
+  ntsb: NTSB
+  nrc: NRC
+  usps: USPS
+  uspto: USPTO
+  fhfa: FHFA
+  ncua: NCUA
+  pbgc: PBGC
+  cpsc: CPSC
+  usitc: USITC
+  ustr: USTR
+  ostp: OSTP
+  odni: ODNI
+  cia: CIA
+  nsa: NSA
+  mspb: MSPB
+  flra: FLRA
+  frtib: FRTIB
+  tva: TVA
+  usaid: USAID
+  usagm: USAGM
+  cbo: CBO
+  crs: CRS
+  dod: DoD
+  usdot: USDOT
+  amtrak: Amtrak
+
+  # Component agencies and offices
+  fema: FEMA
+  fbi: FBI
+  irs: IRS
+  faa: FAA
+  cisa: CISA
+  atf: ATF
+  usms: USMS
+  fletc: FLETC
+  eoir: EOIR
+  cbp: CBP
+  tsa: TSA
+  uscis: USCIS
+  uscg: USCG
+  cdc: CDC
+  fda: FDA
+  nih: NIH
+  nsf: NSF
+  cms: CMS
+  acf: ACF
+  ihs: IHS
+  hrsa: HRSA
+  samhsa: SAMHSA
+  ahrq: AHRQ
+  atsdr: ATSDR
+  noaa: NOAA
+  nws: NWS
+  usgs: USGS
+  fws: FWS
+  nps: NPS
+  blm: BLM
+  aphis: APHIS
+  fsis: FSIS
+  nrcs: NRCS
+  osha: OSHA
+  msha: MSHA
+  nhtsa: NHTSA
+  fmcsa: FMCSA
+  fhwa: FHWA
+  phmsa: PHMSA
+  nist: NIST
+  ttb: TTB
+  ofac: OFAC
+  oig: OIG
+  cigie: CIGIE
+  fincen: FinCEN
+
+  # Defense organizations and commands
+  usaf: USAF
+  usmc: USMC
+  ussf: USSF
+  usace: USACE
+  darpa: DARPA
+  dla: DLA
+  dfas: DFAS
+  dcaa: DCAA
+  dcma: DCMA
+  dcsa: DCSA
+  dtra: DTRA
+  nro: NRO
+  socom: SOCOM
+  centcom: CENTCOM
+  indopacom: INDOPACOM
+  northcom: NORTHCOM
+  stratcom: STRATCOM
+  transcom: TRANSCOM
+  cybercom: CYBERCOM
+  norad: NORAD
+  nato: NATO
+  cent com: CENTCOM
+
+  # Programs and benefits
+  medicare: Medicare
+  medicaid: Medicaid
+  tricare: TRICARE
+  tri care: TRICARE
+  champva: CHAMPVA
+  ssdi: SSDI
+  ssi: SSI
+  tanf: TANF
+  liheap: LIHEAP
+  wioa: WIOA
+  abilityone: AbilityOne
+
+  # Small business programs
+  hubzone: HUBZone
+  sbir: SBIR
+  sttr: STTR
+  sdvosb: SDVOSB
+  vosb: VOSB
+  wosb: WOSB
+  edwosb: EDWOSB
+
+  # Government websites and systems
+  sam dot gov: SAM.gov
+  usa dot gov: USA.gov
+  grants dot gov: Grants.gov
+  login dot gov: Login.gov
+  regulations dot gov: Regulations.gov
+  pay dot gov: Pay.gov
+  usajobs: USAJOBS
+  usajobs dot gov: USAJOBS.gov
+  usaspending: USAspending
+
+  # Laws and regulations
+  foia: FOIA
+  fisma: FISMA
+  fitara: FITARA
+  dfars: DFARS
+  cfr: CFR
+  ndaa: NDAA
+  ferpa: FERPA
+  fmla: FMLA
+  flsa: FLSA
+  userra: USERRA
+  gpra: GPRA
+  gprama: GPRAMA
+  ffata: FFATA
+  nepa: NEPA
+  cercla: CERCLA
+  rcra: RCRA
+  itar: ITAR
+
+  # Procurement and contracting
+  rfp: RFP
+  rfq: RFQ
+  rfi: RFI
+  idiq: IDIQ
+  gwac: GWAC
+  bpa: BPA
+  cotr: COTR
+  cpars: CPARS
+  fpds: FPDS
+  naics: NAICS
+  uei: UEI
+  lpta: LPTA
+  cpff: CPFF
+  cpaf: CPAF
+  ffp: FFP
+  igce: IGCE
+  qasp: QASP
+  pws: PWS
+  cdrl: CDRL
+  clin: CLIN
+  piid: PIID
+  sewp: SEWP
+  bafo: BAFO
+  nte: NTE
+  odc: ODC
+  wbs: WBS
+  evms: EVMS
+  gfe: GFE
+  gfp: GFP
+  rfps: RFPs
+  rfqs: RFQs
+  rfis: RFIs
+  idiqs: IDIQs
+  gwacs: GWACs
+  bpas: BPAs
+  clins: CLINs
+  cdrls: CDRLs
+
+  # Security and compliance
+  cui: CUI
+  fouo: FOUO
+  noforn: NOFORN
+  scif: SCIF
+  cmmc: CMMC
+  rmf: RMF
+  ssp: SSP
+  isso: ISSO
+  issm: ISSM
+  ciso: CISO
+  cio: CIO
+  fips: FIPS
+  cjis: CJIS
+  pki: PKI
+  pii: PII
+  spii: SPII
+  cve: CVE
+  cac: CAC
+  piv: PIV
+  nbis: NBIS
+  hspd: HSPD
+  opsec: OPSEC
+  comsec: COMSEC
+  sigint: SIGINT
+  humint: HUMINT
+  osint: OSINT
+  geoint: GEOINT
+  masint: MASINT
+  fedramp: FedRAMP
+  fed ramp: FedRAMP
+  emass: eMASS
+  scifs: SCIFs
+  cves: CVEs
+  stigs: STIGs
+  disa stig: DISA STIG
+  disa stigs: DISA STIGs
+  poam: "POA&M"
+  poams: "POA&Ms"
+  poa and m: "POA&M"
+  "poa&m": "POA&M"
+  hspd 12: HSPD-12
+  ts sci: TS/SCI
+  tssci: TS/SCI
+
+  # Defense networks
+  niprnet: NIPRNet
+  nipr net: NIPRNet
+  nipper net: NIPRNet
+  nipr: NIPR
+  siprnet: SIPRNet
+  sipr net: SIPRNet
+  sipper net: SIPRNet
+  sipr: SIPR
+  jwics: JWICS
+
+  # Records management
+  grs: GRS
+  frc: FRC
+  sorn: SORN
+  sorns: SORNs
+
+  # Personnel, pay and travel
+  fers: FERS
+  csrs: CSRS
+  fehb: FEHB
+  fegli: FEGLI
+  eeo: EEO
+  eap: EAP
+  lwop: LWOP
+  awol: AWOL
+  wgi: WGI
+  tdy: TDY
+  fte: FTE
+  pmo: PMO
+  pmf: PMF
+  ses: SES
+  vsip: VSIP
+  gtcc: GTCC
+  ftes: FTEs
+  eopf: eOPF
+  fy: FY
+
+  # Numbered forms
+  sf 50: SF-50
+  sf50: SF-50
+  sf 52: SF-52
+  sf52: SF-52
+  sf 86: SF-86
+  sf86: SF-86
+  sf 1449: SF-1449
+  dd 214: DD-214
+  dd214: DD-214
+
+  # General Schedule grades
+  gs5: GS-5
+  gs 5: GS-5
+  gs7: GS-7
+  gs 7: GS-7
+  gs9: GS-9
+  gs 9: GS-9
+  gs11: GS-11
+  gs 11: GS-11
+  gs12: GS-12
+  gs 12: GS-12
+  gs13: GS-13
+  gs 13: GS-13
+  gs14: GS-14
+  gs 14: GS-14
+  gs15: GS-15
+  gs 15: GS-15
+  gs five: GS-5
+  gs seven: GS-7
+  gs nine: GS-9
+  gs eleven: GS-11
+  gs twelve: GS-12
+  gs thirteen: GS-13
+  gs fourteen: GS-14
+  gs fifteen: GS-15
+  hspd twelve: HSPD-12
+
+  # Military
+  conus: CONUS
+  oconus: OCONUS
+  nco: NCO
+  ncoic: NCOIC
+  oic: OIC
+  milcon: MILCON
+  rdte: "RDT&E"
+  rdt and e: "RDT&E"
+
+  # Spelled-out letters
+  d h s: DHS
+  d o j: DOJ
+  g s a: GSA
+  o m b: OMB
+  g a o: GAO
+  o p m: OPM
+  h h s: HHS
+  s b a: SBA
+  s s a: SSA
+  i r s: IRS
+  e p a: EPA
+  f c c: FCC
+  f d a: FDA
+  c d c: CDC
+  n i h: NIH
+  n s f: NSF
+  c b p: CBP
+  t s a: TSA
+  n s a: NSA
+  u s d a: USDA
+  u s c g: USCG
+  u s c i s: USCIS
+  f b i: FBI
+  h u d: HUD
+  c u i: CUI
+  r f p: RFP
+  r f q: RFQ
+  r f i: RFI
+  i d i q: IDIQ
+  f o i a: FOIA
+  d o d: DoD
+  d o e: DOE

@@ -391,6 +391,9 @@ class RatatuiTui:
         elif cmd == "toggle_live_preview":
             if getattr(self, "on_toggle_live_preview", None):
                 self.on_toggle_live_preview()
+        elif cmd in ("toggle_vocab_tech", "toggle_vocab_medical", "toggle_vocab_government"):
+            if getattr(self, "on_toggle_vocabulary", None):
+                self.on_toggle_vocabulary(cmd.removeprefix("toggle_vocab_"))
         elif cmd == "cycle_visualizer":
             if getattr(self, "on_cycle_visualizer", None):
                 self.on_cycle_visualizer()
@@ -754,8 +757,10 @@ class RatatuiTui:
                          trailing_space=None, auto_punctuate=None, number_digits=None,
                          number_mode=None, serial_collapse=None, spell_command=None,
                          middle_click_enabled=None, typing_wpm=None, hotkeys=None,
-                         dictation_history=None, middle_click_latch=None, final_pass=None, live_preview=None, visualizer=None):
+                         dictation_history=None, middle_click_latch=None, final_pass=None, live_preview=None, visualizer=None, vocabulary=None):
         msg = {"t": "cfg"}
+        if vocabulary is not None:
+            msg["vocabulary"] = vocabulary
         if visualizer is not None:
             msg["visualizer"] = visualizer
         if live_preview is not None:

@@ -1,0 +1,406 @@
+# Vocabulary pack: Medical. Off by default: only terms that are not ordinary
+# English. Not yet checked by someone in the field.
+
+dictionary:
+  ekg: EKG
+  ecg: ECG
+  mri: MRI
+  icu: ICU
+  copd: COPD
+  hipaa: HIPAA
+  bmi: BMI
+  ehr: EHR
+  emr: EMR
+  cbc: CBC
+  dnr: DNR
+  nsaid: NSAID
+  nsaids: NSAIDs
+  ssri: SSRI
+  gerd: GERD
+  uti: UTI
+  prn: PRN
+  a1c: A1c
+  hippa: HIPAA
+  ct scan: CT scan
+  iv drip: IV drip
+
+
+  # Cardiovascular
+  cabg: CABG
+  stemi: STEMI
+  nstemi: NSTEMI
+  chf: CHF
+  hfref: HFrEF
+  hfpef: HFpEF
+  lvef: LVEF
+  pci: PCI
+  tavr: TAVR
+  svt: SVT
+  jvd: JVD
+  dvt: DVT
+  cva: CVA
+  tte: TTE
+  afib: AFib
+  a-fib: AFib
+  vfib: VFib
+  v-fib: VFib
+  v fib: VFib
+  vtach: VTach
+  v-tach: VTach
+  v tach: VTach
+
+  # Respiratory
+  cpap: CPAP
+  ards: ARDS
+  pft: PFT
+  ctpa: CTPA
+  abg: ABG
+  vbg: VBG
+  bipap: BiPAP
+  bi pap: BiPAP
+  bi-pap: BiPAP
+  c pap: CPAP
+  spo2: SpO2
+  sp o2: SpO2
+  fio2: FiO2
+  pao2: PaO2
+  paco2: PaCO2
+  etco2: EtCO2
+
+  # Neurology
+  eeg: EEG
+  emg: EMG
+  gcs: GCS
+  tbi: TBI
+  cns: CNS
+  pns: PNS
+  csf: CSF
+
+  # GI, hepatic, renal, endocrine
+  ibs: IBS
+  ibd: IBD
+  egd: EGD
+  ercp: ERCP
+  mrcp: MRCP
+  nafld: NAFLD
+  masld: MASLD
+  ckd: CKD
+  esrd: ESRD
+  dka: DKA
+  tsh: TSH
+  pth: PTH
+  t1dm: T1DM
+  t2dm: T2DM
+  lfts: LFTs
+  egfr: eGFR
+  gfr: GFR
+  hba1c: HbA1c
+  hb a1c: HbA1c
+  hemoglobin a one c: hemoglobin A1c
+
+  # Labs
+  wbc: WBC
+  rbc: RBC
+  mcv: MCV
+  inr: INR
+  ptt: PTT
+  esr: ESR
+  crp: CRP
+  bnp: BNP
+  ldl: LDL
+  hdl: HDL
+  ggt: GGT
+  ldh: LDH
+  psa: PSA
+  bmp: BMP
+  cmp: CMP
+  pcr: PCR
+  tibc: TIBC
+  hgb: Hgb
+  aptt: aPTT
+  nt-probnp: NT-proBNP
+  nt probnp: NT-proBNP
+  nt pro bnp: NT-proBNP
+
+  # Units (casing only; numbers untouched)
+  mmhg: mmHg
+  mm hg: mmHg
+  mg/dl: mg/dL
+  mg/ml: mg/mL
+  mmol/l: mmol/L
+  meq: mEq
+
+  # Imaging and procedures
+  mra: MRA
+  cta: CTA
+  cxr: CXR
+  kub: KUB
+  dexa: DEXA
+  dxa: DXA
+  tka: TKA
+  orif: ORIF
+  pet ct: PET/CT
+  acl: ACL
+  mcl: MCL
+
+  # Infectious disease
+  hiv: HIV
+  mrsa: MRSA
+  mssa: MSSA
+  vre: VRE
+  esbl: ESBL
+  rsv: RSV
+  hpv: HPV
+  hsv: HSV
+  cmv: CMV
+  ebv: EBV
+  sti: STI
+  covid: COVID
+  covid-19: COVID-19
+  covid 19: COVID-19
+  h pylori: H. pylori
+  h. pylori: H. pylori
+  e coli: E. coli
+  e. coli: E. coli
+
+  # Psychiatry
+  adhd: ADHD
+  ocd: OCD
+  ptsd: PTSD
+  mdd: MDD
+  cbt: CBT
+  phq9: PHQ-9
+  phq nine: PHQ-9
+  phq 9: PHQ-9
+  phq-9: PHQ-9
+  gad7: GAD-7
+  gad seven: GAD-7
+  gad 7: GAD-7
+  gad-7: GAD-7
+
+  # Drug classes and administration
+  snri: SNRI
+  maoi: MAOI
+  ppi: PPI
+  doac: DOAC
+  lmwh: LMWH
+  otc: OTC
+  npo: NPO
+  nkda: NKDA
+  ace inhibitor: ACE inhibitor
+  ace inhibitors: ACE inhibitors
+  ssris: SSRIs
+  snris: SNRIs
+  ppis: PPIs
+  iv fluids: IV fluids
+  iv access: IV access
+  iv push: IV push
+  iv antibiotics: IV antibiotics
+  im injection: IM injection
+
+  # Care settings, roles, documentation
+  nicu: NICU
+  picu: PICU
+  pacu: PACU
+  ccu: CCU
+  snf: SNF
+  ltac: LTAC
+  polst: POLST
+  dni: DNI
+  emtala: EMTALA
+  hpi: HPI
+  pmh: PMH
+  lpn: LPN
+  crna: CRNA
+  pcp: PCP
+  cpr: CPR
+  aed: AED
+  bls: BLS
+  cms: CMS
+  adls: ADLs
+  obgyn: OB/GYN
+  ob gyn: OB/GYN
+  ob-gyn: OB/GYN
+  soap note: SOAP note
+  soap notes: SOAP notes
+  icd 10: ICD-10
+  icd-10: ICD-10
+  icd10: ICD-10
+  icd ten: ICD-10
+  cpt code: CPT code
+  cpt codes: CPT codes
+
+  # Plurals
+  utis: UTIs
+  mris: MRIs
+  ekgs: EKGs
+  ecgs: ECGs
+  icus: ICUs
+  dvts: DVTs
+  pfts: PFTs
+  ehrs: EHRs
+
+  # Spelled letters (recognizer output)
+  e k g: EKG
+  e c g: ECG
+  e e g: EEG
+  e m g: EMG
+  m r i: MRI
+  i c u: ICU
+  c o p d: COPD
+  c b c: CBC
+  b m i: BMI
+  b n p: BNP
+  t s h: TSH
+  i n r: INR
+  d v t: DVT
+  c k d: CKD
+  c h f: CHF
+  h i v: HIV
+  p t s d: PTSD
+  a d h d: ADHD
+  o c d: OCD
+  c p r: CPR
+  d n r: DNR
+  n p o: NPO
+  p r n: PRN
+  g f r: GFR
+  e r c p: ERCP
+  e g d: EGD
+  c x r: CXR
+  t b i: TBI
+  u t i: UTI
+  w b c: WBC
+  r b c: RBC
+  l d l: LDL
+  h d l: HDL
+  p s a: PSA
+  h p v: HPV
+  r s v: RSV
+
+  # Eponyms and proper-noun terms
+  alzheimer's: Alzheimer's
+  alzheimers: Alzheimer's
+  parkinson's: Parkinson's
+  crohn's: Crohn's
+  crohns: Crohn's
+  hodgkin: Hodgkin
+  hodgkin's: Hodgkin's
+  hashimoto's: Hashimoto's
+  raynaud's: Raynaud's
+  sjogren's: Sjogren's
+  guillain barre: Guillain-Barré
+  guillain-barre: Guillain-Barré
+  epstein barr: Epstein-Barr
+  tourette's: Tourette's
+  marfan: Marfan
+  kaposi: Kaposi
+  babinski: Babinski
+  doppler: Doppler
+  foley catheter: Foley catheter
+  down syndrome: Down syndrome
+  bell's palsy: Bell's palsy
+  graves disease: Graves disease
+  glasgow coma scale: Glasgow Coma Scale
+
+  # Brand names (capitalization only)
+  tylenol: Tylenol
+  advil: Advil
+  motrin: Motrin
+  aleve: Aleve
+  lipitor: Lipitor
+  crestor: Crestor
+  zocor: Zocor
+  eliquis: Eliquis
+  xarelto: Xarelto
+  pradaxa: Pradaxa
+  coumadin: Coumadin
+  plavix: Plavix
+  brilinta: Brilinta
+  lovenox: Lovenox
+  lasix: Lasix
+  aldactone: Aldactone
+  norvasc: Norvasc
+  lopressor: Lopressor
+  toprol: Toprol
+  cozaar: Cozaar
+  entresto: Entresto
+  cardizem: Cardizem
+  ozempic: Ozempic
+  wegovy: Wegovy
+  mounjaro: Mounjaro
+  zepbound: Zepbound
+  rybelsus: Rybelsus
+  trulicity: Trulicity
+  victoza: Victoza
+  jardiance: Jardiance
+  farxiga: Farxiga
+  januvia: Januvia
+  lantus: Lantus
+  humalog: Humalog
+  tresiba: Tresiba
+  synthroid: Synthroid
+  zoloft: Zoloft
+  prozac: Prozac
+  lexapro: Lexapro
+  wellbutrin: Wellbutrin
+  cymbalta: Cymbalta
+  effexor: Effexor
+  xanax: Xanax
+  ativan: Ativan
+  klonopin: Klonopin
+  ambien: Ambien
+  adderall: Adderall
+  ritalin: Ritalin
+  vyvanse: Vyvanse
+  seroquel: Seroquel
+  zyprexa: Zyprexa
+  risperdal: Risperdal
+  abilify: Abilify
+  lamictal: Lamictal
+  keppra: Keppra
+  dilantin: Dilantin
+  neurontin: Neurontin
+  lyrica: Lyrica
+  nexium: Nexium
+  prilosec: Prilosec
+  protonix: Protonix
+  pepcid: Pepcid
+  zofran: Zofran
+  reglan: Reglan
+  toradol: Toradol
+  dilaudid: Dilaudid
+  percocet: Percocet
+  vicodin: Vicodin
+  narcan: Narcan
+  suboxone: Suboxone
+  zosyn: Zosyn
+  rocephin: Rocephin
+  augmentin: Augmentin
+  bactrim: Bactrim
+  levaquin: Levaquin
+  cipro: Cipro
+  flagyl: Flagyl
+  keflex: Keflex
+  zithromax: Zithromax
+  ventolin: Ventolin
+  advair: Advair
+  symbicort: Symbicort
+  spiriva: Spiriva
+  singulair: Singulair
+  flonase: Flonase
+  zyrtec: Zyrtec
+  claritin: Claritin
+  benadryl: Benadryl
+  humira: Humira
+  keytruda: Keytruda
+  medrol: Medrol
+  novolog: NovoLog
+  oxycontin: OxyContin
+  proair: ProAir
+  epipen: EpiPen
+  epi pen: EpiPen
+  solu medrol: Solu-Medrol
+  solu-medrol: Solu-Medrol
+  depo provera: Depo-Provera
+  z pak: Z-Pak

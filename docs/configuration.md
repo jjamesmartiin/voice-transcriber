@@ -21,6 +21,9 @@ Settings live in one of two places, depending on how the app was installed:
 Both formats carry the same keys and the same `VT_*` per-session overrides.
 
 Supported options:
+- `vocabulary`: field word lists applied over the general dictionary: `tech`
+  (default), `medical`, `government`, comma-separated, or `none`. Your personal
+  dictionary wins over all of them. Settings: *Menu: Vocabulary*.
 - `visualizer`: `wave` (scrolling waveform), `bars` (equaliser) or `pulse` (a
   beam that swells) behind "RECORDING" while you speak; `off` by default.
   Linux only. Settings: *Display: Visualizer*.

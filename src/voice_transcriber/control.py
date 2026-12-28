@@ -152,7 +152,7 @@ VERBS: dict[str, dict] = {
             "state", "recording", "device", "model", "muted", "output_mode",
             "command_mode",
             "dictation_history", "history_error", "final_pass", "live_preview",
-            "visualizer",
+            "visualizer", "vocabulary",
             "number_mode", "punctuation_mode", "structure_mode",
             "structure_setting", "cleanup_mode", "formatter", "formatter_setting",
             "formatter_model", "formatter_style", "formatter_context",
@@ -319,6 +319,12 @@ VERBS: dict[str, dict] = {
         "choices": ["off", "wave", "bars", "pulse"],
         "required": True,
         "returns": ["visualizer"],
+    },
+    "vocabulary": {
+        "summary": "Field word lists to apply: comma-separated tech, medical, government, or none",
+        "value": "packs",
+        "required": True,
+        "returns": ["vocabulary"],
     },
     "final-pass": {
         "summary": "Re-transcribe the whole recording on release (auto: with a GPU, else only re-check pauses)",

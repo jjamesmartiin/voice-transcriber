@@ -26,6 +26,7 @@ pub enum SettingsMenu {
     Output,
     Look,
     Advanced,
+    Vocabulary,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +37,10 @@ pub enum SettingKind {
     OutputMenu,
     LookMenu,
     AdvancedMenu,
+    VocabularyMenu,
+    VocabTech,
+    VocabMedical,
+    VocabGovernment,
     TrailingSpace,
     NumberDigits,
     SerialCollapse,
@@ -81,7 +86,7 @@ pub struct SettingItem {
     pub menu: SettingsMenu,
 }
 
-pub const SETTINGS: [SettingItem; 40] = [
+pub const SETTINGS: [SettingItem; 44] = [
     // NOTE: icons must be exactly one glyph whose *own* codepoint already
     // occupies its final width in every terminal - never a `U+FE0F`
     // variation-selector sequence and never a ZWJ sequence. Terminals that
@@ -176,6 +181,34 @@ pub const SETTINGS: [SettingItem; 40] = [
         title: "Menu: Look & Sound",
         keywords: "display look sound theme visualizer appearance menu",
         menu: SettingsMenu::Main,
+    },
+    SettingItem {
+        kind: SettingKind::VocabularyMenu,
+        icon: "▸",
+        title: "Menu: Vocabulary",
+        keywords: "vocabulary words terms acronyms preset field tech medical government menu",
+        menu: SettingsMenu::Main,
+    },
+    SettingItem {
+        kind: SettingKind::VocabTech,
+        icon: "•",
+        title: "Words: Tech",
+        keywords: "vocabulary preset pack tech terms acronyms dictionary",
+        menu: SettingsMenu::Vocabulary,
+    },
+    SettingItem {
+        kind: SettingKind::VocabMedical,
+        icon: "•",
+        title: "Words: Medical",
+        keywords: "vocabulary preset pack medical terms acronyms dictionary",
+        menu: SettingsMenu::Vocabulary,
+    },
+    SettingItem {
+        kind: SettingKind::VocabGovernment,
+        icon: "•",
+        title: "Words: Government",
+        keywords: "vocabulary preset pack government terms acronyms dictionary",
+        menu: SettingsMenu::Vocabulary,
     },
     SettingItem {
         kind: SettingKind::FormatterMenu,
@@ -741,6 +774,56 @@ impl SettingItem {
                 "[OPEN]",
                 Color::Cyan,
             ),
+            SettingKind::VocabularyMenu => (
+                "Terms for your field, on top of General".to_string(),
+                "[OPEN]",
+                Color::Cyan,
+            ),
+            SettingKind::VocabTech => {
+                if app.vocabulary.split(',').any(|p| p == "tech") {
+                    (
+                        "Corrects terms like sudo, kubectl, nginx".to_string(),
+                        "[ON]",
+                        Color::Green,
+                    )
+                } else {
+                    (
+                        "Off: terms like sudo, kubectl, nginx".to_string(),
+                        "[OFF]",
+                        Color::DarkGray,
+                    )
+                }
+            }
+            SettingKind::VocabMedical => {
+                if app.vocabulary.split(',').any(|p| p == "medical") {
+                    (
+                        "Corrects terms like EKG, HIPAA, A1c".to_string(),
+                        "[ON]",
+                        Color::Green,
+                    )
+                } else {
+                    (
+                        "Off: terms like EKG, HIPAA, A1c".to_string(),
+                        "[OFF]",
+                        Color::DarkGray,
+                    )
+                }
+            }
+            SettingKind::VocabGovernment => {
+                if app.vocabulary.split(',').any(|p| p == "government") {
+                    (
+                        "Corrects terms like FEMA, FedRAMP, FOIA".to_string(),
+                        "[ON]",
+                        Color::Green,
+                    )
+                } else {
+                    (
+                        "Off: terms like FEMA, FedRAMP, FOIA".to_string(),
+                        "[OFF]",
+                        Color::DarkGray,
+                    )
+                }
+            }
             SettingKind::MeetingMenu => {
                 if app.meeting_mode == "on" {
                     (
@@ -1141,6 +1224,7 @@ fn submenu_of(kind: SettingKind) -> Option<SettingsMenu> {
         SettingKind::FormatterMenu => Some(SettingsMenu::Formatter),
         SettingKind::MeetingMenu => Some(SettingsMenu::Meeting),
         SettingKind::AdvancedMenu => Some(SettingsMenu::Advanced),
+        SettingKind::VocabularyMenu => Some(SettingsMenu::Vocabulary),
         _ => None,
     }
 }
@@ -1509,6 +1593,7 @@ pub fn render_settings_picker(frame: &mut Frame, state: &SettingsPickerState, ap
                 SettingsMenu::Output => " ⚙️  Settings · Output ",
                 SettingsMenu::Look => " ⚙️  Settings · Look & Sound ",
                 SettingsMenu::Advanced => " ⚙️  Settings · Advanced ",
+                SettingsMenu::Vocabulary => " ⚙️  Settings · Vocabulary ",
             },
             Style::default()
                 .fg(theme_color)
@@ -1926,7 +2011,8 @@ pub fn run_settings_picker(
                                 | SettingKind::HotkeyMenu
                                 | SettingKind::OutputMenu
                                 | SettingKind::LookMenu
-                                | SettingKind::AdvancedMenu => {}
+                                | SettingKind::AdvancedMenu
+                                | SettingKind::VocabularyMenu => {}
                                 SettingKind::TrailingSpace => {
                                     app.trailing_space = !app.trailing_space;
                                     ipc::fire(writer, "toggle_trailing_space", app);
@@ -2029,6 +2115,15 @@ pub fn run_settings_picker(
                                 }
                                 SettingKind::LivePreview => {
                                     ipc::fire(writer, "toggle_live_preview", app);
+                                }
+                                SettingKind::VocabTech => {
+                                    ipc::fire(writer, "toggle_vocab_tech", app);
+                                }
+                                SettingKind::VocabMedical => {
+                                    ipc::fire(writer, "toggle_vocab_medical", app);
+                                }
+                                SettingKind::VocabGovernment => {
+                                    ipc::fire(writer, "toggle_vocab_government", app);
                                 }
                                 SettingKind::Visualizer => {
                                     ipc::fire(writer, "cycle_visualizer", app);
@@ -2150,7 +2245,7 @@ mod tests {
         let selected =
             |state: &SettingsPickerState| SETTINGS[state.filtered_indices[state.selected_index]].kind;
         let mut state = SettingsPickerState::new();
-        assert_eq!(state.filtered_indices.len(), 7);
+        assert_eq!(state.filtered_indices.len(), 8);
 
         press(&mut state, KeyCode::Down);
         press(&mut state, KeyCode::Right);

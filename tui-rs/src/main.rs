@@ -223,6 +223,7 @@ impl Runtime {
                 final_pass,
                 live_preview,
                 visualizer,
+                vocabulary,
                 formatter_model,
                 formatter_style,
                 formatter_context,
@@ -254,6 +255,9 @@ impl Runtime {
                 }
                 if let Some(value) = live_preview {
                     app.live_preview = value;
+                }
+                if let Some(value) = vocabulary {
+                    app.vocabulary = value;
                 }
                 if let Some(value) = visualizer {
                     app.visualizer = value;

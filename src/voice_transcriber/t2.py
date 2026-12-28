@@ -235,6 +235,7 @@ DICTATION_HISTORY = "off"
 FINAL_PASS = "auto"
 LIVE_PREVIEW = "off"
 VISUALIZER = "off"
+VOCABULARY = "tech"
 FINAL_PASS_MODES = ["auto", "on", "off"]
 MIDDLE_CLICK_LATCH_ENABLED = False
 FORMATTER_MODES = ["off", "on"]
@@ -303,6 +304,7 @@ DEFAULT_SETTINGS = {
     'FINAL_PASS': "auto",
     'LIVE_PREVIEW': "off",
     'VISUALIZER': "off",
+    'VOCABULARY': "tech",
     'MIDDLE_CLICK_LATCH_ENABLED': False,
     'FORMATTER_MODEL': "s1-mini",
     'FORMATTER_STYLE': "semi-formal",
@@ -1336,9 +1338,12 @@ def load_audio_config(file_path=None):
     global FINAL_PASS
     global LIVE_PREVIEW
     global VISUALIZER
+    global VOCABULARY
     FINAL_PASS = "auto"
     LIVE_PREVIEW = "off"
     VISUALIZER = "off"
+    VOCABULARY = "tech"
+    _apply_vocabulary()
     global MIDDLE_CLICK_LATCH_ENABLED
     MIDDLE_CLICK_LATCH_ENABLED = False
     DICTATION_HISTORY = "off"
@@ -1426,6 +1431,8 @@ def load_audio_config(file_path=None):
             DICTATION_HISTORY = "on" if config.get('dictation_history') == "on" else "off"
             # YAML reads a bare on/off as a boolean.
             LIVE_PREVIEW = "on" if config.get('live_preview') in ("on", True) else "off"
+            VOCABULARY = _clean_vocabulary(config.get('vocabulary', 'tech'))
+            _apply_vocabulary()
             VISUALIZER = (config.get('visualizer') if config.get('visualizer') in VISUALIZER_CHOICES
                           else "off")
             raw_pass = config.get('final_pass', 'auto')
@@ -1656,6 +1663,7 @@ def _write_audio_config():
             'final_pass': FINAL_PASS,
             'live_preview': LIVE_PREVIEW,
             'visualizer': VISUALIZER,
+            'vocabulary': VOCABULARY,
             'formatter_model': FORMATTER_MODEL,
             'formatter_style': FORMATTER_STYLE,
             'formatter_context': FORMATTER_CONTEXT,
@@ -2313,6 +2321,50 @@ def set_live_preview(value) -> str:
 
 def toggle_live_preview() -> str:
     return set_live_preview("off" if LIVE_PREVIEW == "on" else "on")
+
+
+VOCABULARY_TITLES = {"tech": "Tech", "medical": "Medical", "government": "Government"}
+VOCABULARY_EXAMPLES = {"tech": "sudo, kubectl, nginx", "medical": "EKG, HIPAA, A1c",
+                       "government": "FEMA, FedRAMP, FOIA"}
+
+
+def _clean_vocabulary(value) -> str:
+    """"tech,medical" from a string or list; unknown names are dropped."""
+    parts = value if isinstance(value, (list, tuple)) else str(value).split(",")
+    wanted = {str(p).strip().lower() for p in parts}
+    return ",".join(n for n in VOCABULARY_TITLES if n in wanted) or "none"
+
+
+def _apply_vocabulary():
+    import post_processor
+    post_processor.set_vocabulary_packs(VOCABULARY.split(","))
+
+
+def get_vocabulary() -> str:
+    return VOCABULARY
+
+
+def set_vocabulary(value) -> str:
+    global VOCABULARY
+    parts = value if isinstance(value, (list, tuple)) else str(value).split(",")
+    unknown = [p for p in (str(p).strip().lower() for p in parts)
+               if p and p != "none" and p not in VOCABULARY_TITLES]
+    if unknown:
+        raise ValueError("vocabulary must be none or a list of tech, medical, government")
+    VOCABULARY = _clean_vocabulary(value)
+    _apply_vocabulary()
+    save_audio_config()
+    return VOCABULARY
+
+
+def toggle_vocabulary_pack(name) -> str:
+    return set_vocabulary(sorted(set(VOCABULARY.split(",")) ^ {name} - {"none"}))
+
+
+def vocabulary_setting_state(name, value):
+    if name in value.split(","):
+        return f"Corrects terms like {VOCABULARY_EXAMPLES[name]}", "[ON]", "green"
+    return f"Off: terms like {VOCABULARY_EXAMPLES[name]}", "[OFF]", "dim white"
 
 
 VISUALIZER_CHOICES = ("off", "wave", "bars", "pulse")
@@ -3660,7 +3712,7 @@ def select_settings_picker():
             OUTPUT_MODE, AUTO_TYPE_TRAILING_SPACE, AUTO_TYPE_AUTO_PUNCTUATE,
             NUMBER_MODE, SERIAL_COLLAPSE, SPELL_COMMAND, TYPING_WPM,
             PUNCTUATION_MODE, STRUCTURE_MODE, CLEANUP_MODE, FORMATTER,
-            DICTATION_HISTORY, FINAL_PASS, LIVE_PREVIEW, VISUALIZER,
+            DICTATION_HISTORY, FINAL_PASS, LIVE_PREVIEW, VISUALIZER, VOCABULARY,
             FORMATTER_MODEL, FORMATTER_STYLE, FORMATTER_CONTEXT, MEETING,
             MEETING_SPILL_MINUTES, DIARIZATION, DIARIZATION_SPEAKERS,
             DIARIZATION_MODEL, MEETING_OUTPUT_DIR, MEETING_OUTPUT_FORMAT,
@@ -3736,6 +3788,30 @@ def select_settings_picker():
             "icon": "▸ ",
             "title": "Menu: Look & Sound",
             "keywords": "display look sound theme visualizer appearance menu",
+        },
+        {
+            "id": "vocabulary_menu",
+            "icon": "▸ ",
+            "title": "Menu: Vocabulary",
+            "keywords": "vocabulary words terms acronyms preset field tech medical government menu",
+        },
+        {
+            "id": "vocabulary_tech",
+            "icon": "•",
+            "title": "Words: Tech",
+            "keywords": "vocabulary preset pack tech terms acronyms dictionary",
+        },
+        {
+            "id": "vocabulary_medical",
+            "icon": "•",
+            "title": "Words: Medical",
+            "keywords": "vocabulary preset pack medical terms acronyms dictionary",
+        },
+        {
+            "id": "vocabulary_government",
+            "icon": "•",
+            "title": "Words: Government",
+            "keywords": "vocabulary preset pack government terms acronyms dictionary",
         },
         {
             "id": "formatter_menu",
@@ -3966,6 +4042,10 @@ def select_settings_picker():
             return "Visualizer, live preview, theme, sounds", "[OPEN]", "cyan"
         elif item_id == "advanced_menu":
             return "Accuracy, history and resets", "[OPEN]", "cyan"
+        elif item_id == "vocabulary_menu":
+            return "Terms for your field, on top of General", "[OPEN]", "cyan"
+        elif item_id.startswith("vocabulary_"):
+            return vocabulary_setting_state(item_id.removeprefix("vocabulary_"), VOCABULARY)
         elif item_id == "meeting_capture":
             if MEETING == "off":
                 return "Switch Meeting Mode on first", "[OFF]", "dim white"
@@ -4083,6 +4163,7 @@ def select_settings_picker():
         "hotkeys": ("middle_click", "middle_click_latch"),
         "output": ("output_mode", "trailing_space", "typing_wpm"),
         "look": ("sound_mute", "live_preview", "visualizer", "theme"),
+        "vocabulary": ("vocabulary_tech", "vocabulary_medical", "vocabulary_government"),
         "advanced": ("dictation_history", "final_pass", "rescan_mics", "reset_terminal", "reset_defaults"),
     }
     menus = {name: [by_id[i] for i in ids if i in by_id] for name, ids in group_ids.items()}
@@ -4163,6 +4244,7 @@ def select_settings_picker():
             "hotkeys": "⚙️  Settings · Hotkeys",
             "output": "⚙️  Settings · Output",
             "look": "⚙️  Settings · Look & Sound",
+            "vocabulary": "⚙️  Settings · Vocabulary",
             "advanced": "⚙️  Settings · Advanced",
         }
         title_text = menu_titles.get(current_menu, "⚙️  Settings & Configuration")
@@ -4270,6 +4352,8 @@ def select_settings_picker():
                     toggle_dictation_history()
                 elif item_id == "live_preview":
                     toggle_live_preview()
+                elif item_id.startswith("vocabulary_"):
+                    toggle_vocabulary_pack(item_id.removeprefix("vocabulary_"))
                 elif item_id == "visualizer":
                     cycle_visualizer()
                 elif item_id == "final_pass":

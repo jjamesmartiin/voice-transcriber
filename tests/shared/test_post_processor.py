@@ -1377,7 +1377,7 @@ def test_nix_vocabulary_is_rewritten_but_next_packages_is_untouched():
     """Positives and adversarial negatives in one test, on one dictionary load."""
     dictionary_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "dictionary.yaml")
-    pp.load_custom_dictionary_from_file(dictionary_path)
+    pp.load_shipped_dictionary(dictionary_path)
 
     for spoken, wanted in _NIX_POSITIVES:
         out = pp.clean_speech_transcription(spoken, skip_slm=True)
@@ -1399,7 +1399,7 @@ def test_nix_dictionary_fires_are_visible_at_debug_level(caplog):
 
     dictionary_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "dictionary.yaml")
-    pp.load_custom_dictionary_from_file(dictionary_path)
+    pp.load_shipped_dictionary(dictionary_path)
     spoken = "I need to update nick's packages on the laptop tonight."
 
     with caplog.at_level(logging.WARNING, logger=pp.logger.name):

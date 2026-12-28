@@ -123,6 +123,8 @@ final_pass = "auto"
 live_preview = "off"
 # Animate the recording box with your voice (Linux): "off", "wave", "bars" or "pulse"
 visualizer = "off"
+# Field word lists: any of "tech", "medical", "government" (comma-separated), or "none"
+vocabulary = "tech"
 formatter = "off"
 # Registry name of the formatter model bundle
 formatter_model = "s1-mini"

@@ -15,7 +15,27 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- Vocabulary packs, switched on and off in settings: Tech (on by default),
+  Medical and Government (about 370 and 340 entries, off by default, not yet
+  checked by someone in either field).
+- Linux: a voice visualizer in the recording box (`wave`, `bars` or `pulse`),
+  off by default.
+
+### Changed
+
+- "pseudo" on its own is now written as `sudo` while the Tech pack is on.
+  "pseudonym", "pseudocode", "pseudo code", "pseudo-random" and similar stay as
+  spoken.
+- Settings are grouped. Arrow keys open and close a group, and typing searches
+  all of them.
+
 ### Fixed
+
+- Audio library errors no longer print over the microphone picker.
+- Linux: the recording box no longer goes missing when the app is started from a
+  shell left over from an earlier login.
 
 - A word split by a length-limit cut is no longer written twice ("turned turned").
 - In `auto` number mode, a number before a spelled-out unit stays a digit

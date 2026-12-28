@@ -12,7 +12,7 @@ SHIPPED = Path(__file__).resolve().parents[2] / "config" / "dictionary.yaml"
 @pytest.fixture(autouse=True)
 def shipped_dictionary_only():
     post_processor.reset_custom_dictionary()
-    post_processor.load_custom_dictionary_from_file(SHIPPED)
+    post_processor.load_shipped_dictionary(SHIPPED)
     yield
     post_processor.reset_custom_dictionary()
     post_processor._CUSTOM_DICT_INITIALIZED = False

@@ -2150,6 +2150,17 @@ class ContextualRule:
             p = re.compile(rf"(?<!\w)({spk_esc})\s+({aft_esc})(?!\w)", re.IGNORECASE)
             self.patterns.append(("after", p))
 
+    @classmethod
+    def from_dict(cls, rule: dict) -> "ContextualRule":
+        spoken = rule.get("spoken") or []
+        return cls(
+            target=rule.get("target", ""),
+            spoken=spoken if isinstance(spoken, list) else [spoken],
+            triggers_before=rule.get("triggers_before") or rule.get("before"),
+            triggers_after=rule.get("triggers_after") or rule.get("after"),
+            guards=rule.get("guards") or rule.get("protect"),
+        )
+
     def apply(self, text: str) -> str:
         text_lower = text.lower()
         if not any(s in text_lower for s in self.spoken):
@@ -2360,6 +2371,31 @@ def load_custom_dictionary_from_file(
 _DICT_TRACKED_PATHS_MTIMES: dict[Path, float] = {}
 
 
+#: Field vocabularies shipped in data/packs, layered over the common dictionary.
+VOCABULARY_PACKS = ("tech", "medical", "government")
+_ENABLED_PACKS: tuple[str, ...] = ("tech",)
+
+
+def set_vocabulary_packs(names) -> None:
+    """Choose which packs apply; the merge rebuilds on next use."""
+    global _ENABLED_PACKS, _CUSTOM_DICT_INITIALIZED
+    enabled = tuple(p for p in VOCABULARY_PACKS if p in set(names))
+    if enabled != _ENABLED_PACKS:
+        _ENABLED_PACKS = enabled
+        _CUSTOM_DICT_INITIALIZED = False
+
+
+def vocabulary_pack_path(name: str) -> Path:
+    return Path(__file__).resolve().parent / "data" / "packs" / f"{name}.yaml"
+
+
+def load_shipped_dictionary(common_path: str | os.PathLike) -> dict[str, str]:
+    """A common dictionary plus the Tech pack and nothing of the user's: the
+    fixed vocabulary that tests and the scorer measure against."""
+    load_custom_dictionary_from_file(common_path)
+    return load_custom_dictionary_from_file(vocabulary_pack_path("tech"), merge=True)
+
+
 def load_merged_dictionaries() -> tuple[dict[str, str], list[dict[str, Any]]]:
     """
     Loads and merges all configured dictionary layers in order of precedence:
@@ -2462,6 +2498,10 @@ def load_merged_dictionaries() -> tuple[dict[str, str], list[dict[str, Any]]]:
             f_map, f_rules = _parse_file(c)
             _merge_in(f_map, f_rules)
             break
+
+    # Field vocabularies: below the user's own layers, so those always win.
+    for name in _ENABLED_PACKS:
+        _merge_in(*_parse_file(vocabulary_pack_path(name)))
 
     # 2. Config file candidates (config.yaml): the checkout's config only. The
     #    per-user config is not read here because the app's own config loader

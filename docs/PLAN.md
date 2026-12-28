@@ -111,11 +111,11 @@ Also open:
     (`status.meeting_live_transcript`); dictation has no live view.
   - Constraint: no extra CPU or memory while idle.
 
-- [ ] **F3. Vocabulary sets by field.** Idea raised by the user 2026-12-27, not
-  yet designed or approved for building. The user chooses General or a field
-  (Tech, Medical), so field-specific corrections such as "pseudo" to "sudo" only
-  apply where wanted. Name it apart from the existing mode presets. The personal
-  dictionary applies on top of any choice.
+- [ ] **F3. Vocabulary packs by field.** Built 2026-12-27: General always on;
+  Tech, Medical and Government toggle. Tests only, not yet tried by the user.
+  Medical and Government lists were expanded by research the same day. Still
+  open: someone in medicine and in government should check those
+  lists, and formatting by field is not started.
 
 - [ ] **F4. Voice visualizer in the recording box.** Built 2026-12-27: `wave`,
   `bars`, `pulse` (Linux, off by default). Unit tests, and the box screenshotted

@@ -364,6 +364,7 @@ class SimpleVoiceTranscriber:
             final_pass=t2.get_final_pass(),
             live_preview=t2.get_live_preview(),
             visualizer=t2.get_visualizer(),
+            vocabulary=t2.get_vocabulary(),
             formatter_model=getattr(t2, 'get_formatter_model', lambda: 's1-mini')(),
             formatter_style=getattr(t2, 'get_formatter_style', lambda: 'semi-formal')(),
             formatter_context=getattr(t2, 'get_formatter_context', lambda: 'general')(),
@@ -434,6 +435,7 @@ class SimpleVoiceTranscriber:
         self.tui.on_cycle_final_pass = self._on_tui_cycle_final_pass
         self.tui.on_toggle_live_preview = self._on_tui_toggle_live_preview
         self.tui.on_cycle_visualizer = self._on_tui_cycle_visualizer
+        self.tui.on_toggle_vocabulary = self._on_tui_toggle_vocabulary
         self.tui.on_cycle_formatter_model = self._on_tui_cycle_formatter_model
         self.tui.on_cycle_formatter_style = self._on_tui_cycle_formatter_style
         self.tui.on_cycle_formatter_context = self._on_tui_cycle_formatter_context
@@ -1067,6 +1069,10 @@ class SimpleVoiceTranscriber:
 
     def _on_tui_toggle_live_preview(self):
         t2.toggle_live_preview()
+        self._sync_tui_state()
+
+    def _on_tui_toggle_vocabulary(self, pack):
+        t2.toggle_vocabulary_pack(pack)
         self._sync_tui_state()
 
     def _on_tui_cycle_visualizer(self):
@@ -2100,6 +2106,7 @@ class SimpleVoiceTranscriber:
             "final_pass": t2.get_final_pass(),
             "live_preview": t2.get_live_preview(),
             "visualizer": t2.get_visualizer(),
+            "vocabulary": t2.get_vocabulary(),
             "history_error": getattr(getattr(self, "history_writer", None), "last_error", None),
             "number_mode": getattr(t2, "NUMBER_MODE", "auto"),
             "punctuation_mode": getattr(t2, "PUNCTUATION_MODE", "full"),
@@ -2644,6 +2651,12 @@ class SimpleVoiceTranscriber:
         if verb == "visualizer":
             need_value()
             t2.set_visualizer(value)
+            self._sync_tui_state()
+            return self._control_status(verb)
+
+        if verb == "vocabulary":
+            need_value()
+            t2.set_vocabulary(value)
             self._sync_tui_state()
             return self._control_status(verb)
 

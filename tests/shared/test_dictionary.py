@@ -223,7 +223,7 @@ def test_shipped_dictionary_maps_github_variants():
     """Regression: the shipped dictionary had GitLab but not GitHub, so dictated
     "git hub" fell through un-repaired. "get hub" is contextual ("hub caps")."""
     repo_root = Path(__file__).resolve().parents[2]
-    mapping = post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
+    mapping = post_processor.load_shipped_dictionary(repo_root / "config" / "dictionary.yaml")
     assert mapping.get("github") == "GitHub"
     for variant in ("git hub", "git-hub"):
         assert mapping.get(variant) == "GitHub", f"missing dictionary variant {variant!r}"
@@ -235,7 +235,7 @@ def test_gitea_variants_are_safe_and_get_tea_is_untouched():
     (a drink) and must survive untouched — a context-free dictionary cannot
     disambiguate it, so it must not have an entry."""
     repo_root = Path(__file__).resolve().parents[2]
-    mapping = post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
+    mapping = post_processor.load_shipped_dictionary(repo_root / "config" / "dictionary.yaml")
     for variant in ("gitea", "git ea", "git tea"):
         assert mapping.get(variant) == "Gitea", f"missing dictionary variant {variant!r}"
 
@@ -247,7 +247,7 @@ def test_gitea_variants_are_safe_and_get_tea_is_untouched():
 def test_shipped_dictionary_preserves_kyrie_irving():
     """Kyrie Irving in the shipped dictionary preserves the basketball player."""
     repo_root = Path(__file__).resolve().parents[2]
-    post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
+    post_processor.load_shipped_dictionary(repo_root / "config" / "dictionary.yaml")
     assert "Kyrie Irving" in post_processor.clean_speech_transcription("did you see kyrie irving play", skip_slm=True)
 
 
@@ -293,7 +293,7 @@ def test_contextual_rules_developer_vs_social_disambiguation():
     """Verify that contextual rules disambiguate homophones in developer contexts
     without corrupting everyday English."""
     repo_root = Path(__file__).resolve().parents[2]
-    post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
+    post_processor.load_shipped_dictionary(repo_root / "config" / "dictionary.yaml")
 
     # Developer context -> converts to Gitea / GitHub / UART
     dev_1 = post_processor.clean_speech_transcription("push to get tea", skip_slm=True)
@@ -479,7 +479,7 @@ def test_a_dictionary_in_the_launch_directory_is_ignored(tmp_path, monkeypatch):
 def test_vram_repairs_leave_numbers_alone():
     """ERAM is repaired to VRAM; a dictated decimal is not turned into a GPU."""
     repo_root = Path(__file__).resolve().parents[2]
-    post_processor.load_custom_dictionary_from_file(repo_root / "config" / "dictionary.yaml")
+    post_processor.load_shipped_dictionary(repo_root / "config" / "dictionary.yaml")
 
     input_text = (
         "We can research though there's other 3060s with like twelve gigabytes of "
@@ -643,4 +643,4 @@ def test_packaged_install_seeds_the_common_dictionary(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     path = dictionary.get_common_dictionary_path()
     assert path.exists()
-    assert "NixOS" in path.read_text(encoding="utf-8")
+    assert "Kyrie Irving" in path.read_text(encoding="utf-8")
