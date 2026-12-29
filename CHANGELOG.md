@@ -17,7 +17,8 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ### Fixed
 
-- The Tech vocabulary also writes "T-Mux" and "tea mux" as "tmux".
+- The Tech vocabulary also writes "T-Mux", "tea mux", "T-Mox" and "Timurx" as
+  "tmux", and "T-Max" as "tmux" before "window", "session", "pane" or "config".
 - A dictation that began in lowercase ("yeah, ...") now starts with a capital,
   and fewer words keep a capital picked up where a long recording was cut.
 

@@ -379,6 +379,9 @@ dictionary:
   t mux: tmux
   t-mux: tmux
   tea mux: tmux
+  t mox: tmux
+  t-mox: tmux
+  timurx: tmux
   r sync: rsync
   ch mod: chmod
   ch own: chown
@@ -518,6 +521,22 @@ contextual_rules:
       - "shares"
       - "client"
       - "mount"
+
+  # "T-Max" is a real name, so it is only tmux beside tmux wording.
+  - target: tmux
+    spoken:
+      - "t-max"
+      - "t max"
+      - "t. murks'"
+      - "t murks"
+    triggers_after:
+      - "window"
+      - "windows"
+      - "session"
+      - "sessions"
+      - "pane"
+      - "panes"
+      - "config"
 
   - target: Gitea
     spoken:

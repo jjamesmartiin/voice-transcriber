@@ -146,3 +146,15 @@ def test_only_ordinary_openers_are_capitalised(spoken, expected):
 @pytest.mark.parametrize("spoken", ["T-Mux", "t mux", "tea mux"])
 def test_tmux_is_spelled_one_way(spoken):
     assert cleaned(("tech",), f"Open the {spoken} window.") == "Open the tmux window."
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("Open the T-Max window.", "Open the tmux window."),
+    ("Open the T Max window.", "Open the tmux window."),
+    ("Open the T. Murks' window.", "Open the tmux window."),
+    ("Open the Timurx window.", "Open the tmux window."),
+    ("Say T-Mox one now.", "Say tmux one now."),
+    ("T-Max is a great boot.", "T-Max is a great boot."),
+])
+def test_tmux_near_misses(spoken, expected):
+    assert cleaned(("tech",), spoken) == expected
