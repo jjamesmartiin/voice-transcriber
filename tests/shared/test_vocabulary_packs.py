@@ -120,3 +120,29 @@ def test_a_personal_dictionary_created_while_running_applies(tmp_path, monkeypat
     assert cleaned(("tech",), "Ask jon smyth.") == "Ask jon smyth."
     mine.write_text("dictionary:\n  jon smyth: Jon Smythe\n", encoding="utf-8")
     assert post_processor.clean_speech_transcription("Ask jon smyth.", skip_slm=True) == "Ask Jon Smythe."
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("any EDR or any kind of like\x1fAntivirus because", "any EDR or any kind of like antivirus because"),
+    ("it seems like it's\x1fShowing me", "it seems like it's showing me"),
+    ("we listened to\x1fIn Rainbows", "we listened to In Rainbows"),
+    ("we met\x1fSarah there", "we met Sarah there"),
+])
+def test_a_forced_cut_does_not_leave_a_capital_behind(spoken, expected):
+    assert post_processor.clean_speech_transcription(spoken, skip_slm=True).rstrip(".") == expected
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("yeah, none of these are.", "Yeah, none of these are."),
+    ("go ahead and merge.", "Go ahead and merge."),
+    ("git status", "git status"),
+    ("iPhone settings.", "iPhone settings."),
+    ("and/or both.", "and/or both."),
+])
+def test_only_ordinary_openers_are_capitalised(spoken, expected):
+    assert post_processor.capitalize_opening(spoken) == expected
+
+
+@pytest.mark.parametrize("spoken", ["T-Mux", "t mux", "tea mux"])
+def test_tmux_is_spelled_one_way(spoken):
+    assert cleaned(("tech",), f"Open the {spoken} window.") == "Open the tmux window."

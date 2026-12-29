@@ -3001,6 +3001,37 @@ _FORCED_CHUNK_CAP_RE = re.compile(
     r"\x1f[ \t]*(Fill(?=[ \t]+up\b)|In(?=[ \t]+(?:the|a|an|my|our|your|their)\b))"
 )
 
+#: Ordinary words the ASR capitalises only because a chunk started there. Used
+#: at a forced cut alone, so a name or title spelled this way elsewhere is kept.
+#: A following comma ("Honestly, no") or capital ("In Rainbows") leaves it.
+_CUT_ORDINARY_WORDS = (
+    "Address|Antivirus|Basically|Better|Context|Current|Distinctly|Double|"
+    "Eventually|General|Honestly|Horizontal|Looking|Name|On|Outside|"
+    "Preferably|Printing|Probably|Questions|Set|Showing|Size|Timeout|Toggle|"
+    "Turn|Well"
+)
+_CUT_ORDINARY_CAP_RE = re.compile(
+    rf"(?<=[a-z,])([ \t]*\x1f[ \t]*)({_CUT_ORDINARY_WORDS})\b(?![,:]|[ \t]+[A-Z])"
+)
+
+#: Lowercase openers that are safe to capitalise. Command names ("git", "make",
+#: "sudo") are deliberately absent.
+_SENTENCE_OPENERS_RE = re.compile(
+    r"^(yeah|yes|no|okay|ok|and|but|so|or|like|right|then|also|the|this|that|"
+    r"these|those|we|you|it|they|he|she|can|could|would|should|what|why|how|"
+    r"when|where|is|are|do|does|if|there|here|well|actually|maybe|just|please|"
+    r"go(?= ahead\b))(?![\w./_-])"
+)
+
+
+def capitalize_opening(text: str) -> str:
+    """Capitalise a dictation that the ASR started in lowercase.
+
+    For the finished transcript only: a chunk may start mid-sentence.
+    """
+    return _SENTENCE_OPENERS_RE.sub(lambda m: m.group(1).capitalize(), text, count=1)
+
+
 #: Punctuation that ends a sentence.
 _TERMINAL_PUNCT_RE = re.compile(r"[.?!\u2026](?:[\"'\u201d\u2019)\]]+)?$")
 
@@ -3072,7 +3103,8 @@ def _normalize_forced_chunk_casing(text: str) -> str:
         word = match.group(1)
         return match.group(0)[:-len(word)] + word.lower()
 
-    return _FORCED_CHUNK_CAP_RE.sub(replace, text)
+    text = _FORCED_CHUNK_CAP_RE.sub(replace, text)
+    return _CUT_ORDINARY_CAP_RE.sub(lambda m: m.group(1) + m.group(2).lower(), text)
 
 
 def _effective_structure_mode(structure_mode: str | None) -> str:

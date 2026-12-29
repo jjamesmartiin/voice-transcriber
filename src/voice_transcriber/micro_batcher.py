@@ -24,6 +24,7 @@ if _SRC_DIR not in sys.path:
 import transcribe2
 
 from post_processor import (
+    capitalize_opening, get_language, normalize_language,
     clean_speech_transcription,
     STUTTER_PROTECTED_WORDS,
     SEGMENT_SENTINEL,
@@ -938,5 +939,7 @@ class StreamingMicroBatcher:
             full_text = clean_hallucinations(
                 raw_full, skip_slm=skip_slm, is_intermediate=False,
                 clear_speech=self.lone_clear_reply)
+            if normalize_language(get_language()) == "en":
+                full_text = capitalize_opening(full_text)
 
         return full_text

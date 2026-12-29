@@ -377,6 +377,8 @@ dictionary:
   podman: Podman
   aws: AWS
   t mux: tmux
+  t-mux: tmux
+  tea mux: tmux
   r sync: rsync
   ch mod: chmod
   ch own: chown

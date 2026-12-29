@@ -503,7 +503,7 @@ def test_later_pause_never_rewrites_an_earlier_nonoverlapping_join(monkeypatch, 
     for _ in range(10):
         batcher.feed_audio(np.full(1024, .1, dtype=np.float32))
     text = batcher.finish_and_get_text()
-    assert text.split() == 'the project projector failed again'.split()
+    assert text.lower().split() == 'the project projector failed again'.split()
 
 
 def test_incoming_overlap_is_deduplicated_on_the_tail(monkeypatch):

@@ -15,6 +15,12 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- The Tech vocabulary also writes "T-Mux" and "tea mux" as "tmux".
+- A dictation that began in lowercase ("yeah, ...") now starts with a capital,
+  and fewer words keep a capital picked up where a long recording was cut.
+
 ## [1.7.1] — 2026-12-28
 
 Fixes for sentence ends and a few names that came out wrong.
