@@ -31,7 +31,8 @@ Supported options:
   (Linux; default `off`).
 - `final_pass`: transcribe the whole recording again on release — `auto`
   (default: with a GPU, else only around pauses), `on` or `off`.
-- `is_muted`: `true` or `false`.
+- `is_muted`: `true` (default) silences the audio cues, not the microphone; set
+  `false` to hear them.
 - `output_mode`: `clipboard`, `type` (slow/safe), or `type_fast` (optimized).
 - `auto_type`: `true` (direct keystroke injection) or `false` (clipboard only).
 - `auto_type_trailing_space`: append a space after auto-typed text.
@@ -172,6 +173,9 @@ replaces the built-in rule rather than adding to it.
 If an entry does nothing, check the indentation: a file that is not valid YAML
 is skipped without an error.
 
+To version these words and back them up without publishing them, see
+[Keep your dictionary in a private git repository](#keep-your-dictionary-in-a-private-git-repository).
+
 ### Two-Tier Dictionary Architecture
 
 Voice Transcriber automatically layers two dictionaries at runtime with zero latency penalty:
@@ -183,8 +187,146 @@ Voice Transcriber automatically layers two dictionaries at runtime with zero lat
    - **Gitignored** (`.gitignore`).
    - Private to your machine. Used for personal system hostnames (`workstation-1`), family/coworker names, client names, private project codenames, or personal addresses.
    - Simply copy `config/dictionary.local.yaml` to transfer your personal vocabulary between computers!
+   - If you keep it in [its own private repository](#keep-your-dictionary-in-a-private-git-repository), `config/personal/dictionary.yaml` is read instead.
 
 Local definitions take precedence over common definitions if there is an overlap.
+
+### Keep your dictionary in a private git repository
+
+This gives you history and undo without publishing your words. The repository
+has no remote unless you add one. The commands are for Linux and macOS; see
+[Windows](#private-dictionary-on-windows) below.
+
+**1. Pick a folder.** Run this in the terminal you will use for the next steps.
+
+```bash
+# In a git checkout, from its root (the main repository ignores this folder):
+DICT="$PWD/config/personal"
+mkdir -p "$DICT"
+```
+
+With no checkout (AppImage, or `nix run` from a URL), use any folder of your own
+instead:
+
+```bash
+DICT="$HOME/vt-dictionary"
+mkdir -p "$DICT"
+```
+
+`DICT` lasts only as long as the terminal. In a new one, run this step again.
+
+**2. Move in any words you already have.** Your file may be in the checkout
+(`config/dictionary.local.yaml`) or in the app's data folder:
+
+```bash
+APP="${XDG_DATA_HOME:-$HOME/.local/share}/vt/config"
+ls -l config/dictionary.local.yaml "$APP/dictionary.local.yaml" "$DICT/dictionary.yaml" 2>/dev/null
+```
+
+Move your file to `$DICT/dictionary.yaml` with `mv`. If there is more than one,
+copy the entries into that one file and delete the others. If there are none,
+create it:
+
+```yaml
+dictionary:
+  jon smyth: Jon Smythe
+```
+
+**3. Commit it.**
+
+```bash
+git -C "${DICT:?see step 1}" init -b main
+git -C "${DICT:?see step 1}" add dictionary.yaml
+git -C "${DICT:?see step 1}" commit -m "my dictionary"
+```
+
+If the commit stops with `Author identity unknown`, set your name and email for
+this repository, then commit again:
+
+```bash
+git -C "${DICT:?see step 1}" config user.name "Your Name"
+git -C "${DICT:?see step 1}" config user.email "you@example.com"
+```
+
+**4. Link it for the installed app** (`nix run`, `./scripts/run.sh` on a Nix
+machine, AppImage). These do not read your checkout. Skip this step if you only
+run the source with `python src/main.py`.
+
+```bash
+mkdir -p "$APP"
+ln -s "${DICT:?see step 1}/dictionary.yaml" "$APP/dictionary.local.yaml"
+ls -l "$APP/dictionary.local.yaml"  # must show  -> your dictionary.yaml
+cat "$APP/dictionary.local.yaml"    # must print your words
+```
+
+If `ln` says `File exists`, the app already has a dictionary there. Copy any
+words you want into `$DICT/dictionary.yaml`, delete the old file and run `ln`
+again. `cat` failing means the link points nowhere: delete it, set `DICT` again and
+repeat. Do the same if you move the folder. A broken link loads no words, and
+`dictionary.py add` would replace it with an ordinary file that git does not
+track.
+
+A checkout reads `$DICT/dictionary.yaml` directly, ahead of
+`config/dictionary.local.yaml`. So where this page names
+`dictionary.local.yaml`, edit your `$DICT/dictionary.yaml` instead.
+
+**After a change:**
+
+```bash
+git -C "${DICT:?see step 1}" diff                      # what changed
+git -C "${DICT:?see step 1}" commit -am "add words"
+git -C "${DICT:?see step 1}" log -p                    # history
+git -C "${DICT:?see step 1}" restore dictionary.yaml   # drop changes since the last commit
+git -C "${DICT:?see step 1}" restore --source=HEAD~1 dictionary.yaml   # the version before that
+```
+
+`python src/dictionary.py add` and `remove` rewrite the whole file, so your
+comments and layout are lost. If the file is not valid YAML, they move it aside
+as `dictionary.yaml.corrupt-<time>` and start an empty one; `restore` brings
+back your last commit.
+
+**Back it up to a USB drive.** The backup is plain, unencrypted text, so anyone
+with the drive can read the names and addresses in it. Mount the drive and
+replace `/path/to/usb`:
+
+```bash
+git init --bare -b main /path/to/usb/vt-dictionary.git
+git -C "${DICT:?see step 1}" remote add usb /path/to/usb/vt-dictionary.git
+git -C "${DICT:?see step 1}" push -u usb main
+```
+
+After later commits, run `git -C "${DICT:?see step 1}" push` with the drive mounted. On another
+machine, set `DICT` as in step 1, then restore with
+`git clone /path/to/usb/vt-dictionary.git "$DICT"` (the folder must be empty or
+absent) and repeat step 4 if you use the installed app. Set your git name and
+email there too if the next commit asks for them.
+
+#### Private dictionary on Windows
+
+The git commands are the same; in PowerShell, set the folder with
+`$DICT = "$PWD\config\personal"` (or any folder of your own) and create it with
+`New-Item -ItemType Directory -Force $DICT`. A source run from a checkout needs
+nothing else.
+
+The installed `.exe` needs a copy. If you already added words to the app's file,
+move it into `$DICT` first, because the copy overwrites it without asking:
+
+```powershell
+$app = "$env:LOCALAPPDATA\vt\config\dictionary.local.yaml"
+if ((Test-Path $app) -and -not (Test-Path "$DICT\dictionary.yaml")) {
+    Move-Item $app "$DICT\dictionary.yaml"
+}
+```
+
+If both files exist, merge them by hand. Then:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\vt\config"
+Copy-Item "$DICT\dictionary.yaml" "$env:LOCALAPPDATA\vt\config\dictionary.local.yaml"
+```
+
+The copy is one-way. Edit only `$DICT\dictionary.yaml` and copy again after each
+change, or the next copy overwrites what you added elsewhere.
 
 ### Quick-Add via CLI
 

@@ -192,7 +192,7 @@ These pages describe `main`, which can be ahead of the
 | :--- | :--- |
 | [Installation](docs/installation.md) | Requirements, per-platform setup, self-check, building |
 | [Usage](docs/usage.md) | Controls, key bindings, formatting presets, meeting mode, accessibility |
-| [Configuration](docs/configuration.md) | Settings, file locations, custom dictionary |
+| [Configuration](docs/configuration.md) | Settings, file locations, custom dictionary and [private backup](docs/configuration.md#keep-your-dictionary-in-a-private-git-repository) |
 | [Models and privacy](docs/privacy.md) | Weights, offline install, what is stored, uninstall |
 | [Control API](docs/control_api.md) | Scripting a running instance |
 | [Architecture](docs/architecture.md) | How the engine and platform layer fit together |

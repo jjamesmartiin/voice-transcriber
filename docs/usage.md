@@ -16,7 +16,9 @@
 | **`r`** (in terminal) | **Reset terminal & clipboard bridge.** |
 | **`q`** / **`Esc`** / **`Ctrl+C`** (in terminal) | **Quit.** |
 
-Settings are grouped: `→` or `Enter` opens a group, `←` or `Esc` goes back, and\ntyping searches every group at once.\n\nThe settings modal is the only place settings are changed. There is deliberately
+Settings are grouped: `→` or `Enter` opens a group, `←` or `Esc` goes back, and\ntyping searches every group at once.
+
+The settings modal is the only place settings are changed. There is deliberately
 **no global hotkey for it** — a system-wide settings shortcut would fire while you
 were typing in another application. Everything else (microphone, theme, mode
 presets) is a sub-picker inside that modal. From outside the terminal, drive the

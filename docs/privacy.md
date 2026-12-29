@@ -123,6 +123,7 @@ run from a checkout or override a path:
 | `models/` | ASR weights plus optional formatter/diarization models and `SOURCE.json` | re-downloads on next launch |
 | `audio_device_config.json` or `<repo>/config/config.yaml` | settings | settings reset to shipped defaults |
 | `config/dictionary*.yaml` (or `<repo>/config/`) | personal/common dictionaries | personal vocabulary |
+| `<repo>/config/personal/` | your private dictionary repository, if you [made one](configuration.md#keep-your-dictionary-in-a-private-git-repository) | that dictionary and its history |
 | `stats.json` | lifetime words/time totals | all-time badge totals |
 | `vt.log` (+ up to 3 rotated logs) | diagnostics, `0600` on POSIX | logs |
 | `meetings/` | meeting transcript artifacts | saved meeting transcripts |
@@ -160,7 +161,7 @@ audio is not further resampled, silence-trimmed, or encoded with a lossy codec.
 Uncompressed PCM16 uses 1.92 MB/minute; actual FLAC size depends on the audio.
 
 Files stay under the per-user data directory (`~/.local/share/vt/dictation-history`
-on Linux, `%LOCALAPPDATA%\\vt\\dictation-history` on Windows), with owner-only
+on Linux, `%LOCALAPPDATA%\vt\dictation-history` on Windows), with owner-only
 permissions on POSIX. `VT_HISTORY_DIR` can override the location. Tests use a
 temporary location. `dictation-history/`, `dictation-history-exports/`, and log
 files are Git ignored; use those directory names for datasets inside a checkout.
@@ -175,7 +176,8 @@ temporary file is deleted on every finish/failure path.
 
 **Uninstall:** remove the app itself with your install method
 (`nix profile remove`, delete `vt-x86_64.AppImage`, uninstall from *Apps &
-features* on Windows, or delete the checkout/venv), then delete the data
+features* on Windows, or delete the checkout/venv; deleting a checkout also
+deletes `config/personal/`, so back that up first), then delete the data
 directory above if you also want to remove weights, settings, stats, logs and
 transcripts. On Windows the uninstaller intentionally leaves
 `%LOCALAPPDATA%\vt` and any hand-placed `models\` directory untouched.

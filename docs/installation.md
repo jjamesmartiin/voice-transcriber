@@ -11,7 +11,7 @@ for the platform you are targeting.
 
 | Requirement | Detail |
 | :--- | :--- |
-| **CPU** | `x86_64` or `arm64`. Inference is **CPU-only** — no GPU is required or used. |
+| **CPU** | `x86_64` or `arm64`. No GPU is required. An NVIDIA GPU is used when the installed PyTorch has CUDA support; the AppImage is CPU-only. |
 | **RAM / Memory** | **8 GB minimum (16 GB recommended)**. Default model consumes ~4.7 GiB resident memory (RSS). |
 | **Disk (running from source)** | ~4 GB for the Cohere weights (`model.safetensors` is 3.9 GB) plus ~1.5 GB for the Python environment. Budget ~10–12 GB during first-time archive decompression and extraction. |
 | **Disk (standalone Windows release)** | ~1.1 GB for the model-free app bundle, plus ~4 GB after the first-run weights download (~6 GB total). A locally built weights-bundled EXE is ~6–7 GB. |
@@ -91,6 +91,7 @@ the `.AppImage` (or set `VT_MODEL_SOURCE_DIR`) for a fully offline install.
 ```bash
 chmod +x vt-x86_64.AppImage
 ./vt-x86_64.AppImage            # or --appimage-extract-and-run without FUSE 2
+./vt-x86_64.AppImage doctor     # check microphones and permissions
 ```
 
 > **AppImage prerequisites (host-level, cannot be bundled):**
