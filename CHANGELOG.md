@@ -15,6 +15,10 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+## [1.7.2] — 2026-12-29
+
+Fixes for "tmux" and capital letters, and clearer first-run documentation.
+
 ### Fixed
 
 - The Tech vocabulary also writes "T-Mux", "tea mux", "T-Mox" and "Timurx" as
@@ -997,7 +1001,8 @@ First tagged release: offline Cohere ASR, global `Alt+Shift` push-to-talk with a
 hands-free latch, streaming VAD, the English post-processor, and text injection
 on Linux.
 
-[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.2...HEAD
+[1.7.2]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.5.0...v1.6.0
