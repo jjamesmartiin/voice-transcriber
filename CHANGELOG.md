@@ -15,6 +15,10 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+## [1.7.1] — 2026-12-28
+
+Fixes for sentence ends and a few names that came out wrong.
+
 ### Added
 
 - The Tech vocabulary fixes "codecs" to "Codex" next to coding-agent wording
@@ -986,7 +990,8 @@ First tagged release: offline Cohere ASR, global `Alt+Shift` push-to-talk with a
 hands-free latch, streaming VAD, the English post-processor, and text injection
 on Linux.
 
-[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.4.4...v1.5.0
