@@ -82,7 +82,8 @@ them.
 > PowerShell hotkey bridge, `platforms/wsl/`, `scripts/*wsl*.bat` and
 > `tests/wsl/` no longer exist; native Windows is the supported path. Older
 > entries below still mention WSL where they record history — read those as
-> past tense, not as a current platform.
+> past tense, not as a current platform. (Running the Linux build inside WSL is a
+> separate, experimental path: see [`wsl.md`](wsl.md).)
 
 Read it when you want to know how much to trust a claim. Several entries say
 exactly what has and has not been proven — "verified end-to-end on Linux,

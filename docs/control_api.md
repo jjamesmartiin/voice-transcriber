@@ -97,6 +97,7 @@ leading-`-` arguments remain available for future app flags.
 | :--- | :--- |
 | **Transport** | `AF_UNIX` where it exists; loopback **TCP** on native Windows |
 | **Socket (AF_UNIX)** | `$XDG_RUNTIME_DIR/vt-control-<uid>.sock` |
+| **Socket inside WSL** | `~/.local/share/vt/run/vt-control-<uid>.sock`, so every `wsl.exe` session finds it |
 | **Override (AF_UNIX)** | `VT_CONTROL_SOCKET=/path/to.sock` |
 | **Fallback dir** | `tempfile.gettempdir()` when `XDG_RUNTIME_DIR` is unset |
 | **Endpoint (TCP)** | `%TEMP%\vt-control-<user>.json` — host, port and token |

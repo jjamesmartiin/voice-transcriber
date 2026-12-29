@@ -197,7 +197,12 @@
               # PipeWire/Pulse at all: the only devices left are raw hw: nodes
               # and the user's chosen microphone disappears (v1.5.1 shipped
               # that regression). A host config that loads is always preferred.
-              if [ -z "\$ALSA_CONFIG_PATH" ] && [ -e /etc/NIXOS ] \
+              # WSL: ALSA needs its PulseAudio plugin to reach WSLg.
+              if [ -d /mnt/wslg ]; then
+                if [ -z "\$ALSA_PLUGIN_DIR" ]; then
+                  export ALSA_PLUGIN_DIR="${pkgs.lib.optionalString isLinux "${pkgs.alsa-plugins}/lib/alsa-lib"}"
+                fi
+              elif [ -z "\$ALSA_CONFIG_PATH" ] && [ -e /etc/NIXOS ] \
                  && ! aplay -L >/dev/null 2>&1; then
                 export ALSA_CONFIG_PATH="$out/share/alsa/alsa.conf"
               fi

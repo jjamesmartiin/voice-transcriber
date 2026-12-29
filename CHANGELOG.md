@@ -15,6 +15,13 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Running inside WSL (experimental).** The Linux build now uses WSLg's
+  microphone and the Windows clipboard, and `vt toggle` works from a Windows
+  shortcut. Tested in a sandbox that imitates WSL, not yet on Windows. See
+  [`docs/wsl.md`](docs/wsl.md).
+
 ## [1.7.0] — 2026-12-27
 
 Vocabulary packs for your field, a voice visualizer, and settings that are

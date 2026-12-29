@@ -195,6 +195,7 @@ These pages describe `main`, which can be ahead of the
 | [Configuration](docs/configuration.md) | Settings, file locations, custom dictionary |
 | [Models and privacy](docs/privacy.md) | Weights, offline install, what is stored, uninstall |
 | [Control API](docs/control_api.md) | Scripting a running instance |
+| [Running inside WSL](docs/wsl.md) | Experimental: engine in WSL, text to the Windows clipboard |
 | [Architecture](docs/architecture.md) | How the engine and platform layer fit together |
 | [Testing](docs/testing.md) and [Contributing](CONTRIBUTING.md) | Test tiers, CI and how to send a change |
 

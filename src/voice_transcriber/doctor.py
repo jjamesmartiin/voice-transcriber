@@ -231,7 +231,12 @@ def check_bluetooth_profile_policy() -> Dict[str, Any]:
 def check_hotkeys_and_permissions(plat: str) -> Dict[str, Any]:
     status = {"ok": True, "details": [], "warnings": [], "errors": []}
 
-    if plat == hal.LINUX:
+    if plat == hal.LINUX and hal.on_wsl():
+        status["details"].append(
+            "WSL: no global hotkeys here; use Space in the app or a Windows "
+            "shortcut (docs/wsl.md)")
+
+    elif plat == hal.LINUX:
         # Check /dev/input
         dev_input = Path("/dev/input")
         if dev_input.exists():
@@ -284,6 +289,18 @@ def check_hotkeys_and_permissions(plat: str) -> Dict[str, Any]:
 
 def check_clipboard_and_typing(plat: str) -> Dict[str, Any]:
     tools = {}
+    if plat == hal.LINUX and hal.on_wsl():
+        tools["clip.exe"] = bool(hal.load_backend("linux", "wsl").clip_exe())
+        tools["wl-copy"] = bool(shutil.which("wl-copy"))
+        has_clipboard = any(tools.values())
+        return {
+            "ok": has_clipboard,
+            "has_clipboard": has_clipboard,
+            "has_typing": False,
+            "tools": tools,
+            "recommendation": None if has_clipboard else (
+                "Turn on Windows interop in /etc/wsl.conf, or install wl-clipboard."),
+        }
     if plat == hal.LINUX:
         tools["wl-copy"] = bool(shutil.which("wl-copy"))
         tools["xclip"] = bool(shutil.which("xclip"))

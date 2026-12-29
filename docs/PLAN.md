@@ -122,6 +122,10 @@ Also open:
   on a virtual screen. The user tried `pulse` with their microphone and likes
   it. `wave` and `bars` have not been judged live.
 
+- [ ] **F5. Run inside WSL.** Built 2026-12-28: engine in WSL, toggled by a
+  Windows shortcut, text to the clipboard (`docs/wsl.md`). Checked end to end in
+  `tools/wsl_sim/`. Still open: real WSLg microphone, real `clip.exe`, PowerToys.
+
 ## Decided 2026-12-24
 
 - [x] **D1. Short real phrases were deleted.** "Thank you.", "Thanks.", "Bye."

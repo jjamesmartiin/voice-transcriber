@@ -2806,7 +2806,12 @@ class SimpleVoiceTranscriber:
         # Start TUI live dashboard & input listener
         if hasattr(self, 'tui') and self.tui:
             self.tui.start()
-            if degraded:
+            if degraded and hal.on_wsl():
+                self.tui.print_warning(
+                    "Running in WSL",
+                    "Press Space here to record. For a Windows shortcut see "
+                    "docs/wsl.md.")
+            elif degraded:
                 self.tui.print_warning(
                     "Global hotkeys are off",
                     "Press Space here to record. For hotkeys run: "

@@ -170,6 +170,23 @@ def get_overlay_monitor_bounds():
     return None
 
 
+def on_wsl() -> bool:
+    """True for the Linux build running inside WSL (still platform ``linux``)."""
+    if detect_platform() != LINUX:
+        return False
+    from .linux.wsl import on_wsl as check
+
+    return check()
+
+
+def prepare_audio() -> None:
+    """Set up the audio route. Call before importing ``sounddevice``."""
+    if detect_platform() == LINUX:
+        from .linux.wsl import prepare_audio as prepare
+
+        prepare()
+
+
 def refresh_display_auth():
     """Recover from a display key left over from an earlier login (Linux)."""
     if detect_platform() == LINUX:
@@ -221,5 +238,7 @@ __all__ = [
     "get_visual_notification",
     "get_overlay_monitor_bounds",
     "refresh_display_auth",
+    "on_wsl",
+    "prepare_audio",
     "supports_middle_click_latch",
 ]

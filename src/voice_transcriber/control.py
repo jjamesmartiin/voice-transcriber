@@ -526,7 +526,13 @@ def default_socket_path() -> str:
     if override:
         return override
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
-    if runtime_dir:
+    from voice_transcriber import hal
+
+    if hal.on_wsl():
+        # XDG_RUNTIME_DIR can differ between a WSL terminal and a bare
+        # `wsl.exe` call, and both must find the same engine.
+        base = _private_run_dir()
+    elif runtime_dir:
         base = runtime_dir
     else:
         base = os.path.join(tempfile.gettempdir(), f"vt-{_user_identifier()}")

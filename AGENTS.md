@@ -9,7 +9,9 @@ ASR backend, an English post-processor, and real-time text injection. One shared
 core (`src/`) behind a Hardware/OS Abstraction Layer, three hosts: **Linux**,
 **native Windows**, and **macOS**. (Windows-via-WSL2 support was removed — the
 `wsl` platform, its PowerShell bridge and `tests/wsl/` are gone; do not re-add
-them without a real host to verify on.)
+them without a real host to verify on. The *Linux* build does run inside WSL,
+with no Windows-side helper: see `docs/wsl.md`, `platform/linux/wsl.py` and the
+`tools/wsl_sim/` look-alike.)
 
 **Start with `docs/PLAN.md`: it is the only active work list.** Anything in
 `docs/TODO.md` is reference, not a task list. Old plans and audits that code

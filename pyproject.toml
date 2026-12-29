@@ -100,7 +100,7 @@ where = ["src"]
 include = ["voice_transcriber*"]
 
 [tool.setuptools.package-data]
-voice_transcriber = ["sounds/*.mp3", "data/*.yaml", "data/packs/*.yaml"]
+voice_transcriber = ["sounds/*.mp3", "data/*.yaml", "data/*.conf", "data/packs/*.yaml"]
 
 # ---------------------------------------------------------------------------
 # Linting

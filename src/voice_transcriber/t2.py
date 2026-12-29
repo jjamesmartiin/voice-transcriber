@@ -44,6 +44,9 @@ class NoAudioBackend:
         ) from self.error
 
 
+from voice_transcriber import hal as _audio_hal
+
+_audio_hal.prepare_audio()
 try:
     import sounddevice as sd
 except Exception as _audio_exc:  # PortAudioError is not an OSError

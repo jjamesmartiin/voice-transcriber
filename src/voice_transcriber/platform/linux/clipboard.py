@@ -7,7 +7,7 @@ Contract (locked by ``tests/e2e/test_end_to_end_crossplatform.py``):
   available. The tool is given a short leash: on some setups ``wl-copy`` keeps
   serving the selection instead of forking away, and a clipboard copy must never
   block the transcription pipeline. Once the payload is handed over, the copy
-  counts as done.
+  counts as done. Inside WSL the Windows clipboard (``clip.exe``) comes first.
 * ``type_text`` prefers ``ydotool`` then ``xdotool`` and finally degrades to a
   clipboard copy.
 """
@@ -18,6 +18,7 @@ import shutil
 import subprocess
 
 from ..base import BaseClipboardSink
+from . import wsl
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,8 @@ class LinuxClipboardSink(BaseClipboardSink):
     platform = "linux"
 
     def copy_text(self, text: str) -> bool:
+        if wsl.copy_to_windows(text):
+            return True
         payload = text.encode("utf-8")
         if shutil.which("wl-copy"):
             return _run_clipboard_tool(["wl-copy"], payload)
