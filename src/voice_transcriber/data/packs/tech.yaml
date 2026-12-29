@@ -42,6 +42,17 @@ dictionary:
   github: GitHub
   git hub: GitHub
   git-hub: GitHub
+  # "Claude Code" is heard as "Cloud Code". Google's product keeps its name.
+  cloud code: Claude Code
+  cloudcode: Claude Code
+  clod code: Claude Code
+  quad code: Claude Code
+  claude code: Claude Code
+  google cloud code: Google Cloud Code
+  chat gbt: ChatGPT
+  chatgbt: ChatGPT
+  chat gpt: ChatGPT
+  chatgpt: ChatGPT
   gitea: Gitea
   git ea: Gitea
   git tea: Gitea
@@ -420,6 +431,91 @@ contextual_rules:
       - "config"
       - "server"
       - "proxy"
+
+  # "Codex" is heard as "codecs", which is also a real word. Only fixed next to
+  # coding-agent wording, never singular, and never when media is mentioned.
+  - target: Codex
+    spoken:
+      - "codecs"
+    triggers_before:
+      - "running"
+      - "ask"
+      - "tell"
+      - "claude code and"
+      - "cloud code and"
+      - "claude or"
+      - "claude code or"
+      - "cloud code or"
+      - "cloudcode or"
+      - "py or"
+      - "pi or"
+      - "harness or"
+    triggers_after:
+      - "like has"
+      - "cli"
+      - "agent"
+      - "agents"
+      - "harness"
+      - "session"
+      - "sessions"
+      - "version"
+      - "versions"
+    guards:
+      - "codec"
+      - "videos"
+      - "encoder"
+      - "encoders"
+      - "decoder"
+      - "decoders"
+      - "opus"
+      - "vp9"
+      - "webrtc"
+      - "browser"
+      - "tv"
+      - "codecs that"
+      - "codecs for"
+      - "of codecs"
+      - "of the codecs"
+      - "which codecs"
+      - "codecs in hardware"
+      - "codecs in software"
+      - "video"
+      - "audio"
+      - "sound"
+      - "media"
+      - "playback"
+      - "stream"
+      - "streaming"
+      - "ffmpeg"
+      - "gstreamer"
+      - "bluetooth"
+      - "encode"
+      - "encoding"
+      - "decode"
+      - "decoding"
+      - "h.264"
+      - "h264"
+      - "h.265"
+      - "h265"
+      - "hevc"
+      - "av1"
+      - "aac"
+      - "flac"
+      - "mp3"
+      - "mp4"
+
+  # "Samba" is heard as "Sampa" or "Sama", both real names, so only a file
+  # sharing word straight after it counts.
+  - target: Samba
+    spoken:
+      - "sampa"
+      - "sama"
+    triggers_after:
+      - "server"
+      - "share"
+      - "shares"
+      - "client"
+      - "mount"
 
   - target: Gitea
     spoken:

@@ -115,8 +115,8 @@ loads — a packaged (read-only) install included. From a checkout,
 `python src/dictionary.py add …` writes them.
 
 **Using `nix run`?** The app reads the files under `<data-dir>/config/`, not the
-ones in your clone. Edit `<data-dir>/config/dictionary.local.yaml`, then restart
-the app. The `python src/dictionary.py` commands below apply to a source run; on
+ones in your clone. Edit `<data-dir>/config/dictionary.local.yaml`; no restart
+is needed. The `python src/dictionary.py` commands below apply to a source run; on
 NixOS prefix them with `nix develop --command`.
 
 Every location has an override, so you are never stuck with the default:
@@ -143,6 +143,34 @@ Every location has an override, so you are never stuck with the default:
 ## Custom Word & Phrase Dictionary
 
 Voice Transcriber includes a high-speed Trie-compacted custom dictionary replacer (~0.005 ms execution time) that matches spoken words and technical phrases case-insensitively, respects word boundaries, and applies exact replacement casing and formatting.
+
+### Add your own words
+
+1. Create or open your personal dictionary. For an installed app (`nix run`,
+   AppImage, Windows `.exe`) that is:
+   - Linux and macOS: `~/.local/share/vt/config/dictionary.local.yaml`
+   - Windows: `%LOCALAPPDATA%\vt\config\dictionary.local.yaml`
+
+   From a git checkout it is `config/dictionary.local.yaml`.
+2. Add one line per fix, written as *what the app typed*: *what you wanted*,
+   indented under `dictionary:`.
+
+   ```yaml
+   dictionary:
+     cube ctl: kubectl
+     jon smyth: Jon Smythe
+   ```
+
+3. Save and dictate. The change applies from your next dictation, with no
+   restart and no rebuild.
+
+An entry here replaces every match. If the phrase is also normal speech, use a
+[contextual rule](#contextual-disambiguation-rules) instead, which only fires
+beside words you name. A rule of yours with the same `target` as a built-in one
+replaces the built-in rule rather than adding to it.
+
+If an entry does nothing, check the indentation: a file that is not valid YAML
+is skipped without an error.
 
 ### Two-Tier Dictionary Architecture
 

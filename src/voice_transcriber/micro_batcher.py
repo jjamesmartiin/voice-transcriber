@@ -66,6 +66,9 @@ CLEAR_SPEECH_MIN_SEC = 0.15
 #: Speech swells and pauses; a fan, hum or tone holds one level. The loud frames
 #: must be this many times the RMS of the quiet ones.
 CLEAR_SPEECH_DYNAMIC_RANGE = 3.0
+#: Some mics open with a loud pop, which the recognizer hears as "you". It is
+#: not evidence of speech.
+CLEAR_SPEECH_SKIP_SEC = 0.1
 
 
 def has_clear_speech(audio_data, sample_rate=16000):
@@ -78,11 +81,14 @@ def has_clear_speech(audio_data, sample_rate=16000):
         arr = np.asarray(audio_data, dtype=np.float32).ravel()
     except (TypeError, ValueError):
         return False
+    arr = arr[int(sample_rate * CLEAR_SPEECH_SKIP_SEC):]
     frame = max(1, int(sample_rate * 0.025))
     n = len(arr) // frame
     if n == 0:
         return False
     frames = arr[:n * frame].reshape(n, frame)
+    # A mic that sits off zero would otherwise count silence as voice.
+    frames = frames - frames.mean(axis=1, keepdims=True)
     mean_sq = np.einsum("ij,ij->i", frames, frames) / frame
     voiced = int(np.count_nonzero(mean_sq >= CLEAR_SPEECH_RMS ** 2))
     if voiced * frame < CLEAR_SPEECH_MIN_SEC * sample_rate:

@@ -101,11 +101,12 @@ def test_clear_speech_is_not_noise_or_a_click():
     click = np.zeros(16000, dtype=np.float32)
     click[8000:8100] = 0.5
     hiss = np.full(16000, 0.004, dtype=np.float32)
+    wave = np.where(np.arange(16000) % 40 < 20, 1.0, -1.0).astype(np.float32)
     spoken = np.zeros(16000, dtype=np.float32)
-    spoken[4000:8000] = 0.05
+    spoken[4000:8000] = 0.05 * wave[4000:8000]
     assert not has_clear_speech(click)
     assert not has_clear_speech(hiss)
-    assert not has_clear_speech(np.full(16000, 0.05, dtype=np.float32))  # loud, steady
+    assert not has_clear_speech(0.05 * wave)  # loud, steady
     assert has_clear_speech(spoken)
     assert has_clear_speech([spoken[:8000], spoken[8000:]])
 
@@ -120,6 +121,7 @@ def test_batcher_passes_loudness_to_the_cleanup(monkeypatch, level, expected):
     batcher.start()
     audio = np.zeros(16000, dtype=np.float32)
     audio[4000:12000] = level
+    audio[1::2] *= -1  # sound swings around zero
     batcher.feed_audio(audio)
     assert batcher.finish_and_get_text() == expected
 

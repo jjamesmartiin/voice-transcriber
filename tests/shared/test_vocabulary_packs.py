@@ -56,3 +56,67 @@ def test_setting(monkeypatch):
 def test_field_packs_leave_ordinary_speech_alone(sentence):
     every = ("tech", "medical", "government")
     assert cleaned(every, sentence) == cleaned(("tech",), sentence)
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("I am running codecs now.", "I am running Codex now."),
+    ("The latest codecs versions.", "The latest Codex versions."),
+    ("Use the deep sea harness or codecs.", "Use the deep sea harness or Codex."),
+    ("Which video codecs are you using?", "Which video codecs are you using?"),
+    ("We are using codecs for audio.", "We are using codecs for audio."),
+    ("Install the codecs.", "Install the codecs."),
+    ("We are using codecs from the browser.", "We are using codecs from the browser."),
+    ("Chrome is using codecs in hardware.", "Chrome is using codecs in hardware."),
+    ("We are running codecs like Opus.", "We are running codecs like Opus."),
+    ("Check the codecs versions on the TV.", "Check the codecs versions on the TV."),
+    ("The codec version is old.", "The codec version is old."),
+])
+def test_codex_is_only_fixed_beside_agent_wording(spoken, expected):
+    assert cleaned(("tech",), spoken) == expected
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("Open Cloud Code now.", "Open Claude Code now."),
+    ("The latest Cloudcode release.", "The latest Claude Code release."),
+    ("Act like clod code.", "Act like Claude Code."),
+    ("Ask Cloud Code or codecs.", "Ask Claude Code or Codex."),
+    ("Install Google Cloud Code today.", "Install Google Cloud Code today."),
+    ("Deploy the code to the cloud.", "Deploy the code to the cloud."),
+])
+def test_claude_code_is_not_cloud_code(spoken, expected):
+    assert cleaned(("tech",), spoken) == expected
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("We fixed Sampa server.", "We fixed Samba server."),
+    ("Open my Sama client.", "Open my Samba client."),
+    ("We flew to Sampa.", "We flew to Sampa."),
+])
+def test_samba_is_only_fixed_before_a_file_sharing_word(spoken, expected):
+    assert cleaned(("tech",), spoken) == expected
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("I like that. The next step is testing.", "I like that. The next step is testing."),
+    ("Turn it on. The light is off.", "Turn it on. The light is off."),
+    ("Do not connect it. It should wait.", "Do not connect it. It should wait."),
+    ("We meet in September. September is busy.", "We meet in September. September is busy."),
+    ("Put it in the. The folder.", "Put it in the folder."),
+    ("Can you open a. New tab.", "Can you open a new tab."),
+])
+def test_a_real_sentence_end_survives(spoken, expected):
+    assert cleaned(("tech",), spoken) == expected
+
+
+@pytest.mark.parametrize("spoken", ["chat GBT", "Chat GPT", "ChatGBT", "chatgpt"])
+def test_chatgpt_is_spelled_one_way(spoken):
+    assert cleaned(("tech",), f"Ask {spoken} about it.") == "Ask ChatGPT about it."
+
+
+def test_a_personal_dictionary_created_while_running_applies(tmp_path, monkeypatch):
+    import dictionary
+    mine = tmp_path / "dictionary.local.yaml"
+    monkeypatch.setattr(dictionary, "get_local_dictionary_path", lambda create=False: mine)
+    assert cleaned(("tech",), "Ask jon smyth.") == "Ask jon smyth."
+    mine.write_text("dictionary:\n  jon smyth: Jon Smythe\n", encoding="utf-8")
+    assert post_processor.clean_speech_transcription("Ask jon smyth.", skip_slm=True) == "Ask Jon Smythe."

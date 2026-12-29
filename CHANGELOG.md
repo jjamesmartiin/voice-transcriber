@@ -15,6 +15,30 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- The Tech vocabulary fixes "codecs" to "Codex" next to coding-agent wording
+  (for example "running codecs"). "codec", and dictations that mention audio or
+  video, are left alone.
+- The Tech vocabulary writes "Cloud Code" (and "Cloudcode", "clod code",
+  "quad code") as "Claude Code". "Google Cloud Code" keeps its name.
+
+### Changed
+
+- The Tech vocabulary writes "chat GBT" and "chat GPT" as "ChatGPT".
+
+### Fixed
+
+- A personal dictionary file created while the app is running now applies from
+  the next dictation, without a restart. Edits to an existing file already did.
+- Cleanup no longer removes the full stop between two sentences when the first
+  ends in a word such as "on" or "that", or drops the repeated word in
+  "connect it. It should".
+- The Tech vocabulary writes "Sampa" or "Sama" as "Samba" before "server",
+  "share", "client" or "mount".
+- A microphone that opens with a pop, or sits off zero, no longer makes a
+  silent recording count as clear speech.
+
 ## [1.7.0] — 2026-12-27
 
 Vocabulary packs for your field, a voice visualizer, and settings that are

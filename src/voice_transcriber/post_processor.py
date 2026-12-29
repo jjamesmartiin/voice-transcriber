@@ -94,9 +94,20 @@ STUTTER_PROTECTED_WORDS = frozenset({
     "no", "yes", "really", "very", "bye", "hear", "now", "never", "again", "too", "so", "oh", "that"
 })
 
+#: Words a sentence practically never ends on. A full stop after one of these
+#: is a pause, even when a capital follows it. Any other word can end a sentence.
+NEVER_ENDS_SENTENCE = frozenset({
+    "a", "an", "the", "my", "your", "our", "their", "its", "every",
+    "and", "or", "but", "because", "if", "unless", "of", "very", "i",
+    "to", "another",
+})
+
 def _collapse_stutter_punct(m: re.Match) -> str:
     w = m.group(1)
     if w.lower() in STUTTER_PROTECTED_WORDS:
+        return m.group(0)
+    # "connect it. It should" is two sentences, not a repeated word.
+    if m.group(0)[-len(w)].isupper() and w.lower() not in NEVER_ENDS_SENTENCE:
         return m.group(0)
     return w
 
@@ -2554,7 +2565,10 @@ def load_merged_dictionaries() -> tuple[dict[str, str], list[dict[str, Any]]]:
         # reading a CWD-relative path (an empty XDG_DATA_HOME used to do that).
         pass
     for c in local_candidates:
-        if c.exists():
+        if not c.exists():
+            # Watched while absent, so a file created later is picked up.
+            new_mtimes[c] = None
+        else:
             f_map, f_rules = _parse_file(c)
             _merge_in(f_map, f_rules)
             break
@@ -2572,10 +2586,7 @@ def _check_and_reload_dictionary_if_changed() -> None:
         if not _DICT_TRACKED_PATHS_MTIMES:
             return
         for p, old_mtime in _DICT_TRACKED_PATHS_MTIMES.items():
-            if not p.exists():
-                load_merged_dictionaries()
-                return
-            if p.stat().st_mtime != old_mtime:
+            if (p.stat().st_mtime if p.exists() else None) != old_mtime:
                 load_merged_dictionaries()
                 return
     except Exception:
@@ -3583,6 +3594,10 @@ def _clean_speech_transcription_impl(
         if DANGLING_WORDS_REGEX.search(cleaned):
             def _fix_dangling(m):
                 w1 = m.group(1)
+                # "Turn it on. The light" keeps its stop: a capital follows a
+                # word that a sentence can end on.
+                if m.group(2).isupper() and w1.lower() not in NEVER_ENDS_SENTENCE:
+                    return m.group(0)
                 next_char = _preserve_i_casing(m.group(2), m.string, m.end())
                 return f"{w1} {next_char}"
             cleaned = DANGLING_WORDS_REGEX.sub(_fix_dangling, cleaned)
