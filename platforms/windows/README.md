@@ -244,7 +244,7 @@ one Setup.exe with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3+:
 
 ```powershell
 python platforms\windows\build_offline.py --no-model
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.7.3 platforms\windows\installer.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.7.4 platforms\windows\installer.iss
 # -> dist\installer\VoiceTranscriber-windows-x86_64-setup.exe
 ```
 

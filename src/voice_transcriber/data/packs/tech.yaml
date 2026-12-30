@@ -382,6 +382,9 @@ dictionary:
   t mox: tmux
   t-mox: tmux
   timurx: tmux
+  t mooks: tmux
+  t-mooks: tmux
+  t-marks: tmux
   r sync: rsync
   ch mod: chmod
   ch own: chown
@@ -529,6 +532,7 @@ contextual_rules:
       - "t max"
       - "t. murks'"
       - "t murks"
+      - "t marks"
     triggers_after:
       - "window"
       - "windows"

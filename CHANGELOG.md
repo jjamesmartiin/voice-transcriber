@@ -15,6 +15,15 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+## [1.7.4] — 2026-12-29
+
+Another "tmux" fix.
+
+### Fixed
+
+- The Tech vocabulary also writes "T-Mooks" and "T-Marks" as "tmux", and
+  "T Marks" as "tmux" beside "window", "session", "pane" or "config".
+
 ## [1.7.3] — 2026-12-29
 
 A first-run install fix.
@@ -1011,7 +1020,8 @@ First tagged release: offline Cohere ASR, global `Alt+Shift` push-to-talk with a
 hands-free latch, streaming VAD, the English post-processor, and text injection
 on Linux.
 
-[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.3...HEAD
+[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.4...HEAD
+[1.7.4]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.0...v1.7.1

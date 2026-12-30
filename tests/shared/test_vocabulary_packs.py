@@ -155,6 +155,10 @@ def test_tmux_is_spelled_one_way(spoken):
     ("Open the Timurx window.", "Open the tmux window."),
     ("Say T-Mox one now.", "Say tmux one now."),
     ("T-Max is a great boot.", "T-Max is a great boot."),
+    ("Say T-Mooks one now.", "Say tmux one now."),
+    ("Say T-Marks one now.", "Say tmux one now."),
+    ("Open the T Marks window.", "Open the tmux window."),
+    ("At T marks the launch.", "At T marks the launch."),
 ])
 def test_tmux_near_misses(spoken, expected):
     assert cleaned(("tech",), spoken) == expected
