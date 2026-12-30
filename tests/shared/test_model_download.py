@@ -178,7 +178,7 @@ def test_cohere_digests_contain_code_files():
         "configuration_cohere_asr.py": "2a33be079910efb6ea3c40d5d34cda69a8ffbbc76da93b218338fb71d30f9fef",
         "modeling_cohere_asr.py": "ca5a0b67a1cba76e86e54a3bfe350255a17868f27a4b2faa400c2daa520193e0",
         "processing_cohere_asr.py": "151f965b721c068897cbf199296aa3d4d652dffaa2387d6edef7f10a9b16fb74",
-        "tokenization_cohere_asr.py": "415fff67e1226d3467c71d22144e56825fd42c8ee41f677bdabe3a86119141ec",
+        "tokenization_cohere_asr.py": "6b3df3814b6604d0ba9f35e1d058b128937c7d404f6b9dc275d574e013f010b2",
         # Code-selection files, verified byte-identical to the HF snapshot the
         # pinned revision names (499888924f5f1313b48ab0686c8f3a94178a4709).
         "config.json": "5de7e586cec6d8f51225c8d5fe17a56a3043dda9af8c42f9cb01dd545905eb18",
@@ -1258,6 +1258,36 @@ def test_install_rejects_a_bad_digest_map_entry(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match=r"Extracted weights\.gguf sha256 .* does not match"):
         model_download.install_model_from_local_bundle(
             spec.name, str(bundle), dest=str(tmp_path / "dest"))
+
+
+def test_install_accepts_an_also_trusted_file_and_records_it(monkeypatch, tmp_path):
+    """The installer takes every copy the load check takes."""
+    files = {"config.json": b"{}", "weights.gguf": b"the-other-trusted-copy"}
+    other = hashlib.sha256(files["weights.gguf"]).hexdigest()
+    spec = _synthetic_spec(
+        files=files,
+        digests={
+            "config.json": hashlib.sha256(files["config.json"]).hexdigest(),
+            "weights.gguf": hashlib.sha256(b"the-primary-copy").hexdigest(),
+        },
+        also_trusted={"weights.gguf": (other,)},
+    )
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+    bundle = _make_bundle(tmp_path, spec.asset_prefix, files)
+    dest = tmp_path / "dest"
+
+    assert model_download.install_model_from_local_bundle(
+        spec.name, str(bundle), dest=str(dest)) == str(dest)
+
+    source = json.loads((dest / "SOURCE.json").read_text(encoding="utf-8"))
+    assert source["digests"]["weights.gguf"] == other
+    assert model_download.verify_model_digests(spec.name, str(dest)) == []
+
+
+def test_both_known_cohere_tokenizers_are_accepted():
+    accepted = model_download.accepted_digests(
+        model_download.COHERE, "tokenization_cohere_asr.py")
+    assert [digest[:8] for digest in accepted] == ["6b3df381", "415fff67"]
 
 
 def test_install_rejects_archive_member_not_in_allowlist(monkeypatch, tmp_path):

@@ -97,6 +97,10 @@ class ModelSpec:
     package_files: tuple = ()        # files the packager stages into the tar
     required_local: tuple = ()       # minimal set meaning "loadable locally"
     digests: dict = dataclasses.field(default_factory=dict)  # file -> sha256
+    #: Other known-good copies of a file in ``digests``, accepted by the
+    #: installer and the load check alike (file -> tuple of sha256). The
+    #: publisher stays strict: a bundle must match ``digests``.
+    also_trusted: dict = dataclasses.field(default_factory=dict)
     #: Config-layer model ids that select this entry. ``formatter_model: s1-mini``
     #: and ``diarization_model: diarization`` are user-facing values; this maps
     #: them back to the registry key so the mapping lives in exactly one place.
@@ -142,7 +146,12 @@ _COHERE_MODELING_SHA256 = (
 _COHERE_PROCESSING_SHA256 = (
     "151f965b721c068897cbf199296aa3d4d652dffaa2387d6edef7f10a9b16fb74"
 )
+# The published bundle carries this copy. The second one is installed on some
+# machines and differs only by an added ``convert_ids_to_tokens``.
 _COHERE_TOKENIZATION_SHA256 = (
+    "6b3df3814b6604d0ba9f35e1d058b128937c7d404f6b9dc275d574e013f010b2"
+)
+_COHERE_TOKENIZATION_FAST_SHA256 = (
     "415fff67e1226d3467c71d22144e56825fd42c8ee41f677bdabe3a86119141ec"
 )
 # The JSON files that *choose* code, not just weights: `config.json` carries the
@@ -217,6 +226,9 @@ COHERE = ModelSpec(
         "tokenizer.json": _COHERE_TOKENIZER_JSON_SHA256,
         "tokenizer.model": _COHERE_TOKENIZER_MODEL_SHA256,
         "special_tokens_map.json": _COHERE_SPECIAL_TOKENS_MAP_SHA256,
+    },
+    also_trusted={
+        "tokenization_cohere_asr.py": (_COHERE_TOKENIZATION_FAST_SHA256,),
     },
     license_file="config/licenses/Cohere-Apache-2.0.txt",
     license_name="Apache-2.0",
@@ -515,7 +527,8 @@ def cohere_models_dir():
     return models_dir("cohere")
 
 
-def _write_provenance(spec, dest, base_url, resolved_url=None, source_kind="remote"):
+def _write_provenance(spec, dest, base_url, resolved_url=None, source_kind="remote",
+                      installed_digests=None):
     """Write SOURCE.json next to the weights so their origin is unambiguous."""
     import datetime as _dt
     # Which release this came from. ``resolved_url`` is where the request ended
@@ -535,10 +548,11 @@ def _write_provenance(spec, dest, base_url, resolved_url=None, source_kind="remo
     }
     # Keep the Cohere-era key for a safetensors snapshot; a format-agnostic spec
     # (GGUF / ONNX) records its whole digest map instead.
-    if "model.safetensors" in spec.digests:
-        info["model_safetensors_sha256"] = spec.digests["model.safetensors"]
-    if set(spec.digests) != {"model.safetensors"}:
-        info["digests"] = dict(spec.digests)
+    digests = {**spec.digests, **(installed_digests or {})}
+    if "model.safetensors" in digests:
+        info["model_safetensors_sha256"] = digests["model.safetensors"]
+    if set(digests) != {"model.safetensors"}:
+        info["digests"] = digests
     info.update({
         "download_url_base": base_url,
         "release_tag": release_tag,
@@ -682,7 +696,7 @@ def verify_model_digests(name, directory=None):
         except OSError as exc:
             problems.append(f"cannot read {fname}: {exc}")
             continue
-        if got != expected:
+        if got not in accepted_digests(spec, fname):
             problems.append(
                 f"{fname} sha256 mismatch (expected {expected[:12]}…, got {got[:12]}…)"
             )
@@ -698,12 +712,11 @@ _COHERE_CODE_FILES = (
     "modeling_cohere_asr.py", "processing_cohere_asr.py",
     "tokenization_cohere_asr.py",
 )
-#: Earlier published copies still installed on machines. This tokenizer lacks
-#: only the faster ``convert_ids_to_tokens`` added later.
-_COHERE_ALSO_TRUSTED = {
-    "tokenization_cohere_asr.py": (
-        "6b3df3814b6604d0ba9f35e1d058b128937c7d404f6b9dc275d574e013f010b2",),
-}
+def accepted_digests(spec, fname):
+    """Every SHA-256 accepted for ``fname``; empty when the spec does not pin it."""
+    if fname not in spec.digests:
+        return ()
+    return (spec.digests[fname], *spec.also_trusted.get(fname, ()))
 
 
 def untrusted_code_files(directory):
@@ -714,8 +727,7 @@ def untrusted_code_files(directory):
         path = os.path.join(directory, fname)
         # Missing counts too: transformers then takes the code to import from
         # another JSON file, which could name anything.
-        if not os.path.isfile(path) or _sha256_file(path) not in (spec.digests[fname],
-                                      *_COHERE_ALSO_TRUSTED.get(fname, ())):
+        if not os.path.isfile(path) or _sha256_file(path) not in accepted_digests(spec, fname):
             changed.append(fname)
     # transformers can also import custom_generate/generate.py, and Windows and
     # macOS find it however it is capitalised. Other subfolders are not imported
@@ -1146,6 +1158,7 @@ def _assemble_parts(spec, part_paths, manifest, dest, origin,
         # Verify every redistributed file against the spec's digest map. Nothing
         # assumes the artifact is called model.safetensors: a GGUF or ONNX spec
         # carries its own filenames and hashes.
+        installed_digests = {}
         for fname, expected in spec.digests.items():
             path = os.path.join(staging, fname)
             if not os.path.exists(path):
@@ -1153,10 +1166,11 @@ def _assemble_parts(spec, part_paths, manifest, dest, origin,
                     f"Extracted archive is missing {fname} (listed in the "
                     f"{spec.name} digest map). Aborting.")
             got = _sha256_file(path)
-            if got != expected:
+            if got not in accepted_digests(spec, fname):
                 raise RuntimeError(
                     f"Extracted {fname} sha256 {got} does not match the "
                     f"expected {expected}. Aborting.")
+            installed_digests[fname] = got
         if not is_model_complete(spec.name, staging):
             raise RuntimeError("Extracted model directory is missing required files.")
 
@@ -1167,7 +1181,8 @@ def _assemble_parts(spec, part_paths, manifest, dest, origin,
         if os.path.isdir(dest):
             shutil.rmtree(dest)
         shutil.move(staging, dest)
-        _write_provenance(spec, dest, origin, resolved_url, source_kind=source_kind)
+        _write_provenance(spec, dest, origin, resolved_url, source_kind=source_kind,
+                          installed_digests=installed_digests)
         print(f"Model installed at {dest}. Loading fully offline from now on.\n"
               f"Origin recorded in {os.path.join(dest, 'SOURCE.json')}.")
         return dest
