@@ -15,6 +15,16 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+## [1.7.3] — 2026-12-29
+
+A first-run install fix.
+
+### Fixed
+
+- **A fresh Cohere install no longer stops on a SHA-256 mismatch.** The
+  published bundle carries a tokenizer file that the load check accepted but the
+  installer refused. Both now use the same list of trusted hashes.
+
 ## [1.7.2] — 2026-12-29
 
 Fixes for "tmux" and capital letters, and clearer first-run documentation.
@@ -1001,7 +1011,8 @@ First tagged release: offline Cohere ASR, global `Alt+Shift` push-to-talk with a
 hands-free latch, streaming VAD, the English post-processor, and text injection
 on Linux.
 
-[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.2...HEAD
+[Unreleased]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.3...HEAD
+[1.7.3]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/jjamesmartiin/voice-transcriber/compare/v1.6.0...v1.7.0

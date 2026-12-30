@@ -40,7 +40,7 @@
           };
         };
 
-      version = "1.7.2";
+      version = "1.7.3";
     in
     {
       packages = forEachSupportedSystem ({ system, pkgs, sherpaPkgs }:
@@ -130,7 +130,7 @@
 
           default = pkgs.stdenv.mkDerivation {
             pname = "vt";
-            version = "1.7.2";
+            version = "1.7.3";
             src = ./.;
             
             installPhase = ''
