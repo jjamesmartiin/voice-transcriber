@@ -214,3 +214,58 @@ From a fresh-clone review. The app was not launched, so first run is unchecked.
   other tools) saying why this app exists. Measure on the same audio and
   machine, after G1; start from `asr-bakeoff.md`. Includes release latency with
   the live preview on and off.
+  2026-12-31: `docs/comparison.md` written, with engines measured by
+  `eval/compare_tools.py`. Still open: Parakeet Unified EN (the model Handy
+  recommends, 731 MB), Vosk, graphs, and the live-preview wait.
+  Later the same day: Parakeet Unified EN (as accurate on short clips) and Vosk
+  small measured. Still open: graphs, and the live-preview wait.
+
+## From a review of real dictations, 2026-12-30
+
+- [x] **R1. Stray capitals and lost stops at forced cuts.** Each cut is re-heard
+  across the join (`_settle_forced_cut`). Checked by replaying the newest 230
+  recordings through old and new code on identical cuts: likely stray capitals
+  129 to 53 (most of the rest are names); wording changed in 7 recordings, 6 by
+  the new vocabulary and 1 by number format. Not yet tried live.
+- [x] **R3. Cleanup eats a letter from spelled words.** "s. s. h." was typed as
+  "SH": the repeat remover took the doubled letter. Fixed 2027-01-01: a doubled
+  letter next to other spelled letters is kept. The test fails on the old code.
+- [ ] **R2. Words glued together by the recognizer** ("timeand", "thenupdate").
+  Seen in about 6 of 2,339 chunks; it comes from the model, no safe rule yet.
+
+## Faster final pass (in progress, 2026-12-31)
+
+A staged final pass (stretches cut at long pauses) and a microphone high-pass
+were tried and **removed** on 2027-01-01. The staged pass failed the gate
+(`eval/gauntlet.py`): sentence ends changed at 0.70% to 1.08% of words (limit
+0.5%), and real dictations rarely had a pause long enough to split, because this
+mic's quiet floor (median 0.031 RMS) is above `silence_thresh` (0.015). The
+high-pass did not measurably help accuracy.
+
+- [ ] **Rolling final pass** (2026-12-31), the replacement for the staged one:
+  `VT_FINAL_ROLL=10` with `VT_FINAL_DRAFT=1`, both off by default. Cuts at the
+  quietest spot, so it does not depend on the mic's noise floor. Rounds and real
+  waits are in `docs/comparison.md` (`eval/setups.py`). **Failed the gate** on
+  seed 440417 (22 cases): wait 2.7 -> 1.2 s, but WER 6.5% -> 7.9%, sentence ends
+  changed 1.3%. **Failed again** 2027-01-01 (seed 530437, 58 cases): WER level
+  (7.25% -> 7.21%), but sentence ends changed 1.5% and real dictations 3.6%.
+  Next: someone reads those differences. Keep it off.
+- [x] **Drafted final pass** (`VT_FINAL_DRAFT=1`): passed the gate 2027-01-01
+  (seed 510211, 47 of 48 texts identical, 33% less wait). It is the recommended
+  setup in `docs/comparison.md`. Making it the default needs the user's word.
+- [x] **Invented text on noise.** With the final pass on, a recording without
+  speech could be typed as sentences, though the live chunks heard nothing. The
+  pass is now skipped then; the test fails without it. Recordings where the live
+  chunks also invent text remain.
+  2026-12-31, later: a lone "Thank you." heard in noise still let it run; fixed,
+  with a test that fails without it.
+- Rounds 4 to 6 (longer overlap, sureness, beam search, full-precision scores)
+  brought no gain. Round 7 checked the setups on the held-out half. The setup
+  rounds are finished.
+- [ ] **Text on noise.** Every Cohere setup typed something on 8 of 24
+  noise-only recordings in round 7; Parakeet Unified on none.
+- int8 (less accurate) and 12 threads (no gain) were rejected by the gate.
+- The single final pass was seen dropping whole sentences (2026-12-31). The
+  guard against that keeps the live text when the pass misses 8 or more words in
+  a row. On 180 spliced clips, word errors were 9.67% with the pass off, 12.28%
+  unguarded and 8.95% guarded. The user turned `final-pass` on the same day.

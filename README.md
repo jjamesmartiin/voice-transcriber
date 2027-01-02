@@ -196,6 +196,7 @@ These pages describe `main`, which can be ahead of the
 | [Models and privacy](docs/privacy.md) | Weights, offline install, what is stored, uninstall |
 | [Control API](docs/control_api.md) | Scripting a running instance |
 | [Architecture](docs/architecture.md) | How the engine and platform layer fit together |
+| [Comparison](docs/comparison.md) | The engines other open-source dictation tools use, measured on the same audio, and where this app loses |
 | [Testing](docs/testing.md) and [Contributing](CONTRIBUTING.md) | Test tiers, CI and how to send a change |
 
 ## License
