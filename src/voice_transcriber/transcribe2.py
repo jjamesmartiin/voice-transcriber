@@ -131,11 +131,13 @@ def preload_model(device="cpu"):
     return get_backend().preload_model(device=device)
 
 
-def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None):
+def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None, draft=None):
     resolved_language = (
         language if language is not None
         else os.environ.get("VT_LANGUAGE", "en")
     )
+    # An earlier transcript of the same audio: a backend may decode faster with it.
+    extra = {"draft": draft} if draft else {}
     # Serialize inference on the single shared model. See ``inference_lock``.
     with inference_lock:
         return get_backend().transcribe_audio(
@@ -143,7 +145,8 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
             audio_path=audio_path,
             sample_rate=sample_rate,
             device=device,
-            language=resolved_language
+            language=resolved_language,
+            **extra
         )
 
 

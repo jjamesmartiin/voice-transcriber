@@ -473,7 +473,81 @@ def preload_model(device="cpu"):
 
 from micro_batcher import has_speech_activity
 
-def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None):
+#: Tokens guessed ahead from a draft in one decoder step.
+DRAFT_WIDTH = 12
+
+
+def next_guess(ids, draft, at, width=DRAFT_WIDTH):
+    """Draft tokens likely to follow ``ids``, and where in the draft they start.
+
+    Looks for the last few tokens of ``ids`` in the draft, nearest to ``at``.
+    """
+    for size in (3, 2, 1):
+        tail = ids[-size:]
+        hits = [i + size for i in range(len(draft) - size + 1) if draft[i:i + size] == tail]
+        if hits:
+            at = min(hits, key=lambda i: abs(i - at))
+            return draft[at:at + width], at
+    return [], at
+
+
+def _decode_with_draft(model, processor, audio, sample_rate, language, draft, at=0, limit=256):
+    """Greedy decoding that checks several drafted tokens per step.
+
+    Every token kept is the model's own first choice, so a bad draft costs time
+    and not accuracy.
+    """
+    from transformers.cache_utils import DynamicCache, EncoderDecoderCache
+    from transformers.modeling_outputs import BaseModelOutput
+
+    inputs = processor(audio=[audio], text=[model.build_prompt(language)],
+                       sampling_rate=sample_rate, return_tensors="pt")
+    length = inputs["length"]
+    encoded = BaseModelOutput(last_hidden_state=model.encoder(inputs["input_features"], length)[0])
+    cache = EncoderDecoderCache(DynamicCache(), DynamicCache())
+    end = processor.tokenizer.eos_token_id
+    ids = inputs["input_ids"][0].tolist()
+    prompt, seen = len(ids), 0
+    guess = draft[at:at + DRAFT_WIDTH]
+    while True:
+        feed = ids[seen:] + guess
+        logits = model(input_ids=torch.tensor([feed]), positions=torch.arange(seen, seen + len(feed))[None],
+                       encoder_outputs=encoded, length=length, past_key_values=cache, use_cache=True).logits
+        best = logits[0, len(ids) - seen - 1:].argmax(-1).tolist()
+        right = 0
+        while right < len(guess) and guess[right] == best[right]:
+            right += 1
+        seen = len(ids) + right
+        ids += best[:right + 1]
+        cache.self_attention_cache.crop(seen)
+        made = ids[prompt:]
+        if end in made or len(made) >= limit:
+            break
+        guess, at = next_guess(made, draft, at + right + 1)
+    made = made[:made.index(end)] if end in made else made[:limit]
+    return processor.tokenizer.batch_decode([made], skip_special_tokens=True)[0].strip(), at
+
+
+def _transcribe_with_draft(model, processor, audio, sample_rate, language, draft):
+    """``model.transcribe`` for one recording, split the way it splits long ones."""
+    config = model.config
+    pieces = model._prepare_segments(
+        [audio], [sample_rate], float(config.max_audio_clip_s),
+        float(config.overlap_chunk_second), int(config.min_energy_window_samples))[0]
+    tokens = processor.tokenizer.encode(draft, add_special_tokens=False)
+    texts, at = [], 0
+    for piece in pieces:
+        text, at = _decode_with_draft(model, processor, piece, sample_rate, language, tokens, at)
+        texts.append(text)
+    return " ".join(t for t in texts if t)
+
+
+def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None, draft=None):
+    """Transcribe one recording.
+
+    ``draft`` is an earlier transcript of the same audio. It makes decoding
+    quicker and does not steer the result.
+    """
     # Guard against pure silence / background noise
     if audio_data is not None and not has_speech_activity(audio_data):
         return ""
@@ -508,12 +582,16 @@ def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device
                     if audio_data.ndim > 1:
                         audio_data = audio_data.ravel()
 
-                results = model.transcribe(
-                    processor=processor,
-                    audio_arrays=[audio_data],
-                    sample_rates=[sample_rate],
-                    language=eff_language
-                )
+                if draft and device == "cpu":
+                    results = _transcribe_with_draft(
+                        model, processor, audio_data, sample_rate, eff_language, draft)
+                else:
+                    results = model.transcribe(
+                        processor=processor,
+                        audio_arrays=[audio_data],
+                        sample_rates=[sample_rate],
+                        language=eff_language
+                    )
             else:
                 results = model.transcribe(
                     processor=processor,

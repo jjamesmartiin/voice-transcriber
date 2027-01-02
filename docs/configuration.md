@@ -30,7 +30,7 @@ Supported options:
 - `live_preview`: `on` shows the words in the recording box while you speak
   (Linux; default `off`).
 - `final_pass`: transcribe the whole recording again on release — `auto`
-  (default: with a GPU, else only around pauses), `on` or `off`.
+  (default: with a GPU, else only around pauses and cuts), `on` or `off`.
 - `is_muted`: `true` (default) silences the audio cues, not the microphone; set
   `false` to hear them.
 - `output_mode`: `clipboard`, `type` (slow/safe), or `type_fast` (optimized).
@@ -130,6 +130,7 @@ Every location has an override, so you are never stuck with the default:
 | Meeting transcripts | `VT_MEETING_OUTPUT_DIR` |
 | Settings file | `VT_CONFIG_FILE` (also how the test suite keeps off your live settings) |
 | Formatter request budget | `VT_FORMATTER_TIMEOUT_S` (default `3`; past it the rewrite is discarded) |
+| Quicker final pass (experimental) | `VT_FINAL_DRAFT=1`: use the live text as a draft. `VT_FINAL_SKIP_TAIL=1`: leave the last live chunk to the final pass, unless the pass seems to miss it. `VT_FINAL_ROLL=10`: work in stretches of about that many seconds while you talk, each heard again with `VT_FINAL_ROLL_CONTEXT` seconds (default `4`) before it |
 | Stats file | `VT_STATS_FILE` |
 | Log file | `VT_LOG_FILE` |
 | External dictionary | `dictionary_file` in the config |

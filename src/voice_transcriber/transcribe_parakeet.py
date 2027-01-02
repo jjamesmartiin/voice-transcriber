@@ -332,15 +332,15 @@ except Exception:  # pragma: no cover - defensive
         return True
 
 
-def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None):
+def transcribe_audio(audio_data=None, audio_path=None, sample_rate=16000, device="cpu", language=None, draft=None):
     """Transcribe one clip/chunk and return its text.
 
     Accepts the same call shapes as the Cohere backend: a float32 ``audio_data``
     array at ``sample_rate``, or an ``audio_path``. ``language`` is accepted for
     contract compatibility and ignored -- the v3 checkpoint auto-detects (see the
-    module docstring).
+    module docstring). So is ``draft``: this decoder has no use for one.
     """
-    del language
+    del language, draft
     try:
         if audio_data is not None:
             audio = _as_float32_mono(audio_data)

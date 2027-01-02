@@ -1678,6 +1678,7 @@ class SimpleVoiceTranscriber:
                 batcher.history_enabled = t2.get_dictation_history() == "on"
                 batcher.final_pass = t2.final_pass_active()
                 batcher.seam_check = t2.get_final_pass() != "off" and not batcher.final_pass
+                batcher.case_check = not batcher.final_pass
                 self.micro_batcher = batcher
                 batcher.start()
 

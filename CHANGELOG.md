@@ -20,9 +20,21 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 - Phone numbers read out after a phrase such as "call" or "phone number" are
   now written with dashes (`702-555-1234`), including when the transcript put
   commas between the groups or no space before them.
+- A stray capital where a recording was split in the middle of a sentence ("the Constant
+  noise"). The words on both sides are heard together, and the capital is dropped
+  only if they come out in lower case. Runs even with `final-pass off`.
+- The final pass no longer replaces the live transcript when it is missing
+  eight or more words in a row that the live chunks heard.
+- The final pass is skipped when the live chunks heard no words, so room noise
+  no longer comes out as invented sentences.
 
 ### Added
 
+- Three switches for a quicker final pass, all off by default.
+  `VT_FINAL_DRAFT=1` decodes it with the live text as a draft.
+  `VT_FINAL_SKIP_TAIL=1` stops the last stretch being transcribed twice.
+  `VT_FINAL_ROLL=10` does it in overlapping stretches while you talk, leaving
+  only the last one for release. Measurements: `docs/comparison.md`.
 - **Speaker labels work on a first run:** `diarization-download` fetches the
   ~40 MB speaker-diarization graphs with explicit consent, reports completion or
   failure, and does not block dictation or the UI. `status` reports
@@ -37,9 +49,16 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 - "I meant", "actually" inside a longer word and names that start like a filler
   ("Erin") are no longer read as corrections, which deleted words.
 - Spelled words keep their doubled letters: "s. s. h." is typed as "SSH", not "SH".
+- A lone "Thank you." heard in noise no longer starts the final pass, which could
+  then type invented sentences.
 - `VT_MODEL_DIR` no longer redirects optional formatter or diarization installs
   into the Cohere ASR directory. Installing into a destination that contains
   files belonging to another model is refused without deleting anything.
+- Stray capitals and missing full stops in long unbroken speech. Where a
+  recording is cut without a pause, the words on both sides are now heard
+  together, and that decides the punctuation and capital. Costs about a second
+  of extra background work per cut on a desktop CPU; `final-pass off` skips the
+  punctuation repair, but capitals are still checked.
 - "Okay, cool. That's good." no longer loses its first full stop.
 - Tech vocabulary: more mishearings of tmux, Samba and `claude -p`,
   Let's Encrypt and self-signed certificates.

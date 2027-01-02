@@ -4,6 +4,7 @@ Splits live audio streams into real-time micro-batches based on natural pauses
 and speech energy, transcribing chunks concurrently in the background.
 """
 
+import difflib
 import os
 import sys
 import queue
@@ -311,6 +312,77 @@ FINAL_PASS_MAX_SEC = 300
 SEAM_WINDOW_SEC = 5.0
 _SEAM_WORD = re.compile(r"[A-Za-z0-9']+")
 
+#: The final pass can skip whole sentences. If it is missing this many words in
+#: a row that the live chunks heard, the live transcript is kept.
+FINAL_PASS_LOST_WORDS = 8
+_COMPARE_WORD = re.compile(r"[^\W_]+")
+
+
+def final_pass_lost_words(live, final):
+    """Whether ``final`` is missing a long run of words that ``live`` has.
+
+    A run replaced by something shorter counts by how much shorter it is, so a
+    rewording of about the same length does not.
+    """
+    live_words, final_words = (
+        _COMPARE_WORD.findall(clean_hallucinations(text, skip_slm=True).lower())
+        for text in (live, final))
+    matcher = difflib.SequenceMatcher(None, live_words, final_words, autojunk=False)
+    return any(
+        (i2 - i1) - (j2 - j1) >= FINAL_PASS_LOST_WORDS
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes() if tag != "equal")
+
+
+def words_added(live, final):
+    """How many words ``final`` has after the last place it agrees with ``live``.
+
+    Words at the end of ``live`` that it disagrees with are taken off, so what
+    is left was said after ``live`` ends. 0 when the two share no two words in
+    a row.
+    """
+    live_words, final_words = (
+        _COMPARE_WORD.findall(clean_hallucinations(text, skip_slm=True).lower())
+        for text in (live, final))
+    blocks = [b for b in difflib.SequenceMatcher(
+        None, live_words, final_words, autojunk=False).get_matching_blocks() if b.size >= 2]
+    if not blocks:
+        return 0
+    last = blocks[-1]
+    return max(0, (len(final_words) - last.b) - (len(live_words) - last.a))
+
+
+#: With ``skip_tail``, the final pass must add this many words for each second
+#: of the last chunk, and at least one, or that chunk is heard on its own too.
+TAIL_WORDS_PER_SEC = 1.0
+
+#: A rolling final pass cuts at the quietest spot within this many seconds.
+ROLL_SEARCH_SEC = 5.0
+_JOIN_WORD = re.compile(r"[^\W_]+(?:['\u2019][^\W_]+)*")
+
+
+def quietest_spot(audio, start, end, window=1600):
+    """Sample in the middle of the quietest 0.1 s between ``start`` and ``end``."""
+    frames = audio[start:end][:(end - start) // window * window].reshape(-1, window)
+    frames = frames - frames.mean(axis=1, keepdims=True)  # a mic can sit off zero
+    return start + int(np.argmin((frames ** 2).mean(axis=1))) * window + window // 2
+
+
+def join_overlapping(left, right, reach=40):
+    """Join transcripts of overlapping audio at words both heard.
+
+    Returns None when they do not share at least two words in a row.
+    """
+    a = list(_JOIN_WORD.finditer(left))[-reach:]
+    b = list(_JOIN_WORD.finditer(right))[:reach]
+    match = difflib.SequenceMatcher(
+        None, [m.group().lower() for m in a], [m.group().lower() for m in b],
+        autojunk=False).find_longest_match()
+    if match.size < 2:
+        return None
+    middle = match.size // 2
+    return left[:a[match.a + middle].start()] + right[b[match.b + middle].start():]
+
+
 class TranscriptionIncompleteError(RuntimeError):
     """A failed or unfinished chunk must never masquerade as complete dictation."""
 
@@ -363,9 +435,26 @@ class StreamingMicroBatcher:
         self.final_pass = False
         self._full_audio = []
         self._full_samples = 0
+        #: Rolling final pass: while recording, each stretch of about this many
+        #: seconds is transcribed together with ``roll_context_sec`` of the audio
+        #: before it, and the texts are joined at words both heard. Only the last
+        #: stretch is left for release. None (the default) keeps the single pass.
+        self.roll_sec = float(os.environ.get("VT_FINAL_ROLL") or 0) or None
+        self.roll_context_sec = float(os.environ.get("VT_FINAL_ROLL_CONTEXT") or 4)
+        #: Decode the final pass with the live text as a draft, which is quicker.
+        self.draft_final = os.environ.get("VT_FINAL_DRAFT", "0") == "1"
+        #: Leave the last live chunk to the final pass, which hears the same
+        #: audio, instead of transcribing it twice while the user waits.
+        self.skip_tail = os.environ.get("VT_FINAL_SKIP_TAIL", "0") == "1"
+        self._held_tail = None
+        self._reset_stretches()
         #: Re-check pause cuts that left a full stop (the cheap alternative to
         #: ``final_pass``). Off unless the caller turns it on before start().
         self.seam_check = False
+        #: Re-check a capital that starts a chunk when no stop precedes it, at
+        #: pause cuts and forced ones alike. Runs
+        #: only at such cuts; off unless the caller turns it on before start().
+        self.case_check = False
         self._seam_prev = None
         self._joined = set()
 
@@ -382,6 +471,7 @@ class StreamingMicroBatcher:
 
     def start(self):
         """Start the background worker"""
+        self._held_tail = None
         self.audio_buffer = []
         self.total_samples = 0
         self.accumulated_text = ''
@@ -394,6 +484,7 @@ class StreamingMicroBatcher:
         self.asr_chunks = []
         self._full_audio = []
         self._full_samples = 0
+        self._reset_stretches()
         self._seam_prev = None
         self._joined = set()
         self._live_text = ''
@@ -561,7 +652,7 @@ class StreamingMicroBatcher:
         second word. Anything less certain leaves the text alone.
         """
         previous, self._seam_prev = self._seam_prev, None
-        if not self.seam_check or not text:
+        if not (self.seam_check or self.case_check) or not text:
             return text
         self._seam_prev = (chunk_index, audio[-int(SEAM_WINDOW_SEC * self.sample_rate):], raw, is_forced)
         if previous is None:
@@ -571,8 +662,18 @@ class StreamingMicroBatcher:
             position = next((i for i, item in enumerate(self.transcribed_chunks)
                              if item[0] == prev_index), None)
             prev_text = self.transcribed_chunks[position][1] if position is not None else ''
+        # With seam_check on, forced cuts get the fuller repair below.
+        if (self.case_check and prev_text and not (prev_forced and self.seam_check)
+                and not prev_text.rstrip().endswith(('.', '?', '!'))):
+            return self._settle_stray_capital(chunk_index, prev_raw, prev_audio, audio, raw, text)
+        if not self.seam_check:
+            return text
         if prev_forced:
-            return self._drop_doubled_word(chunk_index, position, prev_text, prev_audio, audio, text)
+            joined = self._drop_doubled_word(chunk_index, position, prev_text, prev_audio, audio, text)
+            if chunk_index in self._joined:
+                return joined
+            return self._settle_forced_cut(
+                chunk_index, position, prev_text, prev_raw, prev_audio, audio, raw, text)
         left, right = _SEAM_WORD.findall(prev_raw), _SEAM_WORD.findall(raw)
         first = _SEAM_WORD.search(text)
         if not (prev_text.rstrip().endswith(('.', '?', '!')) and left and right and first
@@ -601,6 +702,89 @@ class StreamingMicroBatcher:
         # not replace a dictionary casing such as pfSense or NGINX.
         word = first.group()
         if found[0].group(2)[0].islower() and word[0].isupper() and word[1:] == word[1:].lower():
+            word = word[0].lower() + word[1:]
+        return text[:first.start()] + word + text[first.end():]
+
+    def _settle_stray_capital(self, chunk_index, prev_raw, prev_audio, audio, raw, text):
+        """Lowercase a chunk's first word if the sentence was still going.
+
+        Each chunk is capitalised as if it started a sentence, so a cut in the
+        middle of one leaves a stray capital. A window across the cut says
+        whether the word is a name: it is lowered only if the window places it
+        exactly once, right after the same words, in lower case.
+        """
+        left, right = _SEAM_WORD.findall(prev_raw), _SEAM_WORD.findall(raw)
+        first = _SEAM_WORD.search(text)
+        if not (left and right and first and first.group().lower() == right[0].lower()):
+            return text
+        word = first.group()
+        # Names with inner capitals and the word "I" are never touched.
+        if not (word[0].isupper() and word[1:] == word[1:].lower()) or word == "I" or word.startswith("I'"):
+            return text
+        try:
+            window = np.concatenate([prev_audio, audio[:int(SEAM_WINDOW_SEC * self.sample_rate)]])
+            heard = transcribe2.transcribe_audio(audio_data=window, sample_rate=self.sample_rate) or ''
+        except Exception as e:
+            logger.debug("Seam check failed: %s", e)
+            return text
+        found = re.findall(
+            rf"(?<![\w']){re.escape(left[-1])}([^\w']+)({re.escape(right[0])})(?![\w'])",
+            heard, re.IGNORECASE)
+        if not found and len(right) > 1:
+            # A filler or a clipped word before the cut may be spelled
+            # differently; the two words after it still place it.
+            found = re.findall(
+                rf"(?<=[\w'])([^\w']+)({re.escape(right[0])})[^\w']+{re.escape(right[1])}(?![\w'])",
+                heard, re.IGNORECASE)
+        if (len(found) != 1 or not re.fullmatch(r"\s*[,;:]?\s+", found[0][0])
+                or not found[0][1][0].islower()):
+            return text
+        with self.results_lock:
+            self._joined.add(chunk_index)  # mid-sentence: no break either
+        return text[:first.start()] + word[0].lower() + word[1:] + text[first.end():]
+
+    def _settle_forced_cut(self, chunk_index, position, prev_text, prev_raw, prev_audio, audio, raw, text):
+        """Take the punctuation and capital at a forced cut from a window across it.
+
+        A forced cut lands in unbroken speech, so the stop and the capital the
+        two chunks put there say nothing about the sentence. The window hears
+        both sides together. When it does not place the cut exactly once, the
+        text is left for the post-processor's word lists.
+        """
+        left, right = _SEAM_WORD.findall(prev_raw), _SEAM_WORD.findall(raw)
+        first = _SEAM_WORD.search(text)
+        if not (prev_text and left and right and first
+                and first.group().lower() == right[0].lower()):
+            return text
+        word = first.group()
+        ended = prev_raw.rstrip().endswith(('.', '?', '!'))
+        if not ended and (not word[0].isupper() or word == "I" or word.startswith("I'")):
+            return text  # nothing at this cut to correct
+        try:
+            window = np.concatenate([prev_audio, audio[:int(SEAM_WINDOW_SEC * self.sample_rate)]])
+            heard = transcribe2.transcribe_audio(audio_data=window, sample_rate=self.sample_rate) or ''
+        except Exception as e:
+            logger.debug("Seam check failed: %s", e)
+            return text
+        found = re.findall(
+            rf"(?<![\w']){re.escape(left[-1])}([^\w']+)({re.escape(right[0])})(?![\w'])",
+            heard, re.IGNORECASE)
+        if not found and len(right) > 1:
+            # The cut can clip the word before it, so the window spells that
+            # one differently; the two words after the cut still place it.
+            found = re.findall(
+                rf"(?<=[\w'])([^\w']+)({re.escape(right[0])})[^\w']+{re.escape(right[1])}(?![\w'])",
+                heard, re.IGNORECASE)
+        if len(found) != 1 or not re.fullmatch(r"\s*[,;:.?!]?\s+", found[0][0]):
+            return text
+        mark = found[0][0].strip()
+        with self.results_lock:
+            item = self.transcribed_chunks[position]
+            self.transcribed_chunks[position] = (
+                item[0], item[1].rstrip().rstrip('.?!,;:') + mark, *item[2:])
+            self._joined.add(chunk_index)
+        # Only the capital is taken, as in _check_seam: dictionary casing stays.
+        if found[0][1][0].islower() and word[0].isupper() and word[1:] == word[1:].lower():
             word = word[0].lower() + word[1:]
         return text[:first.start()] + word + text[first.end():]
 
@@ -643,6 +827,16 @@ class StreamingMicroBatcher:
 
                 if chunk_data is None:
                     break
+
+                if chunk_data[0] == "roll":
+                    try:
+                        self._roll_text = self._roll_on(self._roll_text, *chunk_data[1:])
+                    except Exception as e:
+                        logger.warning("Final-pass stretch failed: %s", e)
+                        self._stretch_failed = True
+                    with self.results_lock:
+                        self.pending_segments -= 1
+                    continue
 
                 if len(chunk_data) == 5:
                     chunk_index, audio_chunk, is_tail, is_forced, has_overlap = chunk_data
@@ -695,6 +889,8 @@ class StreamingMicroBatcher:
                     if is_inter and is_forced and text:
                         text = text.rstrip('. \t\r\n')
 
+                if raw and self.draft_final:
+                    self._raw_texts.append(raw.strip())
                 text = self._check_seam(chunk_index, flat if n else None, raw, text, is_forced)
 
                 spk_id = None
@@ -750,7 +946,9 @@ class StreamingMicroBatcher:
         if self.final_pass and self._full_samples <= FINAL_PASS_MAX_SEC * self.sample_rate:
             self._full_audio.append(flat)
             self._full_samples += n_samples
-
+            if (self.roll_sec and self._full_samples - self._roll_cut
+                    >= (self.roll_sec + ROLL_SEARCH_SEC) * self.sample_rate):
+                self._dispatch_roll()
         # Calculate RMS energy of this block using SIMD dot product
         sum_sq = float(np.dot(flat, flat))
         mean_sq = sum_sq / n_samples
@@ -775,6 +973,51 @@ class StreamingMicroBatcher:
                                          overlap_len=self.silence_samples)
         elif self.total_samples >= self.max_chunk_len:
             self._dispatch_current_chunk(keep_overlap=False, is_tail=False, is_forced=True)
+
+    def _reset_stretches(self):
+        self._roll_text = ''
+        self._roll_cut = 0
+        self._stretch_failed = False
+        self._raw_texts = []
+        #: Stretches handed to the worker and not yet transcribed.
+        self.pending_segments = 0
+
+    def _dispatch_roll(self):
+        """Queue the next stretch of a rolling final pass."""
+        audio = np.concatenate(self._full_audio)
+        self._full_audio = [audio]
+        cut = quietest_spot(audio, self._roll_cut + int(self.roll_sec * self.sample_rate), len(audio))
+        item = self._roll_item(audio, cut)
+        self._roll_cut = cut
+        with self.results_lock:
+            self.pending_segments += 1
+        self.chunk_queue.put(("roll", *item))
+
+    def _roll_item(self, audio, end):
+        """Audio from the last cut to ``end``, and how much older audio leads it."""
+        start = max(0, self._roll_cut - int(self.roll_context_sec * self.sample_rate))
+        return audio[start:end], self._roll_cut - start
+
+    def _roll_on(self, text, audio, lead):
+        """``text`` continued with a stretch whose first ``lead`` samples it covers."""
+        heard = self._hear_final(audio)
+        if not (text and heard):
+            return text or heard
+        joined = join_overlapping(text, heard) if lead else None
+        if joined is None:  # nothing in common: hear only the new audio
+            heard = self._hear_final(audio[lead:])
+            joined = f"{text} {heard}".strip()
+        return joined
+
+    def _hear_final(self, audio):
+        """Transcribe for the final pass, drafted from the live text if asked."""
+        extra = {}
+        if self.draft_final and self._raw_texts:
+            # About 4 words a second at most, and some to spare.
+            words = int(len(audio) / self.sample_rate * 5) + 20
+            extra["draft"] = " ".join(" ".join(self._raw_texts).split()[-words:])
+        text = transcribe2.transcribe_audio(audio_data=audio, sample_rate=self.sample_rate, **extra)
+        return (text or '').strip()
 
     def _dispatch_current_chunk(self, keep_overlap=False, is_tail=False, overlap_len=None, is_forced=False):
         if not self.audio_buffer:
@@ -803,7 +1046,12 @@ class StreamingMicroBatcher:
                 return
             chunk_idx = self.next_chunk_idx
             self.next_chunk_idx += 1
-            self.chunk_queue.put((chunk_idx, full_chunk, True, False, incoming_overlap))
+            item = (chunk_idx, full_chunk, True, False, incoming_overlap)
+            if (self.skip_tail and self.final_pass and chunk_idx > 0
+                    and self._full_samples <= FINAL_PASS_MAX_SEC * self.sample_rate):
+                self._held_tail = item
+            else:
+                self.chunk_queue.put(item)
             self._incoming_speech_overlap = False
             self.audio_buffer = []
             self.total_samples = 0
@@ -862,11 +1110,31 @@ class StreamingMicroBatcher:
         try:
             audio = trim_trailing_silence(
                 np.concatenate(self._full_audio), sample_rate=self.sample_rate)
-            text = transcribe2.transcribe_audio(audio_data=audio, sample_rate=self.sample_rate)
-            return (text or '').strip()
+            if self._roll_cut and not self._stretch_failed:
+                if len(audio) <= self._roll_cut:  # only silence since the last cut
+                    return self._roll_text
+                return self._roll_on(self._roll_text, *self._roll_item(audio, len(audio)))
+            return self._hear_final(audio)
         except Exception as e:
             logger.warning("Final pass failed; keeping the live transcript: %s", e)
             return ''
+
+    def _final_pass_for_tail(self):
+        """The final pass in place of the held last chunk, or '' after hearing it.
+
+        The chunk is heard after all when the earlier ones held no words, when
+        the pass fails, and when the pass adds too few words to have covered it.
+        """
+        tail, self._held_tail = self._held_tail, None
+        live = ' '.join(c[1] for c in sorted(self.transcribed_chunks, key=lambda c: c[0]) if c[1])
+        final = self._run_final_pass() if clean_hallucinations(live, skip_slm=True).strip() else ''
+        need = max(1, int(len(tail[1]) / self.sample_rate * TAIL_WORDS_PER_SEC))
+        if final and words_added(live, final) >= need:
+            return final
+        self.chunk_queue.put(tail)
+        self.chunk_queue.put(None)
+        self._worker_loop()  # the worker thread has ended, so run it here
+        return final
 
     def finish_and_get_text(self, skip_slm: bool = True) -> str:
         """
@@ -891,6 +1159,10 @@ class StreamingMicroBatcher:
                 drains += 1
             if self.worker_thread.is_alive():
                 raise TranscriptionIncompleteError("Transcription timed out; no partial text was delivered")
+
+        # A failed chunk drops the whole text below, so skip the extra work then.
+        held = self._held_tail is not None and not self.failed_chunks
+        early_final = self._final_pass_for_tail() if held else ''
 
         if self.failed_chunks:
             raise TranscriptionIncompleteError(
@@ -932,7 +1204,18 @@ class StreamingMicroBatcher:
             raw_full = re.sub(r"[\s\x1e\x1f]+([.,!?;:])", r"\1", raw_full)
             raw_full = re.sub(r"([.!?])\s*\1+", r"\1", raw_full)
 
-            raw_full = self._run_final_pass() or raw_full
+            # When no chunk held words there is nothing to improve, and a pass
+            # over a stretch of room noise can invent sentences. A lone "Thank
+            # you." counts as none: it stays as heard, but is too often what
+            # the recognizer makes of noise to let the pass loose on the rest.
+            heard = clean_hallucinations(raw_full, skip_slm=True)
+            final = early_final
+            if not held and heard.strip():
+                final = self._run_final_pass()
+            if final and final_pass_lost_words(raw_full, final):
+                logger.warning("Final pass dropped words; keeping the live transcript")
+            elif final:
+                raw_full = final
 
             # Execute final cleaning pass (skip_slm=True for instant ASR, skip_slm=False for vLLM SLM)
             self.last_raw_text = raw_full

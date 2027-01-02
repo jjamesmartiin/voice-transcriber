@@ -52,8 +52,10 @@ transcribed again when you release the key. The live chunks are each punctuated
 on their own, which can leave full stops at pauses; one pass over everything
 avoids that but makes you wait longer. `auto` (the default) does it only with a
 GPU; without one it re-transcribes just a few seconds around each pause that
-left a full stop. Recordings over five minutes keep the live transcript. `status` reports
-`final_pass`.
+left a full stop. In every mode without the second pass, a capital that follows
+a split with no full stop is also re-checked this way. Recordings over five minutes keep the live transcript, and so
+does a recording whose second pass is missing eight or more words in a row that
+the live chunks heard. `status` reports `final_pass`.
 
 ```bash
 # with the app already running in another terminal:
