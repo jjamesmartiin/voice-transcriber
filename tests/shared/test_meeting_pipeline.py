@@ -281,6 +281,43 @@ def test_diarization_off_skips_the_pass(tmp_path):
     assert "[Speaker 1]" in on_transcript.text
 
 
+def test_missing_diarization_with_labels_on_sets_a_warning(tmp_path):
+    pipeline, _ = _make_pipeline(
+        tmp_path, turns=[], diarization_gate=lambda: True,
+    )
+
+    result = pipeline.process(_audio(5.0), 16000)
+
+    assert result.error is None
+    assert result.speaker_count == 1
+    assert result.warning == mp.DIARIZATION_FALLBACK_WARNING
+    assert "diarization-download" in result.warning
+
+
+def test_diarization_off_has_no_fallback_warning(tmp_path):
+    pipeline, _ = _make_pipeline(
+        tmp_path, turns=[], diarization_gate=lambda: False,
+    )
+
+    result = pipeline.process(_audio(5.0), 16000)
+
+    assert result.error is None
+    assert result.warning is None
+
+
+def test_successful_diarization_has_no_warning(tmp_path):
+    pipeline, _ = _make_pipeline(
+        tmp_path,
+        turns=[Turn(0.0, 2.0, 0), Turn(2.0, 4.0, 1)],
+        diarization_gate=lambda: True,
+    )
+
+    result = pipeline.process(_audio(4.0), 16000)
+
+    assert result.warning is None
+    assert result.labelled is True
+
+
 def test_speakers_hint_is_passed_through(tmp_path):
     """D6: an exact speaker count is a hint, auto means let the backend decide."""
     seen = {}

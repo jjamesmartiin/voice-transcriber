@@ -55,7 +55,8 @@ Location, in priority order:
 
 After the required ASR weights are installed, every stage runs on the local
 machine. Optional bundles (formatter weights, `llama-server`, diarization graphs)
-are fetched only when you explicitly request/install them:
+are fetched only when you explicitly request/install them (`formatter-download`,
+`diarization-download`, or an offline bundle):
 
 | Stage | How it stays local |
 | :--- | :--- |

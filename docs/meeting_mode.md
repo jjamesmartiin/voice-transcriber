@@ -2,10 +2,9 @@
 
 **Status:** capture lifecycle (D2), diarization + per-turn ASR + the transcript
 artifact (D3/D4), the renamable speakers map, JSON/Markdown forms and the
-output-directory setting (D5), and the diarization settings (D6) are shipped — see
-the diarization design plan, especially §5.2 and §8. One
-prerequisite gap remains: the diarization model has no download path yet (see
-"Prerequisite gap" below).
+output-directory setting (D5), the diarization settings (D6), and the in-app
+speaker-model download (`diarization-download`, M1) are shipped — see
+the diarization design plan, especially §5.2 and §8.
 
 Meeting mode is a **second capture lifecycle**. Dictation is push-to-talk and
 seconds long: it captures, transcribes and *injects* typed text. Meeting mode is
@@ -77,19 +76,27 @@ The diarization keys are a meeting-mode **enhancement**, not a second feature
 gate. Enabling `meeting` alone still captures and transcribes, but as a single
 speaker; `diarization: on` adds the pass that labels who said what.
 
-### Prerequisite gap: the diarization models have no download path yet
+### Installing the diarization models
 
 Meeting mode's speaker labels need the sherpa-onnx pyannote-segmentation and
-3D-Speaker embedding graphs. Those weights are **not downloadable through the
-app today**: the on-device model registry has a `diarization` spec landing in
-parallel, but no client path installs it, and `diarize.py`'s backend silently
-degrades to "no diarization" (one speaker) when the graphs are absent. On this
-development machine the graphs were placed under the model directory by hand,
-which is why the verified runs in `docs/meeting_pipeline.md` work here at all.
-Until the registry entry ships a download path, treat speaker labels as
-available only where the weights have been installed manually — they are not a
-first-run experience. This is deliberate D7 research recorded rather than
-implied away.
+3D-Speaker embedding graphs (~40 MB). They are a registered model bundle in the
+shared `PREREQUISITES` release. With the app running, run:
+
+```bash
+python src/main.py diarization-download    # or: vt diarization-download
+```
+
+The verb is the explicit-consent path (the first-use path never downloads these
+graphs), starts the verified install on a daemon thread, and reports success or
+failure in the TUI. `status` exposes `diarization_ready`; the model becomes usable
+without a restart. If `VT_DIARIZATION_MODELS` is set, the backend reads there
+instead, so the verb refuses and tells you to place the graphs in that override.
+
+Without the graphs, `diarization: on` does not fail a recording. Starting a
+meeting warns that labels are unavailable, the transcript is still written as
+one speaker, and `meeting_warning` records the fallback. If the graphs become
+available before the batch pass runs, that recording is labelled after all;
+streaming labels use the live tracker from the next capture.
 
 ### The speakers map is transcript metadata, edited on the meeting screen
 
@@ -170,6 +177,7 @@ is authoritative):
 | `diarization` (engine also accepts `diarization-mode`) | `state` | `off`, `on` | `diarization`, `diarization_setting` |
 | `diarization-speakers` (engine also accepts `diarization_speakers`) | `count` | `auto`, `2`–`8`; omit to cycle | `diarization_speakers` |
 | `diarization-model` (engine also accepts `diarization_model`) | `model` | `diarization` (required) | `diarization_model` |
+| `diarization-download` (engine also accepts `diarization_download`) | — | — | `diarization_download` |
 | `meeting-output` (aliases `meeting-output-dir`, `meeting-output-folder`) | `folder` | — | `meeting_output_dir` |
 | `meeting-format` (engine also accepts `meeting-output-format`, `meeting_format`) | `format` | `text`, `json`, `markdown`; omit to cycle | `meeting_output_format` |
 | `speakers` (aliases `speaker-names`, `speaker-map`) | `names` | ordered, comma-separated string or list | `speakers` |
@@ -183,11 +191,14 @@ Setting `speakers` is **transcript metadata**, so it does **not** write
 
 **`status` fields:** `diarization` (effective) and `diarization_setting`
 (configured) — the same value today, reported as a pair like the formatter —
-plus `diarization_speakers`, `diarization_model`, `meeting_output_dir`,
+plus `diarization_speakers`, `diarization_model`, `diarization_ready` (graphs
+and runtime available now), `meeting_output_dir`,
 `meeting_output_format`, `speakers`, and the D4 trio `meeting_transcript`,
 `meeting_transcript_path`, `meeting_speakers`. While a capture is running,
 `meeting_live_transcript` carries the provisional transcript described below
 (empty once it stops); `meeting_transcript` is the finished, written artifact.
+`meeting_warning` carries the reason when labels were requested but the
+transcript fell back to one speaker (otherwise `null`).
 
 **Python → Rust (`cfg` wire):** `diarization` (string `off`/`on`),
 `diarization_speakers` (either the string `auto` or an integer `2`–`8`),
@@ -274,11 +285,12 @@ Three things about it are deliberate:
   the stop, so the live view is display-only: it may contain ASR noise the
   written transcript cleans up, and it does not slow the batch pass down by
   holding the ASR lock any longer than it must.
-- **It has no speaker labels and never will, until a streaming diarizer exists.**
-  Offline clustering cannot know the speaker count from the first seconds of a
-  meeting, so labels are assigned after the stop (see the diarization design plan
-  §4.5 for the one model that would change that). The screen says so rather than
-  leaving the reader to wonder why every line looks like it came from one person.
+- **Its speaker labels are best-effort and can change.** When the diarization
+  model is available, live chunks are clustered by the on-device speaker tracker
+  and shown as `[Speaker N]` (or a renamed label). The written artifact is still
+  the batch-diarized one produced after the stop, so a late-arriving speaker can
+  renumber an earlier live label. Without the model the live text is unlabelled
+  and the start warning says the meeting will be one speaker.
 - **It is tapped, not captured twice.** `MeetingSession(on_chunk=…)` forwards each
   captured chunk from `_append_chunk`; `main.py` feeds that to the display
   batcher. The session stays model-free (it only forwards), the tap runs on the
@@ -355,5 +367,5 @@ reason it was chosen.
 * The transcript artifact, speaker labels and the speakers map — D4 shipped the
   artifact and speaker labels; D5 shipped the renamable map.
 * The diarization settings (`diarization`, `diarization_speakers`,
-  `diarization_model`) — D6 shipped these; the model download path is the
-  prerequisite gap noted above.
+  `diarization_model`) — D6 shipped these; M1 added the `diarization-download`
+  verb, `diarization_ready` status, and one-speaker fallback warnings.

@@ -124,7 +124,7 @@ Every location has an override, so you are never stuck with the default:
 
 | Asset | Override |
 | :--- | :--- |
-| Model weights (all) | `VT_MODEL_DIR` |
+| Cohere ASR weights | `VT_MODEL_DIR` (optional models reuse it only if already complete there) |
 | Diarization / Parakeet weights | `VT_DIARIZATION_MODELS`, `VT_PARAKEET_MODELS` |
 | Offline model bundle | `VT_MODEL_SOURCE_DIR` |
 | Meeting transcripts | `VT_MEETING_OUTPUT_DIR` |

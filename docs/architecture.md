@@ -215,7 +215,7 @@ directory instead, so a read-only install never needs write access to itself:
 
 | Asset | Git checkout | Read-only install (Nix / AppImage / `.exe`) |
 | :--- | :--- | :--- |
-| Model weights | `<repo>/models/<name>/` | `<data-dir>/models/<name>/` (`$VT_MODEL_DIR` wins) |
+| Model weights | `<repo>/models/<name>/` | `<data-dir>/models/<name>/` (`$VT_MODEL_DIR` is the Cohere override; optional models reuse it only when complete there) |
 | Settings | `<repo>/config/config.yaml` | `<data-dir>/audio_device_config.json` |
 | Common dictionary | `<repo>/config/dictionary.yaml` | `<data-dir>/config/dictionary.yaml` |
 | Personal dictionary | `<repo>/config/dictionary.local.yaml` | `<data-dir>/config/dictionary.local.yaml` |

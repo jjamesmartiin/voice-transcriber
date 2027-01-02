@@ -515,6 +515,17 @@ class SimpleVoiceTranscriber:
         process = getattr(self, 'process_thread', None)
         if process is not None and process.is_alive():
             return
+        # A background download must not replace the meeting screen while a
+        # capture or its batch finalize is running.
+        session = self._meeting_session()
+        if session is not None:
+            try:
+                if session.status().state != "idle":
+                    return
+            except Exception:
+                pass
+        if getattr(getattr(self, "tui", None), "state", None) == "MEETING":
+            return
         try:
             self.tui.update_state("PROCESSING", text)
             if hasattr(self, "visual_notification") and self.visual_notification:
@@ -522,6 +533,74 @@ class SimpleVoiceTranscriber:
                     self.visual_notification.show_processing(text)
         except Exception:
             pass
+
+    def _hide_download_notification(self):
+        """Dismiss a download progress overlay without changing capture state."""
+        notification = getattr(self, "visual_notification", None)
+        if notification is None:
+            return
+        try:
+            hide = getattr(notification, "hide_notification", None)
+            if callable(hide):
+                hide()
+        except Exception:
+            logger.debug("could not hide download notification", exc_info=True)
+
+    def _restore_state_after_download(self):
+        """Return to READY after a background model download, if nothing is active."""
+        try:
+            if getattr(self, "recording", False):
+                return
+            process = getattr(self, "process_thread", None)
+            if process is not None and process.is_alive():
+                return
+            session = self._meeting_session()
+            if session is not None:
+                try:
+                    if session.status().state != "idle":
+                        return
+                except Exception:
+                    return
+            self._hide_download_notification()
+            tui = getattr(self, "tui", None)
+            if tui is None:
+                return
+            ready = getattr(self, "_model_ready_event", None)
+            if ready is None or ready.is_set():
+                tui.update_state("READY")
+        except Exception:
+            logger.debug("could not restore TUI state after download", exc_info=True)
+
+    def _on_diarization_download_done(self, ok, reason=None):
+        """Show the result of a background diarization-model download."""
+        tui = getattr(self, "tui", None)
+        try:
+            if ok:
+                self.meeting_warning = None
+                if self._diarization_ready():
+                    if tui is not None:
+                        tui.print_event(
+                            "🗣️ Speaker Labels",
+                            "Speaker model installed — meeting transcripts can label speakers.",
+                            level="success",
+                        )
+                elif tui is not None:
+                    tui.print_warning(
+                        "Speaker Labels",
+                        "Speaker model files were installed, but the sherpa-onnx "
+                        "runtime is unavailable; speaker labels still cannot run.",
+                    )
+            elif tui is not None:
+                detail = f" {reason}" if reason else " See the log for details."
+                tui.print_warning(
+                    "Speaker Labels",
+                    f"Speaker model download failed.{detail} "
+                    "Run 'diarization-download' to retry.",
+                )
+        except Exception:
+            logger.debug("could not show diarization download result", exc_info=True)
+        finally:
+            self._restore_state_after_download()
 
     def _watch_model_load(self):
         """Wait for the background model preload to finish, then update the UI.
@@ -896,9 +975,47 @@ class SimpleVoiceTranscriber:
         except Exception as exc:  # a TUI that is going away must not break capture
             logger.debug("meeting TUI update failed: %s", exc)
 
+    def _diarization_ready(self) -> bool:
+        """Whether the speaker-label model and runtime are available now."""
+        try:
+            from voice_transcriber import diarize
+            return bool(diarize.available())
+        except Exception:
+            return False
+
+    def _warn_if_diarization_unavailable(self):
+        """Warn (and record for status) when labels are on but the model is missing."""
+        import t2
+        if t2.get_diarization() != "on":
+            self.meeting_warning = None
+            return
+        if self._diarization_ready():
+            self.meeting_warning = None
+            return
+        override = os.environ.get("VT_DIARIZATION_MODELS", "").strip()
+        if override:
+            self.meeting_warning = (
+                "Speaker labels are on, but the diarization model was not found at "
+                f"VT_DIARIZATION_MODELS={override!r}. Place the two graphs there "
+                "or unset that override. The meeting will be transcribed as one speaker."
+            )
+        else:
+            self.meeting_warning = (
+                "Speaker labels are on, but the diarization model is not installed. "
+                "The meeting will be transcribed as one speaker. Run "
+                "\"diarization-download\" to install the model."
+            )
+        tui = getattr(self, "tui", None)
+        if tui is not None:
+            try:
+                tui.print_warning("Speaker Labels", self.meeting_warning)
+            except Exception:
+                logger.debug("could not show missing-diarization warning", exc_info=True)
+
     def _on_meeting_transcript(self, transcript):
         """Surface the finished meeting document (path, speakers, errors)."""
         self.last_meeting_transcript = transcript
+        self.meeting_warning = getattr(transcript, "warning", None)
         tui = getattr(self, "tui", None)
         if tui is None:
             return
@@ -918,6 +1035,10 @@ class SimpleVoiceTranscriber:
                     f"Transcript saved ({speakers} speaker(s)): {transcript.path}",
                     level="info",
                 )
+            if (self.meeting_warning
+                    and not getattr(transcript, "cancelled", False)
+                    and not getattr(transcript, "error", None)):
+                tui.print_warning("Speaker Labels", self.meeting_warning)
         except Exception as exc:
             logger.debug("meeting transcript callback failed: %s", exc)
 
@@ -964,6 +1085,8 @@ class SimpleVoiceTranscriber:
         except meeting.MeetingStateError as exc:
             self.tui.print_warning("Meeting", str(exc))
             return
+        self._warn_if_diarization_unavailable()
+        self._hide_download_notification()
         self._start_meeting_live_batcher()
         self.tui.update_state("MEETING", "00:00 · 0%", phase="recording")
         self.tui.print_event(
@@ -2176,6 +2299,7 @@ class SimpleVoiceTranscriber:
             "diarization_model": getattr(
                 t2, "get_diarization_model", lambda: "diarization"
             )(),
+            "diarization_ready": self._diarization_ready(),
             "meeting_output_dir": getattr(
                 t2, "get_meeting_output_dir", lambda: "meetings"
             )(),
@@ -2201,6 +2325,7 @@ class SimpleVoiceTranscriber:
             "meeting_live_transcript": getattr(self, "meeting_live_text", ""),
             "meeting_transcript_path": getattr(transcript, "path", None) if transcript else None,
             "meeting_speakers": getattr(transcript, "speaker_count", 0) if transcript else 0,
+            "meeting_warning": getattr(self, "meeting_warning", None),
         }
 
     def _refresh_lifetime_stats(self, words=0, time_saved_sec=0.0, record_session=False):
@@ -2344,6 +2469,8 @@ class SimpleVoiceTranscriber:
             )
         except meeting.MeetingStateError as exc:
             raise ValueError(str(exc)) from None
+        self._warn_if_diarization_unavailable()
+        self._hide_download_notification()
         # Same wiring as the settings-modal toggle: the live meeting screen
         # should show the provisional transcript for a control-started capture
         # too. This is display-only and never fails the capture.
@@ -2379,6 +2506,58 @@ class SimpleVoiceTranscriber:
             return False
         return bool(llama_server.request_model(
             t2.get_formatter_model(), consented=True))
+
+    def _control_diarization_download(self):
+        """Explicit consent to fetch the ~40 MB speaker-diarization graphs.
+
+        Non-blocking, like ``formatter-download``. A ``VT_DIARIZATION_MODELS``
+        override is respected instead of downloading somewhere the backend will
+        not read. Returns ``(started, reason)``; ``reason`` is a user-facing
+        explanation when nothing was started.
+        """
+        try:
+            from voice_transcriber import diarize, model_download
+        except Exception as exc:
+            return False, f"The diarization runtime could not be imported: {exc}"
+        if diarize.available():
+            return False, "The speaker model is already installed."
+        override = os.environ.get("VT_DIARIZATION_MODELS", "").strip()
+        if override:
+            reason = (
+                f"VT_DIARIZATION_MODELS is set to {override!r}; place the graphs "
+                "there instead of using the in-app download."
+            )
+            tui = getattr(self, "tui", None)
+            if tui is not None:
+                try:
+                    tui.print_warning("Speaker Labels", reason)
+                except Exception:
+                    logger.debug("could not show diarization override notice", exc_info=True)
+            return False, reason
+        try:
+            started = bool(model_download.ensure_model_async(
+                "diarization",
+                consented=True,
+                on_done=self._on_diarization_download_done,
+            ))
+        except Exception as exc:
+            logger.warning("could not start diarization download: %s", exc)
+            return False, f"Could not start the speaker-model download: {exc}"
+        if started:
+            tui = getattr(self, "tui", None)
+            if tui is not None:
+                try:
+                    tui.print_event(
+                        "🗣️ Speaker Labels",
+                        "Downloading the speaker diarization model (~40 MB)…",
+                        level="info",
+                    )
+                except Exception:
+                    logger.debug("could not show diarization download notice", exc_info=True)
+            return True, None
+        return False, (
+            "Could not start the speaker-model download; check the log for details."
+        )
 
     def handle_control(self, cmd, request):
         """Dispatch one control-API request.
@@ -2609,6 +2788,14 @@ class SimpleVoiceTranscriber:
             t2.set_diarization_model(value)
             self._sync_tui_state()
             return self._control_status(verb)
+
+        if verb in ("diarization-download", "diarization_download"):
+            started, reason = self._control_diarization_download()
+            return self._control_status(
+                verb,
+                diarization_download=started,
+                diarization_download_reason=reason,
+            )
 
         # -- meeting artifact: output location, form, and the speakers map --
         if verb in ("meeting-output", "meeting-output-dir", "meeting_output_dir"):

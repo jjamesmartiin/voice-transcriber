@@ -42,16 +42,21 @@ Two optional models are registered bundles:
   [`config/licenses/LlamaServer-NOTICE.txt`](../config/licenses/LlamaServer-NOTICE.txt).
 * **Meeting-mode diarization** - the ~40 MB pyannote segmentation + 3D-Speaker
   graphs (`k2-fsa/sherpa-onnx`, MIT + Apache-2.0); see
-  [`config/licenses/`](../config/licenses/).
+  [`config/licenses/`](../config/licenses/). Run `diarization-download` (explicit
+  consent, non-blocking) to fetch and SHA-256-verify them, or install offline /
+  set `VT_DIARIZATION_MODELS`.
 
 The bundles are published in one GitHub **pre-release** — the shared
-`PREREQUISITES` release, so the releases list has a single entry for all of them
-— and the
-formatter's first-use prompt can fetch them: it states the size and asks before
-anything downloads. Weights can still be installed by hand under the model
-directory (`VT_MODEL_DIR`, or the per-user install dir). The app degrades to
-unformatted text / a single speaker rather than failing when they are absent. Every install writes a `SOURCE.json`
-next to the weights recording the upstream repo, revision and sha256.
+`PREREQUISITES` release, so the releases list has a single entry for all of them.
+The explicit `formatter-download` / `diarization-download` verbs (and the
+formatter's first-use prompt, which states the size and asks first) fetch them;
+optional bundles never download without consent. Weights can still be installed by hand under
+the model directory (`VT_MODEL_DIR` is the Cohere override and is reused by an
+optional model only when that model is already complete there; `VT_DIARIZATION_MODELS`
+and `VT_PARAKEET_MODELS` override their own weights). The app degrades to
+unformatted text / a single speaker rather than failing when optional weights are
+absent. Every install writes a `SOURCE.json` next to the weights recording the
+upstream repo, revision and sha256.
 
 ### Offline by design
 

@@ -1148,6 +1148,58 @@ class TestEngineVerbs:
         assert reply["formatter_download"] is True
         assert calls == [(t2.get_formatter_model(), {"consented": True})]
 
+    def test_diarization_download_is_explicit_consent(self, engine, monkeypatch):
+        import model_download
+        from voice_transcriber import diarize
+
+        monkeypatch.delenv("VT_DIARIZATION_MODELS", raising=False)
+        monkeypatch.setattr(diarize, "available", lambda backend=None: False)
+        calls = []
+        monkeypatch.setattr(
+            model_download, "ensure_model_async",
+            lambda name, **kw: calls.append((name, kw)) or True)
+
+        reply = engine.handle_control("diarization-download", {})
+
+        assert reply["ok"] is True
+        assert reply["diarization_download"] is True
+        assert reply["diarization_download_reason"] is None
+        assert calls and calls[0][0] == "diarization"
+        assert calls[0][1].get("consented") is True
+        assert callable(calls[0][1].get("on_done"))
+
+    def test_diarization_download_respects_the_model_dir_override(
+            self, engine, monkeypatch, tmp_path):
+        import model_download
+        from voice_transcriber import diarize
+
+        monkeypatch.setenv("VT_DIARIZATION_MODELS", str(tmp_path / "custom"))
+        monkeypatch.setattr(diarize, "available", lambda backend=None: False)
+        calls = []
+        monkeypatch.setattr(
+            model_download, "ensure_model_async",
+            lambda name, **kw: calls.append((name, kw)) or True)
+
+        reply = engine.handle_control("diarization-download", {})
+
+        assert reply["ok"] is True
+        assert reply["diarization_download"] is False
+        assert "VT_DIARIZATION_MODELS" in reply["diarization_download_reason"]
+        assert calls == []
+        assert engine.tui.print_warning.called
+
+    def test_diarization_download_reports_ready_before_override(
+            self, engine, monkeypatch, tmp_path):
+        from voice_transcriber import diarize
+
+        monkeypatch.setenv("VT_DIARIZATION_MODELS", str(tmp_path / "custom"))
+        monkeypatch.setattr(diarize, "available", lambda backend=None: True)
+        reply = engine.handle_control("diarization-download", {})
+
+        assert reply["diarization_download"] is False
+        assert "already installed" in reply["diarization_download_reason"]
+        assert not engine.tui.print_warning.called
+
     def test_every_implemented_verb_is_documented(self):
         """The other half of the drift guard: no verb may be undocumented.
 
@@ -1173,6 +1225,7 @@ class TestEngineVerbs:
             "start", "stop", "toggle", "settings", "mic", "theme",
             "reset-defaults", "reset-terminal", "quit", "set-mic", "mics",
             "rescan-mics", "meeting-start", "meeting-stop", "formatter-download",
+            "diarization-download",
         }
         for verb in control.VERBS:
             if verb in blocking:
@@ -1274,9 +1327,12 @@ class TestVerbCatalogue:
             "auto", "2", "3", "4", "5", "6", "7", "8",
         ]
         assert control.VERBS["diarization-model"]["required"] is True
+        assert control.VERBS["diarization-download"]["returns"] == [
+            "diarization_download", "diarization_download_reason",
+        ]
         for key in (
             "diarization", "diarization_setting", "diarization_speakers",
-            "diarization_model",
+            "diarization_model", "diarization_ready", "meeting_warning",
         ):
             assert key in control.VERBS["status"]["returns"]
 

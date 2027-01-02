@@ -15,6 +15,25 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Speaker labels work on a first run:** `diarization-download` fetches the
+  ~40 MB speaker-diarization graphs with explicit consent, reports completion or
+  failure, and does not block dictation or the UI. `status` reports
+  `diarization_ready` and `meeting_warning`.
+- Meeting mode now warns when speaker labels are on but the model is missing,
+  still writes the one-speaker transcript, and keeps the warning after the
+  transcript is saved. `VT_DIARIZATION_MODELS` is respected instead of
+  downloading somewhere the backend will not read.
+
+### Fixed
+
+- `VT_MODEL_DIR` no longer redirects optional formatter or diarization installs
+  into the Cohere ASR directory. Installing into a destination that contains
+  files belonging to another model is refused without deleting anything.
+- Background model-download progress no longer replaces the meeting screen
+  during a meeting capture or its batch finalize.
+
 ## [1.7.4] — 2026-12-29
 
 Another "tmux" fix.

@@ -113,6 +113,24 @@ def warm(backend: str | None = None) -> bool:
         return False
 
 
+def available(backend: str | None = None) -> bool:
+    """Whether the selected backend can run now: dependency importable and weights present.
+
+    Never raises. This is the source of the engine's ``diarization_ready``
+    status and of the missing-model warning before a meeting starts; it must
+    stay cheap enough to call on every status read, and must not import
+    ``sherpa_onnx`` when the dependency is absent.
+    """
+    module = load_backend(backend)
+    if module is None:
+        return False
+    try:
+        return bool(module.available())
+    except Exception:
+        logger.debug("diarization availability probe failed", exc_info=True)
+        return False
+
+
 # ---------------------------------------------------------------------------
 # The data contract
 # ---------------------------------------------------------------------------

@@ -42,11 +42,9 @@ logger = logging.getLogger(__name__)
 # Model layout
 # ---------------------------------------------------------------------------
 #
-# Declared here rather than in the model registry because the registry entry has
-# not landed yet (the shared model workstream owns that file). Once a
-# ``diarization`` ModelSpec exists, :func:`models_dir` picks its directory up
-# automatically through ``model_download.models_dir``; these constants then
-# describe only the files inside it.
+# The ``diarization`` ModelSpec lives in voice_transcriber/model_download.py and
+# :func:`models_dir` resolves its directory through ``model_download.models_dir``.
+# These constants describe only the files inside the installed model directory.
 
 #: Segmentation graph, relative to the ``diarization`` model directory.
 SEGMENTATION_FILENAME = os.path.join(
@@ -71,9 +69,9 @@ def models_dir() -> str:
     """Directory holding the two diarization graphs.
 
     Resolution order mirrors :func:`model_download.models_dir`: an explicit
-    ``VT_DIARIZATION_MODELS`` override, then a ``diarization`` registry entry
-    (when the shared model workstream adds one), then ``<repo>/models/
-    diarization`` for a writable checkout, then the per-user data dir.
+    ``VT_DIARIZATION_MODELS`` override, then the ``diarization`` registry entry,
+    then ``<repo>/models/diarization`` for a writable checkout, then the
+    per-user data dir.
     """
     override = os.environ.get(MODEL_DIR_ENV, "").strip()
     if override:

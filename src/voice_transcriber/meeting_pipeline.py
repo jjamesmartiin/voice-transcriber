@@ -65,6 +65,15 @@ OUTPUT_DIR_NAME = "meetings"
 #: remaining ``100 - DIARIZE_SHARE`` belongs to the per-turn ASR fan-out.
 DIARIZE_SHARE = 40
 
+#: Shown when speaker labels were requested but the pass produced no turns.
+#: The transcript is still written (one-speaker fallback), never withheld.
+DIARIZATION_FALLBACK_WARNING = (
+    "Speaker labels were requested but no speakers were detected; the "
+    "transcript was written as one speaker. If the speaker model is not "
+    "installed and VT_DIARIZATION_MODELS is unset, run "
+    "\"diarization-download\" to install it."
+)
+
 #: Denominator for the reported work units. ``meeting.progress_percent`` turns
 #: ``(processed, total)`` into ``0..100``; using 100 here keeps the numbers a
 #: user sees in ``status`` and the percentage identical.
@@ -175,6 +184,7 @@ class MeetingTranscript:
     diarized: bool = False
     cancelled: bool = False
     error: str | None = None
+    warning: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -368,8 +378,16 @@ class MeetingPipeline:
 
         self._set_stage("diarizing")
         self._report(0, _TOTAL_UNITS)
-        diarized_turns = self._diarize(samples)
+        labels_requested = self._labels_requested()
+        diarized_turns = self._diarize(
+            samples, labels_requested=labels_requested,
+        )
         diarized = bool(diarized_turns)
+        warning = (
+            DIARIZATION_FALLBACK_WARNING
+            if labels_requested and not diarized
+            else None
+        )
         if not diarized_turns:
             # "one speaker, one transcript": the documented fail-safe.
             diarized_turns = [_diarize_mod.Turn(0.0, duration, 0)]
@@ -440,6 +458,7 @@ class MeetingPipeline:
                 labelled=labelled,
                 diarized=diarized,
                 cancelled=True,
+                warning=warning,
             )
 
         self._set_stage("rendering")
@@ -468,20 +487,28 @@ class MeetingPipeline:
             labelled=labelled,
             diarized=diarized,
             error=error,
+            warning=warning,
         )
 
     # -- stages ------------------------------------------------------------
-    def _diarize(self, samples: np.ndarray) -> list:
+    def _labels_requested(self) -> bool:
+        """Whether the diarization gate asks for speaker labels."""
+        if self._diarization_gate is None:
+            return True
+        try:
+            return bool(self._diarization_gate())
+        except Exception:
+            logger.warning("diarization gate failed; treating as off", exc_info=True)
+            return False
+
+    def _diarize(self, samples: np.ndarray, labels_requested: bool | None = None) -> list:
         # The setting is hot: read it at run time, not construction time, so a
         # user can switch speaker labels off without restarting. ``None`` means
         # no gate was injected and the pass always runs (pre-D6 behaviour).
-        if self._diarization_gate is not None:
-            try:
-                if not self._diarization_gate():
-                    return []
-            except Exception:
-                logger.warning("diarization gate failed; treating as off", exc_info=True)
-                return []
+        if labels_requested is None:
+            labels_requested = self._labels_requested()
+        if not labels_requested:
+            return []
         num_speakers = None
         if self._speakers_hint is not None:
             try:

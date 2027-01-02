@@ -278,9 +278,10 @@ regardless of the console's encoding.
 `start`, `stop`, `toggle`, `status`, `wait`, `mics`, `set-mic`, `rescan-mics`,
 `settings`, `mic`, `theme`, `output`, `command-mode`, `numbers`, `punctuation`,
 `structure`, `cleanup`, `meeting`, `meeting-spill`, `diarization`,
-`diarization-speakers`, `diarization-model`, `meeting-output`, `meeting-format`,
-`speakers`, `meeting-start`, `meeting-stop`, `formatter`, `formatter-model`,
-`formatter-style`, `formatter-context`, `formatter-download`,
+`diarization-speakers`, `diarization-model`, `diarization-download`,
+`meeting-output`, `meeting-format`, `speakers`, `meeting-start`,
+`meeting-stop`, `formatter`, `formatter-model`, `formatter-style`,
+`formatter-context`, `formatter-download`,
 `trailing-space`, `auto-punctuate`, `serial`, `spell`, `wpm`, `middle-click`,
 `hotkey`, `mute`, `reset-defaults`, `reset-terminal`, `ping`, `help`, `doctor`,
 `quit`.
@@ -342,6 +343,7 @@ phrase matching, `argv` actions with no shell). See
 | `meeting-format` | `text`, `json`, `markdown` (omit to cycle) | Transcript form |
 | `meeting-output` | `folder` | Where transcripts are written |
 | `speakers` | ordered names (comma-separated string or list) | Speaker-name metadata applied to the next rendered transcript (not saved to config) |
+| `diarization-download` | — | Downloads the speaker-diarization graphs (~40 MB) with explicit consent. Non-blocking; returns `diarization_download` (`true` when an install started, `false` when ready already or `VT_DIARIZATION_MODELS` is set) and `diarization_download_reason` (why nothing started, or `null`) |
 
 `meeting-start` is deliberately unbounded by default — a multi-hour workshop is
 what the mode is for, and a default ceiling would silently truncate exactly that
@@ -352,6 +354,13 @@ it can never stop a later meeting. Unset is unchanged: no timer, no log line.
 
 `speakers` and `hotkey` values are capped at 4096 characters. An over-long value
 is rejected with the limit in the message — never truncated.
+
+When `diarization` is on but the speaker model is unavailable, `meeting-start`
+still starts the capture and returns a non-null `meeting_warning`; the finished
+transcript is written as one speaker and keeps that warning in
+`status.meeting_warning`. `status.diarization_ready` says whether the graphs and
+runtime are available now. `diarization-download` refuses with a reason when
+`VT_DIARIZATION_MODELS` is set — place the graphs at that override instead.
 
 ### Devices
 
@@ -384,7 +393,7 @@ settings modal would. See
 | `punctuation` | mode | `full`, `no_terminal_period`, `no_punctuation`, `aesthetic_lowercase`, `gen_z` |
 | `structure` | mode | `off`, `inline`, `blocks` — turns spoken lists into bullets. `blocks` emits real line breaks, so **typing downgrades it to `inline`**: read `structure_setting` for what the user chose and `structure_mode` for what is in force |
 | `cleanup` | mode | `off`, `artifacts`, `full` — how much the cleanup pass may change the words: `off` keeps everything, `artifacts` removes noise only, `full` also resolves self-corrections. See `docs/cleanup_modes.md` |
-| `diarization` | state | `on`, `off` (omit to toggle) — label speakers in meeting transcripts. `off` (the shipped default) never loads the diarization model. Reports `diarization` (effective) and `diarization_setting` (configured) |
+| `diarization` | state | `on`, `off` (omit to toggle) — label speakers in meeting transcripts. `off` (the shipped default) never loads the diarization model. Reports `diarization` (effective) and `diarization_setting` (configured); `status` also reports `diarization_ready`, reflecting whether the graphs/runtime are available now |
 | `diarization-speakers` | count | `auto`, or `2`–`8` — optional expected speaker count (omit to cycle `auto 2 … 8`) |
 | `diarization-model` | model | `diarization` — registry name of the model bundle; startup-loaded, so a change needs a restart |
 | `theme` | theme | `auto`, `green`, `cyan`, `blue`, `magenta`, `yellow`, `red`, `white` |

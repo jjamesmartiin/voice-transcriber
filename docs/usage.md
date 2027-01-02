@@ -183,11 +183,14 @@ absolute `meeting_output_dir` is used as-is, and
 `VT_MEETING_OUTPUT_DIR` always wins. See
 [`docs/meeting_mode.md`](meeting_mode.md).
 
-> **Diarization needs the two sherpa-onnx graphs**, which are a registered
-> bundle but have no in-app download verb yet — install them offline or place
-> them under the model directory (see
-> [Model Weights](privacy.md#model-weights--offline-operation)). Without them,
-> `diarization: on` degrades to one speaker rather than failing.
+> **Diarization needs the two sherpa-onnx graphs** (~40 MB). Run
+> `vt diarization-download` to fetch and verify them; it is non-blocking and
+> is the explicit-consent path. `vt status --json` reports `diarization_ready`.
+> If `VT_DIARIZATION_MODELS` is set, install the graphs there instead — the
+> control verb refuses rather than downloading somewhere the backend will not
+> read. Without the graphs, `diarization: on` still records and writes a
+> one-speaker transcript, warns at meeting start, and reports
+> `meeting_warning` / a warning when the transcript is ready.
 
 ## Accessibility
 

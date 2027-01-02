@@ -161,8 +161,9 @@ VERBS: dict[str, dict] = {
             "meeting_transcript", "meeting_transcript_path", "meeting_speakers",
             "meeting_live_transcript",
             "diarization", "diarization_setting", "diarization_speakers",
-            "diarization_model",
+            "diarization_model", "diarization_ready",
             "meeting_output_dir", "meeting_output_format", "speakers",
+            "meeting_warning",
             "ui_theme", "middle_click",
             "middle_click_latch", "middle_click_latch_ready",
             "middle_click_latch_devices",
@@ -272,6 +273,11 @@ VERBS: dict[str, dict] = {
         "choices": ["diarization"],
         "required": True,
         "returns": ["diarization_model"],
+    },
+    "diarization-download": {
+        "summary": ("Download the speaker diarization model (~40 MB; explicit "
+                    "consent, non-blocking)"),
+        "returns": ["diarization_download", "diarization_download_reason"],
     },
     "meeting-output": {
         "summary": "Set (or report) the folder meeting transcripts are written to",

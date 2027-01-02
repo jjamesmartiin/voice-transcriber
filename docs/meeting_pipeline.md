@@ -108,10 +108,14 @@ surfaced through `status` as `meeting_transcript`, `meeting_transcript_path` and
 `meeting_speakers`, so a caller can read the result over the control API without
 touching the filesystem.
 
-**No `meeting_output_dir` settings key was added.** `$VT_MEETING_OUTPUT_DIR` is
-the supported override; a settings key would have to land in every surface
-including `tui-rs`, which this milestone is deliberately scoped out of. The full
-configuration set is D6's job.
+If the diarization gate asks for labels but diarization returns no turns, the
+pipeline still writes the one-speaker transcript and sets
+`MeetingTranscript.warning` (surfaced as `status.meeting_warning`). The warning
+does not make the transcript an error.
+
+The output location and form are live settings (`meeting_output_dir`,
+`meeting_output_format`), with `$VT_MEETING_OUTPUT_DIR` still winning over the
+setting; see [`meeting_mode.md`](meeting_mode.md).
 
 ## Progress, state and cancellation
 
@@ -151,10 +155,13 @@ transcriber and post-processor are injection seams):
 * an end-to-end capture → pipeline → `status` run, plus a real-weights test that
   is skipped when the diarization models are absent.
 
-## Not here (later milestones)
+## Later milestones shipped
 
-* The speakers map and renamable labels, JSON/Markdown output (D5).
-* `meeting_output_dir` (D5's output-location setting); the `diarization` /
-  `diarization_speakers` / `diarization_model` settings shipped in D6 and gate
-  the pass through `MeetingPipeline(diarization_gate=..., speakers_hint=...)`.
-* DER recorded in `eval/` (D7).
+* D5: the speakers map, renamable labels, JSON/Markdown output and
+  `meeting_output_dir`.
+* D6: the `diarization` / `diarization_speakers` / `diarization_model` settings;
+  they gate the pass through `MeetingPipeline(diarization_gate=...,
+  speakers_hint=...)`.
+* D7: DER recorded in `eval/`.
+* M1: `diarization-download`, `diarization_ready`, and the fallback warning
+  described above.

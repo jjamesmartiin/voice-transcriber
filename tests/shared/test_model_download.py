@@ -108,6 +108,36 @@ def test_models_dir_uses_the_target_subdir(monkeypatch, tmp_path):
         str(tmp_path), "vt", "models", "diarization")
 
 
+def test_vt_model_dir_does_not_redirect_optional_models(monkeypatch, tmp_path):
+    """The Cohere override must not make an optional installer target Cohere's folder."""
+    cohere_dir = tmp_path / "cohere"
+    cohere_dir.mkdir()
+    for req in model_download._REQUIRED_LOCAL:
+        (cohere_dir / req).write_text("cohere-stub", encoding="utf-8")
+    monkeypatch.setenv("VT_MODEL_DIR", str(cohere_dir))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setattr(model_download, "find_repo_root", lambda: None)
+    spec = _synthetic_spec(target_subdir="formatter")
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+
+    assert model_download.models_dir("synthetic") == str(
+        tmp_path / "data" / "vt" / "models" / "formatter")
+    # Cohere itself still honours the documented override.
+    assert model_download.models_dir("cohere") == str(cohere_dir)
+
+
+def test_optional_model_reuses_vt_model_dir_when_already_complete(monkeypatch, tmp_path):
+    dest = tmp_path / "optional"
+    dest.mkdir()
+    spec = _synthetic_spec()
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+    for req in spec.required_local:
+        (dest / req).write_text("stub", encoding="utf-8")
+    monkeypatch.setenv("VT_MODEL_DIR", str(dest))
+
+    assert model_download.models_dir("synthetic") == str(dest)
+
+
 def test_get_spec_rejects_an_unknown_model():
     with pytest.raises(KeyError, match="unknown model 'nope'"):
         model_download.get_spec("nope")
@@ -383,13 +413,67 @@ def test_auto_download_env_is_standing_consent(monkeypatch, tmp_path):
     assert done.wait(5), "standing consent did not start the install"
 
 
+def test_ensure_model_async_reports_success_to_on_done(monkeypatch, tmp_path):
+    spec = _synthetic_spec()
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+    monkeypatch.setattr(model_download, "_prompt_allowed", False)
+    monkeypatch.setattr(model_download, "_async_consent_notified", set())
+    monkeypatch.setattr(model_download, "_status_handler", lambda *a: None)
+    seen = []
+    done = threading.Event()
+    monkeypatch.setattr(model_download, "ensure_model",
+                        lambda name, **k: str(tmp_path / "installed"))
+
+    assert model_download.ensure_model_async(
+        spec.name, dest=str(tmp_path / "d"), consented=True,
+        on_done=lambda ok, reason=None: (seen.append((ok, reason)), done.set())) is True
+    assert done.wait(5), "on_done was not called"
+    assert seen == [(True, None)]
+
+
+def test_ensure_model_async_reports_failure_to_on_done(monkeypatch, tmp_path):
+    spec = _synthetic_spec()
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+    monkeypatch.setattr(model_download, "_prompt_allowed", False)
+    monkeypatch.setattr(model_download, "_async_consent_notified", set())
+    monkeypatch.setattr(model_download, "_status_handler", lambda *a: None)
+    seen = []
+    done = threading.Event()
+
+    def boom(name, **k):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(model_download, "ensure_model", boom)
+    assert model_download.ensure_model_async(
+        spec.name, dest=str(tmp_path / "d"), consented=True,
+        on_done=lambda ok, reason=None: (seen.append((ok, reason)), done.set())) is True
+    assert done.wait(5), "on_done was not called on failure"
+    assert seen == [(False, "offline")]
+
+
+def test_ensure_model_async_does_not_call_on_done_when_already_installed(
+        monkeypatch, tmp_path):
+    spec = _synthetic_spec()
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+    dest = tmp_path / "d"
+    dest.mkdir()
+    for req in spec.required_local:
+        (dest / req).write_text("stub", encoding="utf-8")
+    seen = []
+
+    assert model_download.ensure_model_async(
+        spec.name, dest=str(dest),
+        on_done=lambda ok, reason=None: seen.append((ok, reason))) is False
+    assert seen == []
+
+
 def test_the_download_prompt_states_the_size_before_fetching(capsys, monkeypatch, tmp_path):
     """A clean machine must be told the size before anything downloads.
 
     The prompt is answered "no" and the local-bundle probe is stubbed out, so
     this proves the wording without touching the network or writing a file.
     """
-    monkeypatch.setenv("VT_MODEL_DIR", str(tmp_path / "formatter"))
+    monkeypatch.delenv("VT_MODEL_DIR", raising=False)
     monkeypatch.delenv("VT_MODEL_SOURCE_DIR", raising=False)
     monkeypatch.delenv("VT_MODEL_BUNDLE", raising=False)
     monkeypatch.delenv("VT_AUTO_DOWNLOAD_MODEL", raising=False)
@@ -397,7 +481,8 @@ def test_the_download_prompt_states_the_size_before_fetching(capsys, monkeypatch
     monkeypatch.setattr(sys, "stdin", types.SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda prompt="": "n")
 
-    assert model_download.ensure_model("formatter") is None
+    assert model_download.ensure_model(
+        "formatter", dest=str(tmp_path / "formatter")) is None
     out = capsys.readouterr().out
     assert "Download size: ~462 MiB." in out, out
     assert '"S1-mini" by "Superwhisper"' in out, out
@@ -410,7 +495,7 @@ def test_ensure_model_never_prompts_when_the_policy_forbids_it(capsys, monkeypat
     called input() from a background thread - an invisible prompt that blocked on
     keystrokes the TUI was consuming.
     """
-    monkeypatch.setenv("VT_MODEL_DIR", str(tmp_path / "formatter"))
+    monkeypatch.delenv("VT_MODEL_DIR", raising=False)
     monkeypatch.delenv("VT_MODEL_SOURCE_DIR", raising=False)
     monkeypatch.delenv("VT_MODEL_BUNDLE", raising=False)
     monkeypatch.delenv("VT_AUTO_DOWNLOAD_MODEL", raising=False)
@@ -424,7 +509,8 @@ def test_ensure_model_never_prompts_when_the_policy_forbids_it(capsys, monkeypat
         model_download, "_fetch_part_manifest",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no network in this test")))
 
-    assert model_download.ensure_model("formatter") is None
+    assert model_download.ensure_model(
+        "formatter", dest=str(tmp_path / "formatter")) is None
     out = capsys.readouterr().out
     assert "Download size: ~462 MiB." in out, out
 
@@ -1329,7 +1415,9 @@ def _complete_dest_fixture(monkeypatch, tmp_path):
     bundle = _make_bundle(tmp_path, spec.asset_prefix, files)
     dest = tmp_path / "dest"
     dest.mkdir()
-    (dest / "keep-me.txt").write_text("a good install", encoding="utf-8")
+    # A spec-owned file so the stale-lock test keeps exercising replacement;
+    # an unrelated marker would now (correctly) be refused by the safety guard.
+    (dest / "config.json").write_text("a good install", encoding="utf-8")
     return spec, bundle, dest
 
 
@@ -1348,7 +1436,7 @@ def test_a_second_installer_never_deletes_a_completed_install(monkeypatch, tmp_p
         spec.name, str(bundle), dest=str(dest))
 
     assert result == str(dest)
-    assert (dest / "keep-me.txt").read_text(encoding="utf-8") == "a good install"
+    assert (dest / "config.json").read_text(encoding="utf-8") == "a good install"
     assert not (tmp_path / "dest.lock").exists()  # lock released
 
 
@@ -1364,7 +1452,7 @@ def test_a_held_install_lock_defers_to_the_other_installer(monkeypatch, tmp_path
         spec.name, str(bundle), dest=str(dest))
 
     assert result == str(dest)
-    assert (dest / "keep-me.txt").read_text(encoding="utf-8") == "a good install"
+    assert (dest / "config.json").read_text(encoding="utf-8") == "a good install"
     # The other process's lock is not ours to remove.
     assert lock_dir.exists()
 
@@ -1390,6 +1478,69 @@ def test_a_stale_install_lock_does_not_block_a_later_install(monkeypatch, tmp_pa
     assert result == str(dest)
     assert "looks stuck; continuing" in capsys.readouterr().out
     assert lock_dir.exists()  # still not ours to remove
+
+
+def test_install_refuses_to_delete_foreign_files(monkeypatch, tmp_path):
+    """An unrelated file in the destination is never removed by an install."""
+    files = {"config.json": b"{}", "weights.gguf": b"fake-gguf-weights"}
+    spec = _synthetic_spec(files=files)
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+    bundle = _make_bundle(tmp_path, spec.asset_prefix, files)
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    keep = dest / "model.safetensors"
+    keep.write_text("do not delete", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="model.safetensors"):
+        model_download.install_model_from_local_bundle(
+            spec.name, str(bundle), dest=str(dest))
+
+    assert keep.read_text(encoding="utf-8") == "do not delete"
+    assert not (dest / "weights.gguf").exists()
+
+
+def test_ensure_model_refuses_foreign_dest_before_downloading(monkeypatch, tmp_path):
+    files = {"config.json": b"{}", "weights.gguf": b"fake-gguf-weights"}
+    spec = _synthetic_spec(files=files)
+    monkeypatch.setitem(model_download.MODELS, spec.name, spec)
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (dest / "other-model.bin").write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(
+        model_download, "_local_model_source",
+        lambda: (_ for _ in ()).throw(AssertionError("reached the local-bundle path")),
+    )
+
+    assert model_download.ensure_model(spec.name, dest=str(dest)) is None
+
+    assert (dest / "other-model.bin").read_text(encoding="utf-8") == "keep"
+    assert "other-model.bin" in model_download._install_error(spec.name)
+
+
+def test_foreign_entries_allow_prior_files_from_same_repo_provenance(
+        monkeypatch, tmp_path):
+    spec = _synthetic_spec()
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (dest / "old-training-file.gguf").write_bytes(b"old")
+    (dest / "SOURCE.json").write_text(
+        json.dumps({
+            "model": spec.repo_id,
+            "digests": {"old-training-file.gguf": "abc"},
+        }),
+        encoding="utf-8",
+    )
+
+    assert model_download._foreign_install_entries(spec, dest) == []
+
+    (dest / "SOURCE.json").write_text(
+        json.dumps({
+            "model": "someone/else",
+            "digests": {"old-training-file.gguf": "abc"},
+        }),
+        encoding="utf-8",
+    )
+    assert "old-training-file.gguf" in model_download._foreign_install_entries(spec, dest)
 
 
 def test_ensure_model_installs_a_synthetic_spec_offline(monkeypatch, tmp_path):

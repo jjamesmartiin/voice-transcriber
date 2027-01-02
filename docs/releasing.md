@@ -643,7 +643,7 @@ Environment knobs:
 
 | Variable | Effect |
 | :--- | :--- |
-| `VT_MODEL_DIR` | Explicit install dir; overrides all other targets |
+| `VT_MODEL_DIR` | Explicit Cohere install dir; optional models reuse it only when already complete there |
 | `VT_AUTO_DOWNLOAD_MODEL` | `0`/`false`/`no`/`off` disables auto-download |
 | `VT_MODEL_RELEASE_BASE` | Override the asset base URL (default: the shared `PREREQUISITES` release assets) |
 | `XDG_DATA_HOME` | Relocates the per-user fallback (useful in tests) |

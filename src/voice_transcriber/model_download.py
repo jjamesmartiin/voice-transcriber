@@ -21,7 +21,10 @@ repo, release tag, sha256, license, and install date.
 Pure stdlib: urllib for download, lzma for decompression, tarfile for extract.
 
 Env knobs:
-  VT_MODEL_DIR            explicit model install directory (overrides both)
+  VT_MODEL_DIR            explicit Cohere ASR model install directory. Optional
+                          bundles only reuse it when they are already complete
+                          there, so a Cohere directory can never be rewritten by
+                          an optional-model install.
   VT_AUTO_DOWNLOAD_MODEL  "0"/"false" disables automatic download
   VT_MODEL_RELEASE_BASE   base URL of the release assets (default: the
                           shared PREREQUISITES release in
@@ -31,6 +34,7 @@ Env knobs:
 import dataclasses
 import hashlib
 import http.client
+import logging
 import lzma
 import os
 import re
@@ -43,6 +47,31 @@ import threading
 import time
 import urllib.error
 import urllib.request
+
+logger = logging.getLogger(__name__)
+
+_last_install_errors: dict = {}
+_last_install_errors_lock = threading.Lock()
+
+
+def _record_install_error(name, message):
+    """Keep the last failure reason for a background-install callback."""
+    text = str(message).strip() or "install failed"
+    with _last_install_errors_lock:
+        _last_install_errors[name] = text
+    logger.warning("%s model install failed: %s", name, text)
+    return text
+
+
+def _clear_install_error(name):
+    with _last_install_errors_lock:
+        _last_install_errors.pop(name, None)
+
+
+def _install_error(name):
+    with _last_install_errors_lock:
+        return _last_install_errors.get(name)
+
 
 try:
     from voice_transcriber import releases
@@ -476,8 +505,19 @@ def models_dir(name):
 def _models_dir_for(spec):
     """Implementation of :func:`models_dir` for a resolved spec."""
     override = os.environ.get("VT_MODEL_DIR", "").strip()
-    if override:
+    # VT_MODEL_DIR is the documented Cohere override (`run.bat --model-dir`).
+    # Returning it for every spec made an optional-model install treat the
+    # Cohere folder as an incomplete formatter/diarization directory, and the
+    # installer would remove and replace it. Optional models may reuse an
+    # explicit directory only when they are already complete there.
+    if override and (spec.name == "cohere"
+                     or is_model_complete(spec.name, os.path.abspath(override))):
         return os.path.abspath(override)
+    if override:
+        logger.debug(
+            "VT_MODEL_DIR=%s is not a complete %s install; using the normal target",
+            override, spec.name,
+        )
     subdir = spec.target_subdir
     if getattr(sys, "frozen", False):
         exe_dir = os.path.dirname(sys.executable)
@@ -1066,6 +1106,84 @@ def install_from_local_bundle(source, dest=None, revision=None):
 _BUNDLE_METADATA_FILES = {"LICENSE", "NOTICE"}
 
 
+def _foreign_install_entries(spec, dest):
+    """Relative entries under ``dest`` that this model's installer does not own.
+
+    The installer replaces an incomplete destination with the verified staging
+    tree. Before removing anything, check that every file there is one of the
+    spec's package files, metadata, or provenance; an unknown file means this is
+    probably the wrong directory (for example an ASR model folder) and must be
+    refused, never deleted. Directories are allowed only as ancestors of those
+    files.
+    """
+    allowed_files = set()
+    allowed_dirs = set()
+    owned = [
+        *spec.package_files,
+        *spec.digests.keys(),
+        *_BUNDLE_METADATA_FILES,
+        "SOURCE.json",
+    ]
+    for name in owned:
+        rel = os.path.normpath(str(name)).replace("\\", "/")
+        if rel in ("", ".") or os.path.isabs(rel) or rel.startswith("../"):
+            continue
+        allowed_files.add(rel)
+        parent = os.path.dirname(rel)
+        while parent:
+            allowed_dirs.add(parent)
+            parent = os.path.dirname(parent)
+
+    # A same-repository SOURCE.json may list files from an older revision
+    # (for example after an upstream file list changes). Treat those as owned
+    # too, so upgrading a model is not blocked by its own previous install.
+    try:
+        import json
+        with open(os.path.join(dest, "SOURCE.json"), encoding="utf-8") as handle:
+            provenance = json.load(handle)
+        if provenance.get("model") == spec.repo_id:
+            prior = list((provenance.get("digests") or {}).keys())
+            if provenance.get("model_safetensors_sha256"):
+                prior.append("model.safetensors")
+            for name in prior:
+                rel = os.path.normpath(str(name)).replace("\\", "/")
+                if rel in ("", ".") or os.path.isabs(rel) or rel.startswith("../"):
+                    continue
+                allowed_files.add(rel)
+                parent = os.path.dirname(rel)
+                while parent:
+                    allowed_dirs.add(parent)
+                    parent = os.path.dirname(parent)
+    except (OSError, ValueError, TypeError):
+        pass
+
+    foreign = []
+    for root, dirs, files in os.walk(dest, followlinks=False):
+        rel_root = os.path.relpath(root, dest)
+        if rel_root == ".":
+            rel_root = ""
+        for dirname in list(dirs):
+            rel = f"{rel_root}/{dirname}".replace("\\", "/") if rel_root else dirname
+            if os.path.islink(os.path.join(root, dirname)) or rel not in allowed_dirs:
+                foreign.append(rel)
+                dirs.remove(dirname)
+        for filename in files:
+            rel = f"{rel_root}/{filename}".replace("\\", "/") if rel_root else filename
+            if os.path.islink(os.path.join(root, filename)) or rel not in allowed_files:
+                foreign.append(rel)
+    return sorted(foreign)
+
+
+def _foreign_refusal_message(spec, dest, foreign):
+    shown = ", ".join(str(item) for item in foreign[:5])
+    more = f" (and {len(foreign) - 5} more)" if len(foreign) > 5 else ""
+    return (
+        f"Refusing to replace {dest} with the {spec.name} model: "
+        f"it contains files that do not belong to this model: "
+        f"{shown}{more}. Move or remove them first (nothing was deleted)."
+    )
+
+
 def _part_sort_key(filename: str):
     """Sort partN chunks numerically so part10 follows part9, not part1."""
     m = re.search(r"\.part(\d+)", filename)
@@ -1179,6 +1297,9 @@ def _assemble_parts(spec, part_paths, manifest, dest, origin,
             # an identical copy and the existing one is already loadable.
             return dest
         if os.path.isdir(dest):
+            foreign = _foreign_install_entries(spec, dest)
+            if foreign:
+                raise RuntimeError(_foreign_refusal_message(spec, dest, foreign))
             shutil.rmtree(dest)
         shutil.move(staging, dest)
         _write_provenance(spec, dest, origin, resolved_url, source_kind=source_kind,
@@ -1226,6 +1347,17 @@ def ensure_model(name, dest=None, base_url=None, revision=None):
     dest = dest or _models_dir_for(spec)
     if is_model_complete(spec.name, dest):
         return dest
+    _clear_install_error(spec.name)
+
+    # Refuse a destination containing another model's files *before* fetching
+    # anything, rather than downloading gigabytes only to fail at the swap.
+    if os.path.isdir(dest):
+        foreign = _foreign_install_entries(spec, dest)
+        if foreign:
+            message = _foreign_refusal_message(spec, dest, foreign)
+            print(message, flush=True)
+            _record_install_error(spec.name, message)
+            return None
 
     # Airgapped path: install from a bundle carried on disk before ever
     # touching the network.
@@ -1235,9 +1367,12 @@ def ensure_model(name, dest=None, base_url=None, revision=None):
             installed = install_model_from_local_bundle(
                 spec.name, local_source, dest=dest, revision=spec.revision)
         except Exception as e:
-            print(f"Local model bundle install failed: {e}", flush=True)
+            message = f"Local model bundle install failed: {e}"
+            print(message, flush=True)
+            _record_install_error(spec.name, message)
             installed = None
         if installed:
+            _clear_install_error(spec.name)
             return installed
         if explicit:
             # The operator pointed us at a specific bundle; do not silently fall
@@ -1246,7 +1381,9 @@ def ensure_model(name, dest=None, base_url=None, revision=None):
 
     auto_env = os.environ.get("VT_AUTO_DOWNLOAD_MODEL", "").strip().lower()
     if auto_env in ("0", "false", "no", "off"):
-        print("VT_AUTO_DOWNLOAD_MODEL=0: skipping automatic model download.")
+        message = "VT_AUTO_DOWNLOAD_MODEL=0: skipping automatic model download."
+        print(message, flush=True)
+        _record_install_error(spec.name, message)
         _print_manual_install_instructions(spec, dest)
         return None
 
@@ -1263,11 +1400,15 @@ def ensure_model(name, dest=None, base_url=None, revision=None):
             try:
                 ans = input("  Would you like to download them automatically from GitHub now? [Y/n]: ").strip().lower()
                 if ans and ans not in ("y", "yes"):
-                    print("  Automatic download cancelled.")
+                    message = "Automatic download cancelled."
+                    print(f"  {message}")
+                    _record_install_error(spec.name, message)
                     _print_manual_install_instructions(spec, dest)
                     return None
             except (EOFError, KeyboardInterrupt):
-                print("\n  Download cancelled.")
+                message = "Download cancelled."
+                print(f"\n  {message}")
+                _record_install_error(spec.name, message)
                 _print_manual_install_instructions(spec, dest)
                 return None
 
@@ -1304,9 +1445,14 @@ def ensure_model(name, dest=None, base_url=None, revision=None):
         break
 
     if not manifest:
-        print(f"Could not fetch model manifest from release assets ({candidates}).")
+        message = f"Could not fetch model manifest from release assets ({candidates})."
+        print(message)
         for f in failures:
             print(f"  - {f}")
+        _record_install_error(
+            spec.name,
+            f"{message} {failures[0]}" if failures else message,
+        )
         _print_manual_install_instructions(spec, dest)
         return None
     print(f"Downloading {spec.display_name} model parts from {base_url} "
@@ -1320,11 +1466,17 @@ def ensure_model(name, dest=None, base_url=None, revision=None):
             part_xz = os.path.join(tmp_root, part_name)
             _http_get(f"{base_url}/{part_name}", part_xz, part_name)
             part_paths[part_name] = part_xz
-        return _assemble_parts(spec, part_paths, manifest, dest,
-                               origin=base_url, resolved_url=resolved_url,
-                               source_kind="remote")
+        installed = _assemble_parts(
+            spec, part_paths, manifest, dest,
+            origin=base_url, resolved_url=resolved_url,
+            source_kind="remote",
+        )
+        _clear_install_error(spec.name)
+        return installed
     except Exception as e:
-        print(f"Model auto-download failed: {e}", flush=True)
+        message = f"Model auto-download failed: {e}"
+        print(message, flush=True)
+        _record_install_error(spec.name, str(e) or message)
         _print_manual_install_instructions(spec, dest)
         return None
     finally:
@@ -1342,7 +1494,7 @@ _async_lock = threading.Lock()
 
 
 def ensure_model_async(name, dest=None, base_url=None, revision=None, *,
-                       consented=False):
+                       consented=False, on_done=None):
     """Start installing ``name`` on a daemon thread; never blocks the caller.
 
     This is the first-use path for an optional, large model: the caller (a
@@ -1364,6 +1516,13 @@ def ensure_model_async(name, dest=None, base_url=None, revision=None, *,
     Returns ``True`` when an install was started (or was already in flight),
     ``False`` when there is nothing to do - the model is already complete, no
     user-facing app is attached, or the download is waiting for consent.
+
+    ``on_done(ok, reason=None)`` runs on the installer thread once a started
+    install finishes. ``ok`` is true only when the model is installed and
+    complete; on failure ``reason`` carries the installer's explanation when
+    one is available. It is never called for an already-complete model or a
+    consent refusal. Exceptions from the callback are swallowed: a broken UI
+    hook must not turn a successful install into a failure.
     """
     spec = _resolved_spec(name, revision)
     dest = dest or _models_dir_for(spec)
@@ -1397,15 +1556,28 @@ def ensure_model_async(name, dest=None, base_url=None, revision=None, *,
         return False
 
     def _install():
+        ok = False
+        reason = None
         try:
-            ensure_model(spec.name, dest=dest, base_url=base_url)
+            installed = ensure_model(spec.name, dest=dest, base_url=base_url)
+            ok = bool(installed) or is_model_complete(spec.name, dest)
+            if not ok:
+                reason = _install_error(spec.name)
         except Exception as exc:  # never raise into a daemon thread
+            reason = str(exc) or type(exc).__name__
+            logger.warning("Background install of the %s model failed: %s",
+                           spec.display_name, exc)
             print(f"Background install of the {spec.display_name} model failed: {exc}",
                   flush=True)
         finally:
             with _async_lock:
                 _async_inflight.discard(spec.name)
                 _async_consent_notified.discard(spec.name)
+        if on_done is not None:
+            try:
+                on_done(ok, reason)
+            except Exception:
+                logger.debug("model-download completion callback failed", exc_info=True)
 
     threading.Thread(target=_install, name=f"vt-model-install-{spec.name}",
                      daemon=True).start()

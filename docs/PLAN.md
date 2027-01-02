@@ -97,6 +97,30 @@ Also open:
 
 ## Wanted features
 
+- [x] **M1. Speaker labels installable and honest (FluidVoice comparison, 2026-12-29).**
+  `diarization: on` used to have no in-app download and silently degrade to one
+  speaker when the graphs were missing. `VT_MODEL_DIR` could also point an
+  optional-model install at the Cohere directory, and `_assemble_parts` could
+  delete that directory. Done when:
+  - `VT_MODEL_DIR` is used for Cohere, or for an optional model already
+    complete there; an install into a destination containing foreign files
+    refuses without deleting anything;
+  - `diarization-download` fetches the verified graphs with explicit consent,
+    non-blocking, reports success/failure, and respects `VT_DIARIZATION_MODELS`;
+  - `status` reports `diarization_ready`; meeting start and the finished
+    transcript warn through `meeting_warning` when labels were requested but
+    unavailable, while still producing the one-speaker transcript;
+  - download progress never replaces the meeting screen;
+  - model-free tests and docs cover it. No settings row or Rust change.
+  **Verified 2026-12-29:** `./scripts/test.sh` passed (2531 passed, 3 skipped);
+  Ruff passed; `nix build --offline --no-link` produced
+  `/nix/store/bfq4fprv8nbgflzc6a8p09fg88s0wys2-vt-1.7.2`; a real
+  `python -m voice_transcriber.model_download --model diarization --dest <tmp>`
+  downloaded both PREREQUISITES parts, verified both SHA-256 hashes, installed
+  the two graphs, and passed `--verify-only`. Not yet hand-tested: starting a
+  real two-speaker microphone meeting and checking labels live/in the saved
+  transcript (no real desktop/microphone run in this session).
+
 - [ ] **F1. Live preview overlay.** First version built 2026-12-25 (Linux only,
   off by default, `live-preview on`); tried by hand and working. Still open:
   Windows and macOS, and the Latest button has not been tried. Asked for by the user 2026-12-24, raised again

@@ -641,6 +641,175 @@ def test_meeting_control_start_wires_the_live_view(tmp_path, monkeypatch):
         t2.set_meeting("off")
 
 
+def test_meeting_start_warns_when_diarization_model_is_missing(tmp_path, monkeypatch):
+    import t2
+    from voice_transcriber import diarize
+    from unittest.mock import MagicMock
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    monkeypatch.setattr(t2, "CONFIG_FILE", str(tmp_path / "config.yaml"))
+    monkeypatch.delenv("VT_DIARIZATION_MODELS", raising=False)
+    t2.set_meeting("on")
+    t2.set_diarization("on")
+    monkeypatch.setattr(diarize, "available", lambda backend=None: False)
+    engine.visual_notification = MagicMock()
+    capture = SyntheticCapture([_audio_seconds(0.05, sample_rate=1000)])
+    engine.meeting = meeting.MeetingSession(
+        sample_rate=1000, capture=capture, directory=str(tmp_path / "meetings")
+    )
+    (tmp_path / "meetings").mkdir()
+    monkeypatch.setattr(engine, "_start_meeting_live_batcher", lambda: None)
+    monkeypatch.setattr(engine, "_stop_meeting_live_batcher", lambda: None)
+    try:
+        reply = engine.handle_control("meeting-start", {})
+        assert reply["meeting_warning"]
+        assert "diarization-download" in reply["meeting_warning"]
+        assert reply["diarization_ready"] is False
+        assert engine.tui.print_warning.called
+        assert engine.visual_notification.hide_notification.called
+        assert capture.ready.wait(5.0)
+        engine.handle_control("meeting-stop", {})
+        assert engine.meeting.wait(5.0)
+    finally:
+        t2.set_meeting("off")
+        t2.set_diarization("off")
+
+
+def test_meeting_start_warning_respects_diarization_override(tmp_path, monkeypatch):
+    import t2
+    from voice_transcriber import diarize
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    monkeypatch.setattr(t2, "CONFIG_FILE", str(tmp_path / "config.yaml"))
+    t2.set_meeting("on")
+    t2.set_diarization("on")
+    monkeypatch.setenv("VT_DIARIZATION_MODELS", str(tmp_path / "custom"))
+    monkeypatch.setattr(diarize, "available", lambda backend=None: False)
+    capture = SyntheticCapture([_audio_seconds(0.05, sample_rate=1000)])
+    engine.meeting = meeting.MeetingSession(
+        sample_rate=1000, capture=capture, directory=str(tmp_path / "meetings")
+    )
+    (tmp_path / "meetings").mkdir()
+    monkeypatch.setattr(engine, "_start_meeting_live_batcher", lambda: None)
+    monkeypatch.setattr(engine, "_stop_meeting_live_batcher", lambda: None)
+    try:
+        reply = engine.handle_control("meeting-start", {})
+        assert "VT_DIARIZATION_MODELS" in reply["meeting_warning"]
+        assert "diarization-download" not in reply["meeting_warning"]
+        assert capture.ready.wait(5.0)
+        engine.handle_control("meeting-stop", {})
+        assert engine.meeting.wait(5.0)
+    finally:
+        t2.set_meeting("off")
+        t2.set_diarization("off")
+
+
+def test_meeting_start_without_labels_does_not_warn(tmp_path, monkeypatch):
+    import t2
+    from voice_transcriber import diarize
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    monkeypatch.setattr(t2, "CONFIG_FILE", str(tmp_path / "config.yaml"))
+    monkeypatch.delenv("VT_DIARIZATION_MODELS", raising=False)
+    t2.set_meeting("on")
+    t2.set_diarization("off")
+    monkeypatch.setattr(diarize, "available", lambda backend=None: False)
+    capture = SyntheticCapture([_audio_seconds(0.05, sample_rate=1000)])
+    engine.meeting = meeting.MeetingSession(
+        sample_rate=1000, capture=capture, directory=str(tmp_path / "meetings")
+    )
+    (tmp_path / "meetings").mkdir()
+    monkeypatch.setattr(engine, "_start_meeting_live_batcher", lambda: None)
+    monkeypatch.setattr(engine, "_stop_meeting_live_batcher", lambda: None)
+    try:
+        reply = engine.handle_control("meeting-start", {})
+        assert reply["meeting_warning"] is None
+        assert not engine.tui.print_warning.called
+        assert capture.ready.wait(5.0)
+        engine.handle_control("meeting-stop", {})
+        assert engine.meeting.wait(5.0)
+    finally:
+        t2.set_meeting("off")
+        t2.set_diarization("off")
+
+
+def test_transcript_warning_is_surfaced_in_status(tmp_path, monkeypatch):
+    from meeting_pipeline import MeetingTranscript
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    transcript = MeetingTranscript(
+        warning="Speaker labels unavailable",
+        path=str(tmp_path / "meeting.txt"),
+    )
+
+    engine._on_meeting_transcript(transcript)
+
+    assert engine.meeting_warning == "Speaker labels unavailable"
+    assert engine.tui.print_warning.called
+    assert engine._meeting_fields()["meeting_warning"] == "Speaker labels unavailable"
+
+
+def test_download_progress_does_not_clobber_meeting_state(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    engine.process_thread = None
+    engine.meeting = SimpleNamespace(
+        status=lambda: SimpleNamespace(state="recording")
+    )
+
+    engine._on_model_download_status("Downloading model", 10, "Downloading...")
+
+    assert engine.tui.update_state.call_count == 0
+
+    engine.meeting = SimpleNamespace(status=lambda: SimpleNamespace(state="idle"))
+    engine._on_model_download_status("Downloading model", 10, "Downloading...")
+    engine.tui.update_state.assert_called_with("PROCESSING", "Downloading...")
+
+
+def test_diarization_download_completion_reports_and_restores_state(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    engine.process_thread = None
+    engine._model_ready_event = threading.Event()
+    engine._model_ready_event.set()
+    engine.visual_notification = MagicMock()
+    engine.meeting_warning = "stale warning"
+    engine._diarization_ready = lambda: True
+
+    engine._on_diarization_download_done(True)
+    assert engine.tui.print_event.called
+    assert engine.meeting_warning is None
+    assert engine.visual_notification.hide_notification.called
+    engine.tui.update_state.assert_any_call("READY")
+
+    engine.tui.reset_mock()
+    engine.visual_notification.hide_notification.reset_mock()
+    engine._model_ready_event.set()
+    engine._on_diarization_download_done(False, "disk full")
+    assert engine.tui.print_warning.called
+    failure_text = str(engine.tui.print_warning.call_args)
+    assert "disk full" in failure_text
+    assert engine.visual_notification.hide_notification.called
+    engine.tui.update_state.assert_any_call("READY")
+
+
+def test_diarization_download_completion_warns_when_runtime_is_missing(
+        tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+
+    engine = _make_engine(tmp_path, monkeypatch)
+    engine.process_thread = None
+    engine.visual_notification = MagicMock()
+    engine._diarization_ready = lambda: False
+
+    engine._on_diarization_download_done(True)
+
+    assert engine.tui.print_warning.called
+    assert "sherpa-onnx" in str(engine.tui.print_warning.call_args)
+
+
 def test_meeting_state_transitions_arm_and_cancel_the_watchdog(tmp_path, monkeypatch):
     """A TUI-started capture must arm the same ceiling as a control start.
 

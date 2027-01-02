@@ -449,6 +449,23 @@ def test_warm_is_optional_in_the_contract():
     assert "warm" not in diarize.REQUIRED_FUNCTIONS
 
 
+def test_available_reports_backend_readiness():
+    assert diarize.available("fake") is True
+    fake.AVAILABLE = False
+    assert diarize.available("fake") is False
+    assert diarize.available("not-a-backend") is False
+
+
+def test_available_never_raises_when_the_probe_raises(monkeypatch):
+    class _Broken:
+        @staticmethod
+        def available():
+            raise RuntimeError("broken probe")
+
+    monkeypatch.setattr(diarize, "load_backend", lambda backend=None: _Broken)
+    assert diarize.available() is False
+
+
 # ---------------------------------------------------------------------------
 # Hard gate: the off behaviour
 # ---------------------------------------------------------------------------
