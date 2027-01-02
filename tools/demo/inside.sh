@@ -69,6 +69,7 @@ sleep 1
 cat > /home/demo/config.yaml <<X
 output_mode: type_fast
 live_preview: "on"
+visualizer: wave
 is_muted: true
 number_mode: auto
 primary_device_name: default
