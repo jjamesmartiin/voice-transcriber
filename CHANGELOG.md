@@ -15,6 +15,12 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Changed
+
+- Phone numbers read out after a phrase such as "call" or "phone number" are
+  now written with dashes (`702-555-1234`), including when the transcript put
+  commas between the groups or no space before them.
+
 ### Added
 
 - **Speaker labels work on a first run:** `diarization-download` fetches the
@@ -28,9 +34,15 @@ assets. See [`docs/releasing.md`](docs/releasing.md).
 
 ### Fixed
 
+- "I meant", "actually" inside a longer word and names that start like a filler
+  ("Erin") are no longer read as corrections, which deleted words.
+- Spelled words keep their doubled letters: "s. s. h." is typed as "SSH", not "SH".
 - `VT_MODEL_DIR` no longer redirects optional formatter or diarization installs
   into the Cohere ASR directory. Installing into a destination that contains
   files belonging to another model is refused without deleting anything.
+- "Okay, cool. That's good." no longer loses its first full stop.
+- Tech vocabulary: more mishearings of tmux, Samba and `claude -p`,
+  Let's Encrypt and self-signed certificates.
 - Background model-download progress no longer replaces the meeting screen
   during a meeting capture or its batch finalize.
 

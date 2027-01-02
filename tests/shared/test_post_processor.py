@@ -185,7 +185,7 @@ def test_number_auto_converts_consecutive_digits_only(number_mode):
     assert pp.convert_number_words_to_digits("five five five one two one two") == "5551212"
     assert pp.convert_number_words_to_digits(
         "call six seven zero six seven zero six nine nine six now"
-    ) == "call 6706706996 now"
+    ) == "call 670-670-6996 now"
     assert pp.convert_number_words_to_digits("double oh seven") == "007"
     assert pp.convert_number_words_to_digits("the code is one two three four") == "the code is 1234"
     assert pp.convert_number_words_to_digits("serial nine eight seven six five") == "serial 98765"
@@ -451,8 +451,11 @@ def test_literal_spaced_digits_collapse(number_mode, text, expected):
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("call 702 555 1234", "call 7025551234"),
-    ("call 1 800 555 1234", "call 18005551234"),
+    ("call 702 555 1234", "call 702-555-1234"),
+    ("call 1 800 555 1234", "call 1-800-555-1234"),
+    ("my phone number702, 555, 1234.", "my phone number 702-555-1234."),
+    ("my phone number 7025551234", "my phone number 702-555-1234"),
+    ("Call me at 7025551234.", "Call me at 702-555-1234."),
     ("call 555 1212", "call 5551212"),
 ])
 def test_phone_number_groups_collapse(number_mode, text, expected):
@@ -468,6 +471,13 @@ def test_phone_number_groups_collapse(number_mode, text, expected):
     "we need 500 2000 more",
     "I have 250 1500 dollars",
     "meeting at 500 2024",
+    "order number 7025551234",
+    # Lists read with commas are not a telephone number.
+    "We reached 100, 200, 3000 users.",
+    "Room number 101, 102, 1030.",
+    "The sizes are number 128, 256, 1024.",
+    "call 100, 200, 3000",
+    "the call 1234567890 failed",
 ])
 def test_phone_group_does_not_over_collapse(number_mode, text):
     pp.set_number_digits_mode("auto")
@@ -810,7 +820,7 @@ def test_full_pipeline_o_synonym_and_codes(serial_settings, number_mode):
     pp.set_number_digits_mode("auto")
     assert pp.clean_speech_transcription("seven o two", skip_slm=True) == "702"
     assert pp.clean_speech_transcription("call 7 0 2 5 5 5 1 2 3 4", skip_slm=True) == \
-        "call 7025551234"
+        "call 702-555-1234"
     assert "ABC123" in pp.clean_speech_transcription("serial number A B C 1 2 3", skip_slm=True)
     assert pp.clean_speech_transcription("spell c a t", skip_slm=True) == "CAT"
 
@@ -1470,3 +1480,33 @@ def test_tea_heard_as_the_letter_t():
 ])
 def test_auto_mode_keeps_digits_before_spelled_out_units(text):
     assert pp.expand_digits_to_words(text, mode="auto") == text
+
+
+@pytest.mark.parametrize("said, typed", [
+    ("Connect over s. s. h. to the box.", "Connect over SSH to the box."),
+    ("the s. s. d. is full", "the SSD is full."),
+    ("use h. t. t. p. for that", "use HTTP for that."),
+    ("put a. a file there", "put a file there."),
+])
+def test_a_doubled_letter_in_a_spelled_word_is_kept(said, typed):
+    """"s. s. h." came out as "SH": the repeat remover took one letter."""
+    assert pp.clean_speech_transcription(said, skip_slm=True) == typed
+
+
+@pytest.mark.parametrize("spoken", [
+    "Then instead of inevitably, I meant continuously improve.",
+    "Send it to Bob, I meant Alice.",
+    "That belongs to Hawaii meaning the state.",
+])
+def test_a_marker_inside_a_longer_word_is_not_a_retraction(spoken):
+    """"I meant" matched as "I mean" plus "t": the words before it were deleted."""
+    assert pp.process_verbal_retractions(spoken) == spoken
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("Send it to Bob, I mean Erin.", "Send it to Erin."),
+    ("Send it to Bob, I mean Umar.", "Send it to Umar."),
+    ("Send it to Bob, I mean um Alice.", "Send it to Alice."),
+])
+def test_a_name_that_starts_like_a_filler_keeps_its_letters(spoken, expected):
+    assert pp.process_verbal_retractions(spoken) == expected

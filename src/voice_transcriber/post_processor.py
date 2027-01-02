@@ -102,8 +102,21 @@ NEVER_ENDS_SENTENCE = frozenset({
     "to", "another",
 })
 
+_LETTERS_BEFORE_REGEX = re.compile(r"(?:\b[a-zA-Z]\b[\s.-]+)+$")
+_LETTERS_AFTER_REGEX = re.compile(r"(?:[\s.-]+[a-zA-Z]\b(?!'))+")
+
+def _is_spelled_letter(m: re.Match) -> bool:
+    """True when the repeated letter is part of a spelled word ("s. s. h.")."""
+    before = _LETTERS_BEFORE_REGEX.search(m.string[max(0, m.start() - 60):m.start()])
+    after = _LETTERS_AFTER_REGEX.match(m.string, m.end())
+    others = re.findall(r"[a-z]", ((before.group(0) if before else "") + (after.group(0) if after else "")).lower())
+    # "a" and "i" are words, so they alone do not make a spelling.
+    return bool(others) and not {m.group(1).lower(), *others} <= {"a", "i"}
+
 def _collapse_stutter_punct(m: re.Match) -> str:
     w = m.group(1)
+    if len(w) == 1 and _is_spelled_letter(m):
+        return m.group(0)
     if w.lower() in STUTTER_PROTECTED_WORDS:
         return m.group(0)
     # "connect it. It should" is two sentences, not a repeated word.
@@ -329,10 +342,11 @@ def normalize_mid_sentence_casing(text: str) -> str:
 
     return MID_SENTENCE_CAP_REGEX.sub(_replace_mid_sentence_cap, text)
 
-# Subordinating conjunctions / relative pronouns following a period
+# Subordinating conjunctions / relative pronouns following a period. "That" with
+# a capital, or as "that's", starts a sentence of its own ("Okay, cool. That's
+# good."), so only a bare lowercase "that" is a continuation.
 SUBORD_CONJUNCTIONS_REGEX = re.compile(
-    r"[.]\s+(because|which|that|though|although)\b",
-    re.IGNORECASE
+    r"[.]\s+((?i:because|which|though|although)|that(?!['\u2019]))\b"
 )
 
 # Linking verbs followed by lowercase continuation
@@ -436,7 +450,8 @@ _RETRACTION_PHRASE_TRIGGERS = (
 )
 
 _RETRACTION_TOKEN = r"[A-Za-z0-9$€£%.:'\-]+"
-_RETRACTION_TRIGGER_ALT = r"(?:actually|make\s+that|no\s+wait|I\s+mean|or\s+rather)"
+#: Whole words only, or "I meant" reads as "I mean" plus a stray "t".
+_RETRACTION_TRIGGER_ALT = r"\b(?:actually|make\s+that|no\s+wait|I\s+mean|or\s+rather)\b"
 #: An apology inside a correction ("Tuesday, no sorry, Wednesday") belongs to the
 #: *marker*, never to the replacement value. It may extend a marker, but it never
 #: starts one: "sorry" on its own is ordinary speech ("I'm sorry Wednesday works
@@ -447,7 +462,7 @@ _RETRACTION_APOLOGY_ALT = (
     r"|apolog(?:y|ies|ise|ize|ising|izing)|oops|sorry)"
 )
 #: Hesitation noise may sit between a marker and its value ("no uh Wednesday").
-_RETRACTION_FILLER_ALT = r"(?:uh|um|er|ah|hmm|erm|uhh|umm)"
+_RETRACTION_FILLER_ALT = r"\b(?:uh|um|er|ah|hmm|erm|uhh|umm)\b"
 #: One or more chained markers, with apologies allowed anywhere after the first:
 #: "no wait make that Wednesday" and "no sorry Wednesday" are both one retraction.
 _RETRACTION_TRIGGER_CHAIN = (
@@ -714,9 +729,24 @@ _PHONE_LEAD_IN = (
     r"|texting|mobile|cell|fax|whatsapp|number|extension|ext|reached)\s+"
     r"(?:(?:me|them|him|her|us|it)\s+)?(?:at\s+|is\s+)?)"
 )
-# Standard phone number groupings (e.g. "call 702 555 1234" -> "call 7025551234")
+# Standard phone number groupings ("call 702 555 1234" -> "call 702-555-1234").
 _PHONE_NUMBER_GROUP_10_11 = re.compile(
-    _PHONE_LEAD_IN + r"(?:(?P<cc>1)\s+)?(?P<a>\d{3})\s+(?P<b>\d{3})\s+(?P<c>\d{4})\b"
+    _PHONE_LEAD_IN + r"(?:(?P<cc>1)[\s\-]+)?(?P<a>\d{3})[\s\-]+(?P<b>\d{3})[\s\-]+(?P<c>\d{4})\b"
+)
+# A phrase that can only mean a telephone, not a bare "number" or "reached".
+_TELEPHONE_LEAD_IN = (
+    r"(?P<lead>\b(?i:(?:phone|cell|mobile|telephone)\s+number(?:\s+is)?"
+    r"|(?:my|his|her|their)\s+number\s+is"
+    r"|(?:call|text|dial)(?:\s+(?:me|them|him|her|us))?(?:\s+at)?))\s*"
+)
+# ASR may put commas or stops between the groups, glue the first group to the
+# word before it ("number702, 555, 1234") or run all ten digits together. Lists,
+# order and account numbers look the same, so this needs a telephone phrase and
+# area and exchange codes that do not start with 0 or 1.
+_PHONE_SEP = r"(?:\s*[,.\-]\s*|\s+)?"
+_PHONE_NUMBER_TELEPHONE = re.compile(
+    _TELEPHONE_LEAD_IN
+    + rf"(?:(?P<cc>1){_PHONE_SEP})?(?P<a>[2-9]\d{{2}}){_PHONE_SEP}(?P<b>[2-9]\d{{2}}){_PHONE_SEP}(?P<c>\d{{4}})\b"
 )
 _PHONE_NUMBER_GROUP_7 = re.compile(
     _PHONE_LEAD_IN + r"(?P<a>\d{3})\s+(?P<b>\d{4})\b"
@@ -725,12 +755,17 @@ _PHONE_NUMBER_GROUP_7 = re.compile(
 # Cheap single-scan gate: several passes only matter when digits exist at all.
 _ANY_DIGIT_REGEX = re.compile(r"\d")
 
-def _collapse_phone_10_11(m: re.Match) -> str:
-    cc = m.group("cc") or ""
-    return f"{m.group('lead')}{cc}{m.group('a')}{m.group('b')}{m.group('c')}"
+def _format_phone_10_11(m: re.Match) -> str:
+    cc = f"{m.group('cc')}-" if m.group("cc") else ""
+    return f"{m.group('lead').rstrip()} {cc}{m.group('a')}-{m.group('b')}-{m.group('c')}"
 
 def _collapse_phone_7(m: re.Match) -> str:
     return f"{m.group('lead')}{m.group('a')}{m.group('b')}"
+
+def _format_phone_numbers(text: str) -> str:
+    text = _PHONE_NUMBER_GROUP_10_11.sub(_format_phone_10_11, text)
+    text = _PHONE_NUMBER_TELEPHONE.sub(_format_phone_10_11, text)
+    return _PHONE_NUMBER_GROUP_7.sub(_collapse_phone_7, text)
 
 class _TrieNode:
     __slots__ = ("children", "is_end")
@@ -1251,30 +1286,21 @@ def convert_number_words_to_digits(text: str, text_lower: str | None = None, mod
             text = _DIGIT_STRING_REGEX.sub(_expand_digit_string, text)
         # Grouped literal digits ("702 555 1234") only exist when digits are present.
         if _ANY_DIGIT_REGEX.search(text):
-            if _PHONE_NUMBER_GROUP_10_11.search(text):
-                text = _PHONE_NUMBER_GROUP_10_11.sub(_collapse_phone_10_11, text)
-            if _PHONE_NUMBER_GROUP_7.search(text):
-                text = _PHONE_NUMBER_GROUP_7.sub(_collapse_phone_7, text)
+            text = _format_phone_numbers(text)
         return text
 
     if text_lower is None:
         text_lower = text.lower()
     if not _has_number_words(text_lower):
         if _ANY_DIGIT_REGEX.search(text):
-            if _PHONE_NUMBER_GROUP_10_11.search(text):
-                text = _PHONE_NUMBER_GROUP_10_11.sub(_collapse_phone_10_11, text)
-            if _PHONE_NUMBER_GROUP_7.search(text):
-                text = _PHONE_NUMBER_GROUP_7.sub(_collapse_phone_7, text)
+            text = _format_phone_numbers(text)
         return text
     converted = _NUMBER_PHRASE_REGEX.sub(_convert_number_phrase, text)
     converted = _convert_currency(converted)
     if _DIGIT_STRING_REGEX.search(converted):
         converted = _DIGIT_STRING_REGEX.sub(_expand_digit_string, converted)
     if _ANY_DIGIT_REGEX.search(converted):
-        if _PHONE_NUMBER_GROUP_10_11.search(converted):
-            converted = _PHONE_NUMBER_GROUP_10_11.sub(_collapse_phone_10_11, converted)
-        if _PHONE_NUMBER_GROUP_7.search(converted):
-            converted = _PHONE_NUMBER_GROUP_7.sub(_collapse_phone_7, converted)
+        converted = _format_phone_numbers(converted)
     return converted
 
 
@@ -3005,10 +3031,14 @@ _FORCED_CHUNK_CAP_RE = re.compile(
 #: at a forced cut alone, so a name or title spelled this way elsewhere is kept.
 #: A following comma ("Honestly, no") or capital ("In Rainbows") leaves it.
 _CUT_ORDINARY_WORDS = (
-    "Address|Antivirus|Basically|Better|Context|Current|Distinctly|Double|"
-    "Eventually|General|Honestly|Horizontal|Looking|Name|On|Outside|"
-    "Preferably|Printing|Probably|Questions|Set|Showing|Size|Timeout|Toggle|"
-    "Turn|Well"
+    "Address|Antivirus|Basically|Better|Capitalization|Clean|Context|Crashed|"
+    "Current|Distinctly|Double|Eventually|Everything|Figure|Formatting|Fully|"
+    "General|Honestly|Horizontal|Integrated|Kind|Location|Looking|Maybe|Name|"
+    "Obviously|On|Outside|Personal|Phone|Planning|Populate|Preferably|"
+    "Preferred|Printing|Probably|Pulling|Questions|Quickly|Save|Seeing|Set|"
+    "Shortcut|Showing|Size|Something|Sometimes|Starting|Stuff|Synced|Thing|"
+    "Things|Timeout|Toggle|Trying|Turn|Underscore|Unless|Until|Using|Well|"
+    "Whatever"
 )
 _CUT_ORDINARY_CAP_RE = re.compile(
     rf"(?<=[a-z,])([ \t]*\x1f[ \t]*)({_CUT_ORDINARY_WORDS})\b(?![,:]|[ \t]+[A-Z])"

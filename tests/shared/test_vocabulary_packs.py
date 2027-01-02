@@ -162,3 +162,27 @@ def test_tmux_is_spelled_one_way(spoken):
 ])
 def test_tmux_near_misses(spoken, expected):
     assert cleaned(("tech",), spoken) == expected
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("Okay, cool. That's good.", "Okay, cool. That's good."),
+    ("Always check. That one was wrong.", "Always check. That one was wrong."),
+    ("We need a tool. that does this.", "We need a tool that does this."),
+])
+def test_that_with_a_capital_starts_a_sentence(spoken, expected):
+    assert cleaned(("tech",), spoken) == expected
+
+
+@pytest.mark.parametrize("spoken, expected", [
+    ("Open a new TMX window.", "Open a new tmux window."),
+    ("Put it in a new T-Max Wonder.", "Put it in a new tmux window."),
+    ("Managing T-Bucks sessions.", "Managing tmux sessions."),
+    ("How can I make this T-Mook session persist?", "How can I make this tmux session persist?"),
+    ("Export the TMX file.", "Export the TMX file."),
+    ("Start a Claude P session.", "Start a claude -p session."),
+    ("It is on my Sanbu share.", "It is on my Samba share."),
+    ("Renew the lots of Encrypt certificate.", "Renew the Let's Encrypt certificate."),
+    ("We run interactive club nights.", "We run interactive club nights."),
+])
+def test_terms_misheard_in_real_dictation(spoken, expected):
+    assert cleaned(("tech",), spoken) == expected

@@ -384,7 +384,25 @@ dictionary:
   timurx: tmux
   t mooks: tmux
   t-mooks: tmux
+  t mook: tmux
+  t-mook: tmux
   t-marks: tmux
+  t-bucks: tmux
+  t-max wonder: tmux window
+  tmx wonder: tmux window
+  tmux wonder: tmux window
+  claude p session: claude -p session
+  claude p sessions: claude -p sessions
+  cod-p session: claude -p session
+  clod module: Claude module
+  sanbu share: Samba share
+  sanbu sherry: Samba share
+  sombus share: Samba share
+  # "Let's Encrypt" heard as "lots of Encrypt". Plain "let's encrypt" is ordinary
+  # English, so it is only capitalised by the contextual rule below.
+  let's encrypto: Let's Encrypt
+  self-centered certificate: self-signed certificate
+  self centered certificate: self-signed certificate
   r sync: rsync
   ch mod: chmod
   ch own: chown
@@ -413,6 +431,19 @@ dictionary:
   kube config: kubeconfig
 
 contextual_rules:
+  - target: Let's Encrypt
+    spoken:
+      - "let's encrypt"
+      - "lets encrypt"
+      - "lots of encrypt"
+    triggers_after:
+      - "server"
+      - "servers"
+      - "cert"
+      - "certs"
+      - "certificate"
+      - "certificates"
+
   # "CI pipeline" is heard as "C pipeline". Only fixed when what follows is
   # something a CI pipeline does, so a pipeline written in C keeps its name.
   - target: CI pipeline
@@ -530,6 +561,7 @@ contextual_rules:
     spoken:
       - "t-max"
       - "t max"
+      - "tmx"
       - "t. murks'"
       - "t murks"
       - "t marks"
@@ -541,6 +573,8 @@ contextual_rules:
       - "pane"
       - "panes"
       - "config"
+      - "fleet"
+      - "task"
 
   - target: Gitea
     spoken:
