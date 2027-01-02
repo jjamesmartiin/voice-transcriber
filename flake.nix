@@ -445,6 +445,13 @@
             ] ++ (pkgs.lib.optionals isLinux [ perf ]));
 
             shellHook = ''
+              # As in the packaged launcher: store libraries inherited from the
+              # login session can need a newer glibc than this shell's python
+              # has, and then sherpa-onnx fails to import.
+              if [ -n "$LD_LIBRARY_PATH" ]; then
+                LD_LIBRARY_PATH="$(printf '%s' "$LD_LIBRARY_PATH" | tr ':' '\n' | grep -v '^/nix/store/' | paste -sd: -)"
+                export LD_LIBRARY_PATH
+              fi
               export PATH="${pkgs.lib.makeBinPath runtimeDeps}:$PATH"
               export PYTHONUNBUFFERED=1
               # llama-server comes from pkgs.llama-cpp above, and the formatter

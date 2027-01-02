@@ -110,3 +110,10 @@ def test_devshell_onnxruntime_has_one_source():
         f"the sherpa-onnx onnxruntime changed: {versions}. Both E3 and D3 read "
         "this one library; a move must be a deliberate, shared decision (X2)"
     )
+
+
+def test_devshell_drops_inherited_store_libraries():
+    """A login session's alsa-lib built on a newer glibc broke sherpa-onnx here."""
+    hook = FLAKE_NIX.read_text(encoding="utf-8").split("shellHook = ''", 1)[1]
+    assert "grep -v '^/nix/store/'" in hook
+    assert "export LD_LIBRARY_PATH" in hook
